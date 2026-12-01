@@ -15,6 +15,8 @@ ns.CampSit = mod
 --   1229451  Lagerfeuer-Bonus danach (1 h, violettes Feuer 2 h)      → egal
 --   1328375  Violette Flammen (Spielzeug verlängert den Bonus)        → egal
 local NEAR = { [1283391] = true }
+-- diese zählen nie als „in der Nähe“, auch wenn sie per /mh lagerfeuer eingetragen wurden
+local NEVER = { [1229739] = true, [1229451] = true, [1328375] = true }
 -- „Einladendes Lagerfeuer“ 1229739 läuft, solange man am Feuer sitzt → Knopf weg
 local SITTING = { [1229739] = true }
 local ICON = "Interface\\Icons\\Spell_Fire_Fire"
@@ -29,7 +31,7 @@ local function scan()
     ns.ForEachAura("player", "HELPFUL", function(d)
         local id = d.spellId
         if id == nil or isSecret(id) then return end
-        if NEAR[id] or extra[id] then near = true end
+        if NEAR[id] or (extra[id] and not NEVER[id]) then near = true end
         if SITTING[id] then sitting = true end
     end)
     return near, sitting
@@ -118,6 +120,9 @@ function mod:OnEnable()
     ns.db.campSit = ns.db.campSit or {}
     db = ns.db.campSit
     db.point = db.point or { "CENTER", "UIParent", "CENTER", 0, -120 }
+    -- 01.12.: von Hand eingetragene IDs von vor der festen Liste verwerfen
+    -- (Ben hatte u. a. den Lagerfeuer-Bonus eingetragen → Knopf blieb stehen)
+    if not db.idsV2 then db.idsV2 = true; db.nearIDs = nil end
     local function go()
         build()
         update()

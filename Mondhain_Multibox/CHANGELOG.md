@@ -1,5 +1,9 @@
 # Mondhain_Multibox
 
+## 0.7.3 (Paket v1.35)
+- Taste 2 bleibt wie gehabt (festgeschrieben): Anführer sitzt auf → Mitläufer-Taste 2 ruft das Reittier, sonst folgen; folgt er schon → Folgen beenden + Reittier (Ben 01.12.)
+- Fehler behoben: Mitläufer rief das Reittier, obwohl der Anführer gar nicht saß – eine alte „sitzt auf“-Meldung blieb hängen. Der Anführer schickt seinen Reittier-Zustand jetzt regelmäßig mit; hört der Mitläufer 15 s nichts, gilt „sitzt nicht“ (Ben 01.12.)
+
 ## 0.7.2 (Paket v1.34)
 - Lasche rechts an der Leiste: eingeklappt sitzt sie am Anfang (links), aufgeklappt wächst die Leiste von dort nach rechts heraus; Fernsteuerung linksbündig darunter (Ben 01.12.)
 

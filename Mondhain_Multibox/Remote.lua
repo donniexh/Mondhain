@@ -15,6 +15,7 @@
 --
 -- /mbx fern   Fenster an/aus
 
+local lastMnt, mntAt   -- Reittier-Zustand des Anführers (gesendet/zuletzt gehört)
 local PREFIX = "MHMBX"
 local ev = CreateFrame("Frame")
 local rdb                                  -- MondhainMultiboxDB.remote
@@ -608,6 +609,7 @@ local function onMessage(prefix, msg, _, sender)
     elseif kind == "MNT" then
         if role() == "follower" and trusted(name) then
             local up = a == "1"
+            mntAt = GetTime()
             if MondhainMultiboxLeaderMounted ~= up then
                 MondhainMultiboxLeaderMounted = up
                 if up and not IsMounted() then say(name .. " sitzt auf – Taste 2 ruft dein Reittier, danach Taste 2 folgen.") end
@@ -633,6 +635,17 @@ ev:SetScript("OnUpdate", function(_, el)
     if role() ~= myRole then myRole = role(); send("HELLO;" .. myRole) end
     -- Herzschlag (Ben 30.11.: Fenster verschwand, weil ohne Änderung nichts kam)
     if beat % 5 == 0 then send("HELLO;" .. myRole) end
+    -- Ben 01.12.: Mitläufer rief das Reittier, obwohl der Anführer gar nicht saß
+    -- (alte Meldung hängen geblieben) → Reittier-Zustand regelmäßig mitschicken
+    if myRole == "leader" and IsInGroup() then
+        local up = IsMounted() and "1" or "0"
+        if up ~= lastMnt or beat % 3 == 0 then lastMnt = up; send("MNT;" .. up) end
+    end
+    -- Mitläufer: vom Anführer lange nichts gehört → nicht mehr von „sitzt auf“ ausgehen
+    if myRole == "follower" and MondhainMultiboxLeaderMounted and (GetTime() - (mntAt or 0)) > 15 then
+        MondhainMultiboxLeaderMounted = false
+        if MondhainMultiboxRefresh then MondhainMultiboxRefresh() end
+    end
     pcall(scanUnits)
     -- Beute-Erinnerung für beide (Ben 01.12.: „bei mir“ wurde nichts angezeigt)
     pcall(lootScan)

@@ -132,6 +132,9 @@ end
 -- Ben 01.12.: sitzt der Anführer auf und der Mitläufer nicht, ruft Taste 2 das
 -- Reittier (Folgen endet beim Aufsitzen ohnehin); sitzt er oben, folgt Taste 2.
 -- Also: 2 = aufsitzen, 2 = folgen. Den Reittier-Zustand meldet der Anführer.
+-- FESTGELEGT (Ben 01.12. 15:38 – so beibehalten, nur auf ausdrücklichen Wunsch ändern):
+-- Anführer sitzt auf, Mitläufer nicht → Taste 2 = Reittier; sitzt er oben → Taste 2 = folgen.
+-- Folgt er schon → Taste 2 = Folgen beenden + Reittier. Im Kampf immer folgen.
 local function mountMode()
     if not (db.mount and db.mount ~= "") or IsMounted() then return false end
     return following or rawget(_G, "MondhainMultiboxLeaderMounted") == true
