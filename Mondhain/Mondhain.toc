@@ -1,0 +1,52 @@
+## Interface: 16001
+## Title: |cffff7c0aMondhain|r
+## Notes: Leichtes Druiden-Interface für WoW Forever
+## Author: Ben
+## Version: 0.57.0
+## IconTexture: Interface\AddOns\Mondhain\media\logo
+## X-Paket: v1.33
+## SavedVariables: MondhainDB
+
+Core.lua
+Forms.lua
+Layout.lua
+Modules\FormIndicator.lua
+Modules\QuestTracker.lua
+Modules\Merchant.lua
+Modules\ActionBars.lua
+Modules\CenterBlock.lua
+Modules\UnitFrames.lua
+Modules\PlayerCast.lua
+Modules\Range.lua
+Modules\GroupAuras.lua
+Modules\GroupFrames.lua
+Modules\RaidTools.lua
+Modules\RestTimer.lua
+Modules\SkinLog.lua
+Modules\CampSit.lua
+Modules\MainTanks.lua
+Modules\CombatAlert.lua
+Modules\LevelUp.lua
+Modules\MeterSkin.lua
+Modules\PlayerAuras.lua
+Modules\StanceBar.lua
+Modules\Minimap.lua
+Modules\ItemBar.lua
+Modules\Chat.lua
+Modules\Tooltip.lua
+Modules\Windows.lua
+Modules\Character.lua
+Modules\Loot.lua
+Modules\Tracker.lua
+Modules\BlizzardFrames.lua
+Modules\Options.lua
+Modules\MinimapButton.lua
+Modules\ButtonBag.lua
+Modules\MenuButton.lua
+Modules\KeyBind.lua
+Modules\Root.lua
+Modules\Branch.lua
+Modules\GoldLedger.lua
+Modules\QuestHelp.lua
+Modules\QuestMap.lua
+Modules\InfoBoard.lua

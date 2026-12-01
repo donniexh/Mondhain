@@ -1,0 +1,8 @@
+## Interface: 16001
+## Title: Mondhain – Gewand Schurke
+## Notes: Diebesgasse: Holzbalken mit Wurfmessern, Seil, Giftschnur, Pfosten mit Laternenhaken, schwarzes Banner
+## Author: Ben & Claude
+## Version: 0.4.0
+## Dependencies: Mondhain
+
+Schurke.lua

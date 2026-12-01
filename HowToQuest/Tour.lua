@@ -1,0 +1,1796 @@
+-- How to Quest (Ben 30.11.) – Rundreise und Levelplan.
+-- Rundreise: fertige Quests in der schnellsten Reihenfolge abgeben.
+-- Levelplan: in der aktuellen Zone annehmen + abgeben in einer Route.
+-- How to Quest plant, Shortest Path Forever führt (Flug, Schiff, Ruhestein); ohne
+-- Shortest Path grob nach Entfernung mit Blizzards Wegpunkt.
+-- Ursprünglich als Modul in Mondhain gebaut (Vorab v1.16-01 … -19).
+
+local _, ns = ...
+local mod = ns.NewModule("Tour")
+ns.Tour = mod
+_G.HowToQuest = mod          -- für Mondhain (Questtracker-Knopf, Optionen)
+
+-- Mondhain & Co.: bei Änderungen benachrichtigen lassen
+function mod:OnChange(fn) if type(fn) == "function" then ns.callbacks[#ns.callbacks + 1] = fn end end
+function mod:DB() ns.db.tour = ns.db.tour or {}; return ns.db.tour end
+
+local OWNER = "HowToQuest"
+local MAX_STOPS = 40
+local RUN_SPEED = 7          -- Meter pro Sekunde zu Fuß (grob, für die Notlösung)
+local OTHER_CONTINENT = 900  -- Notlösung: anderer Kontinent = 15 min Aufschlag
+
+local picked = {}            -- ausgewählte Quests; leer = alle fertigen
+local excluded = {}          -- während der Rundreise abgewählt (Rechtsklick im Fenster)
+local tour                   -- { stops = { … }, total = Sekunden } während einer Rundreise
+local planning               -- laufende Planung (Coroutine-Treiber)
+local costCache = {}         -- ["a|b"] = Sekunden zwischen zwei Abgabeorten
+local tf                     -- Rundreise-Fenster (unten gebaut)
+local knownDone = {}         -- schon gesehene fertige Quests (Levelplan fügt neue ein)
+local fixHubOrder            -- unten definiert (Abgaben hinter die Aufträge desselben NPC)
+local live = { eta = nil, legs = nil, at = 0, detailAt = 0 }
+
+---------------------------------------------------------------------------
+-- Hilfen
+---------------------------------------------------------------------------
+local function spf()
+    local g = rawget(_G, "ShortestPathForever")
+    local a = type(g) == "table" and g.API
+    if type(a) == "table" and type(a.NavigateRoute) == "function" then return a end
+end
+mod.HasNavigator = function() return spf() ~= nil end
+
+local function say(msg) ns.Print(msg) end
+
+local function fmtTime(s)
+    s = math.floor((s or 0) + 0.5)
+    if s < 60 then return s .. " s" end
+    local m = math.floor(s / 60 + 0.5)
+    if m < 60 then return m .. " min" end
+    return ("%d h %02d min"):format(math.floor(m / 60), m % 60)
+end
+
+local function isDone(id)
+    if C_QuestLog.ReadyForTurnIn then
+        local ok, r = pcall(C_QuestLog.ReadyForTurnIn, id)
+        if ok and r then return true end
+    end
+    return C_QuestLog.IsComplete and C_QuestLog.IsComplete(id) and true or false
+end
+mod.IsDone = isDone
+
+-- Abschnitt 3: Fortschritt eines Questziels aus dem Questlog (über den Namen)
+local function objectiveState(qid, name)
+    local objs = C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(qid)
+    if type(objs) ~= "table" then return end
+    for _, o in ipairs(objs) do
+        if name and type(o.text) == "string" and o.text:find(name, 1, true) then return o end
+    end
+    if #objs == 1 then return objs[1] end
+end
+local function remainingWork(q)
+    local o = objectiveState(q.id, q.objName)
+    if o and o.finished then return 0, o end
+    local need = o and tonumber(o.numRequired) or 1
+    local have = o and tonumber(o.numFulfilled) or 0
+    local kind = q.objKind
+    if o and o.type == "monster" then kind = "kill" end
+    return ns.Pace and ns.Pace.WorkFor(kind, need - have) or 0, o
+end
+local function stopWork(st)
+    local w = 0
+    for _, q in ipairs(st.quests) do if q.act == "do" then w = w + (remainingWork(q)) end end
+    return w
+end
+mod.StopWork = stopWork
+
+-- Ben 30.11.: erst alle Aufträge eines Questgebers erledigen, dann einmal abgeben.
+-- Abgabe-NPC einer Quest (Schlüssel wie „npc123“), nächstgelegen zum Punkt
+local function finisherKey(qid, near)
+    local best, bc
+    for _, sp in ipairs((ns.QuestMap and ns.QuestMap.TurnInSpots and ns.QuestMap.TurnInSpots(qid)) or {}) do
+        local c = near and sp.map == near.map and ((sp.x - near.x) ^ 2 + (sp.y - near.y) ^ 2) or 99
+        if not bc or c < bc then best, bc = sp.key, c end
+    end
+    return best
+end
+local function npcOf(stopKey) return stopKey and stopKey:match("^[^@]+") end
+
+local function doneQuests()
+    local list = {}
+    for i = 1, C_QuestLog.GetNumQuestLogEntries() do
+        local info = C_QuestLog.GetInfo(i)
+        if info and not info.isHeader and info.questID and info.questID > 0 and isDone(info.questID) then
+            list[#list + 1] = { id = info.questID, title = info.title }
+        end
+    end
+    return list
+end
+
+local function wanted()
+    local all = {}
+    for _, q in ipairs(doneQuests()) do if not excluded[q.id] then all[#all + 1] = q end end
+    if not next(picked) then return all, false end
+    local out = {}
+    for _, q in ipairs(all) do if picked[q.id] then out[#out + 1] = q end end
+    return out, true
+end
+mod.Wanted = function() local l, sel = wanted(); return #l, sel end
+
+local function playerPos()
+    local map = C_Map.GetBestMapForUnit("player")
+    local p = map and C_Map.GetPlayerMapPosition(map, "player")
+    if not p then return end
+    local x, y = p:GetXY()
+    return { map = map, x = x, y = y, key = "player" }
+end
+
+local function worldPos(pt)
+    if not (C_Map.GetWorldPosFromMapPos and CreateVector2D) then return end
+    local ok, cont, v = pcall(C_Map.GetWorldPosFromMapPos, pt.map, CreateVector2D(pt.x, pt.y))
+    if ok and cont and v then
+        local x, y = v:GetXY()
+        return cont, x, y
+    end
+end
+
+local function roughCost(a, b)
+    local c1, x1, y1 = worldPos(a)
+    local c2, x2, y2 = worldPos(b)
+    if not (c1 and c2) then return 3600 end
+    local t = math.sqrt((x1 - x2) ^ 2 + (y1 - y2) ^ 2) / RUN_SPEED
+    if c1 ~= c2 then t = t + OTHER_CONTINENT end
+    return t
+end
+
+-- Reisezeit a → b; nil + "combat", wenn Shortest Path gerade nicht rechnen darf
+local function cost(a, b)
+    local ck = a.key ~= "player" and (a.key .. "|" .. b.key) or nil
+    if ck and costCache[ck] then return costCache[ck] end
+    local api = spf()
+    local s
+    if api and api.Estimate then
+        local ok, r, why = pcall(api.Estimate, a.map, a.x, a.y, b.map, b.x, b.y)
+        if ok and type(r) == "number" then s = r
+        elseif ok and why == "combat" then return nil, "combat"
+        elseif ok and why == "unreachable" then s = 99999 end
+    end
+    s = s or roughCost(a, b)
+    if ck then costCache[ck] = s end
+    return s
+end
+
+---------------------------------------------------------------------------
+-- Stopps bauen: je Abgabe-NPC ein Stopp (mehrere Quests beim selben NPC = einer)
+---------------------------------------------------------------------------
+local function buildStops(quests, here, onlyMap)
+    local byKey, stops, missing = {}, {}, {}
+    for _, q in ipairs(quests) do
+        local spots = q.spots or (ns.QuestMap and ns.QuestMap.TurnInSpots and ns.QuestMap.TurnInSpots(q.id))
+        if spots == nil then return nil, "Questie fehlt – ohne Questie kennt How to Quest die Abgabeorte nicht." end
+        q.spots = nil                         -- nicht mitspeichern
+        local best, bc
+        for _, sp in ipairs(spots) do
+          if not onlyMap or sp.map == onlyMap then
+            local c = here and roughCost(here, sp) or 0
+            if not bc or c < bc then best, bc = sp, c end
+          end
+        end
+        if best then
+            local k = best.key .. "@" .. best.map .. ":" .. math.floor(best.x * 1000) .. ":" .. math.floor(best.y * 1000)
+            local st = byKey[k]
+            if not st then
+                st = { key = k, map = best.map, x = best.x, y = best.y, who = best.who or "?", quests = {} }
+                byKey[k] = st
+                stops[#stops + 1] = st
+            end
+            st.quests[#st.quests + 1] = q
+        else
+            missing[#missing + 1] = q.title
+        end
+    end
+    return stops, nil, missing
+end
+
+---------------------------------------------------------------------------
+-- Reihenfolge (läuft verteilt über mehrere Bilder, damit nichts hängt)
+---------------------------------------------------------------------------
+local BUDGET_MS = 4
+local deadline = 0
+local function now() return debugprofilestop and debugprofilestop() or (GetTime() * 1000) end
+local function pause()
+    if now() > deadline then coroutine.yield() end
+    while InCombatLockdown() do coroutine.yield() end
+end
+
+local function solve(here, stops)
+    local n = #stops
+    local nodes = { here }
+    for i = 1, n do nodes[i + 1] = stops[i] end
+    -- Kostenmatrix C[i][j] (1 = du)
+    local C = {}
+    for i = 1, n + 1 do
+        C[i] = {}
+        for j = 2, n + 1 do
+            if i ~= j then
+                local s, why = cost(nodes[i], nodes[j])
+                while not s and why == "combat" do coroutine.yield(); s, why = cost(nodes[i], nodes[j]) end
+                C[i][j] = s or 99999
+                pause()
+            end
+        end
+    end
+    -- 1) immer das nächste
+    local path, used = {}, {}
+    local cur = 1
+    for _ = 1, n do
+        local best, bc
+        for j = 2, n + 1 do
+            if not used[j] and (not bc or C[cur][j] < bc) then best, bc = j, C[cur][j] end
+        end
+        path[#path + 1] = best
+        used[best] = true
+        cur = best
+    end
+    local function total(p)
+        local t, prev = 0, 1
+        for _, v in ipairs(p) do t = t + C[prev][v]; prev = v end
+        return t
+    end
+    -- 2) Abschnitte umdrehen, solange es kürzer wird (Hin und Rück können verschieden lang sein)
+    local best = total(path)
+    local improved = true
+    local rounds = 0
+    while improved and rounds < 20 do
+        improved, rounds = false, rounds + 1
+        for i = 1, n - 1 do
+            for k = i + 1, n do
+                local p = {}
+                for a = 1, i - 1 do p[a] = path[a] end
+                for a = i, k do p[a] = path[k - (a - i)] end
+                for a = k + 1, n do p[a] = path[a] end
+                local t = total(p)
+                if t < best - 1 then path, best, improved = p, t, true end
+                pause()
+            end
+        end
+    end
+    local ordered, prev = {}, 1
+    for _, v in ipairs(path) do
+        local st = nodes[v]
+        st.leg = C[prev][v]
+        ordered[#ordered + 1] = st
+        prev = v
+    end
+    return ordered, best
+end
+
+---------------------------------------------------------------------------
+-- Führen
+---------------------------------------------------------------------------
+-- Gemeinsame Quests (Ben 30.11.): wer aus der Gruppe ist mit dieser Quest noch nicht fertig?
+local function waitingFor(qid)
+    local G = ns.Group and ns.Group.Others and ns.Group:Others()
+    if not G then return nil end
+    local out = {}
+    for name, d in pairs(G) do
+        local q = d.quests and d.quests[qid]
+        if q and not q.done then
+            out[#out + 1] = (q.need or 0) > 0 and ("%s %d/%d"):format(name, q.have or 0, q.need) or name
+        end
+    end
+    return #out > 0 and out or nil
+end
+mod.WaitingFor = waitingFor
+
+local function questNames(st)
+    local give, take, work = {}, {}, {}
+    for _, q in ipairs(st.quests) do
+        if q.act == "accept" then take[#take + 1] = q.title
+        elseif q.act == "do" then
+            local _, o = remainingWork(q)
+            work[#work + 1] = (o and o.text and o.text ~= "") and o.text or (q.objName or q.title)
+        else
+            local w = waitingFor(q.id)
+            give[#give + 1] = q.title .. (w and (" |cffff9933(warte auf " .. table.concat(w, ", ") .. ")|r") or "")
+        end
+    end
+    if #work > 0 and #give == 0 and #take == 0 then
+        return "Erledigen: " .. table.concat(work, ", ")
+    end
+    if #take == 0 and not (tour and (tour.mode == "zone" or tour.mode == "log" or tour.mode == "logzone")) then return table.concat(give, ", ") end
+    local out = {}
+    if #give > 0 then out[#out + 1] = "Abgeben: " .. table.concat(give, ", ") end
+    if #take > 0 then out[#out + 1] = "Annehmen: " .. table.concat(take, ", ") end
+    return table.concat(out, " · ")
+end
+
+local function blizzWaypoint(st)
+    if not (C_Map.SetUserWaypoint and UiMapPoint and UiMapPoint.CreateFromCoordinates) then return false end
+    local ok = pcall(C_Map.SetUserWaypoint, UiMapPoint.CreateFromCoordinates(st.map, st.x, st.y))
+    if ok and C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
+        pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true)
+    end
+    return ok
+end
+
+local function guide(quiet)
+    if not (tour and tour.stops[1]) then return end
+    local api = spf()
+    if api then
+        local list = {}
+        for i, st in ipairs(tour.stops) do
+            local ids = {}
+            for _, q in ipairs(st.quests) do ids[#ids + 1] = q.id end
+            list[i] = { map = st.map, x = st.x, y = st.y, title = st.who, tooltip = questNames(st), questIDs = ids }
+        end
+        local ok, started = pcall(api.NavigateRoute, OWNER, list)
+        if not (ok and started) then
+            say("Shortest Path hat die Route nicht angenommen (im Kampf oder „Journeys“ dort ausgeschaltet).")
+        end
+    else
+        blizzWaypoint(tour.stops[1])
+        if not quiet then say("ohne Shortest Path Forever nur grob sortiert – Wegpunkt auf Stopp 1 gesetzt.") end
+    end
+end
+
+local function report()
+    if not tour then return end
+    say(("%d Stopps, zusammen ca. %s%s:"):format(#tour.stops, fmtTime(tour.total),
+        spf() and "" or " (Luftlinie)"))
+    for i, st in ipairs(tour.stops) do
+        print(("  %d. |cffffd100%s|r – %s |cff888888(%s)|r"):format(i, st.who, questNames(st), fmtTime(st.leg)))
+    end
+    if tour.missing and #tour.missing > 0 then
+        print("  |cffff8080ohne bekannten Ort:|r " .. table.concat(tour.missing, ", "))
+    end
+end
+
+---------------------------------------------------------------------------
+-- Planen
+---------------------------------------------------------------------------
+local driver = CreateFrame("Frame")
+driver:Hide()
+driver:SetScript("OnUpdate", function(self)
+    if not planning then self:Hide() return end
+    deadline = now() + BUDGET_MS
+    local ok, err = coroutine.resume(planning)
+    if not ok then
+        planning = nil
+        self:Hide()
+        say("|cffff5555Fehler beim Planen:|r " .. tostring(err))
+    elseif coroutine.status(planning) == "dead" then
+        planning = nil
+        self:Hide()
+    end
+end)
+
+-- Route festhalten (Ben 30.11.): nach /reload genau diese Reihenfolge,
+-- neu gerechnet wird nur auf ausdrücklichen Wunsch.
+local function saveTour()
+    ns.db.tour = ns.db.tour or {}
+    if not tour then ns.db.tour.saved = nil return end
+    local stops = {}
+    for _, st in ipairs(tour.stops) do
+        local qs = {}
+        for _, q in ipairs(st.quests) do
+            qs[#qs + 1] = { id = q.id, title = q.title, act = q.act, objName = q.objName, objKind = q.objKind, finNpc = q.finNpc, level = q.level }
+        end
+        stops[#stops + 1] = { key = st.key, map = st.map, x = st.x, y = st.y, who = st.who, leg = st.leg, quests = qs }
+    end
+    local ex = {}
+    for id in pairs(excluded) do ex[#ex + 1] = id end
+    ns.db.tour.saved = { stops = stops, excluded = ex, allDone = tour.allDone, mode = tour.mode, zoneMap = tour.zoneMap }
+end
+
+local function legBetween(a, b)
+    local c = a and cost(a, b)
+    return c or (a and roughCost(a, b)) or b.leg or 0
+end
+
+-- nach Abgabe/Herausnehmen: gleiche Reihenfolge weiterfahren
+local function continueTour()
+    if not tour then return end
+    if #tour.stops == 0 then
+        mod:Stop(true)
+        say("|cff33ff33alle Quests abgegeben – Rundreise fertig.|r")
+        return
+    end
+    local total = 0
+    for _, st in ipairs(tour.stops) do total = total + (st.leg or 0) end
+    tour.total = total
+    tour.scans = 0                -- Shortest Path baut evtl. neue Anzeigen → nochmal suchen
+    guide(true)
+    saveTour()
+    if mod.RefreshQuestTracker then mod.RefreshQuestTracker() end
+    if mod.UpdateTracker then mod:UpdateTracker(true) end
+end
+
+local stage = "?"
+-- Levelplan (Abschnitt 2): Grau- und Rotgrenze wie im Spiel (Classic-Formel)
+local function greyLevel(pl)
+    if pl <= 5 then return 0 end
+    if pl <= 39 then return pl - 5 - math.floor(pl / 10) end
+    if pl <= 59 then return pl - 1 - math.floor(pl / 5) end
+    return pl - 9
+end
+local RED = 4                         -- mehr als 4 Stufen über dir: später
+local function freeLogSlots()
+    local max = (C_QuestLog.GetMaxNumQuestsCanAccept and C_QuestLog.GetMaxNumQuestsCanAccept()) or 20
+    local n = 0
+    for i = 1, C_QuestLog.GetNumQuestLogEntries() do
+        local info = C_QuestLog.GetInfo(i)
+        if info and not info.isHeader then n = n + 1 end
+    end
+    return math.max(0, max - n)
+end
+
+-- Zone: annehmbare Quests mit Questgeber in dieser Zone + fertige mit Abgabe hier
+local function zoneQuests(map, logOnly)
+    local list = {}
+    for _, q in ipairs(doneQuests()) do
+        local spots = not excluded[q.id] and ns.QuestMap.TurnInSpots(q.id)
+        for _, sp in ipairs(spots or {}) do
+            if not map or sp.map == map then list[#list + 1] = { id = q.id, title = q.title }; break end
+        end
+    end
+    -- Abschnitt 3: offene Quests im Log mit Zielen in dieser Zone
+    for i = 1, C_QuestLog.GetNumQuestLogEntries() do
+        local info = C_QuestLog.GetInfo(i)
+        local qid = info and not info.isHeader and info.questID
+        if qid and qid > 0 and not isDone(qid) and not excluded[qid] and ns.QuestMap.ObjectiveSpots then
+            for _, sp in ipairs(ns.QuestMap.ObjectiveSpots(qid, map) or {}) do
+                local o = objectiveState(qid, sp.name)
+                if not (o and o.finished) then
+                    list[#list + 1] = { id = qid, title = info.title, act = "do", objName = sp.name, objKind = sp.kind,
+                        finNpc = finisherKey(qid, sp),
+                        spots = { { map = sp.map, x = sp.x, y = sp.y, who = info.title, key = sp.key } } }
+                end
+            end
+        end
+    end
+    if logOnly then return list, 0 end           -- „Meine Quests“: nichts Neues annehmen
+    local avail = ns.QuestMap.AvailableQuests and ns.QuestMap.AvailableQuests()
+    if avail == nil then return nil end
+    local pl = UnitLevel("player") or 1
+    -- Ben 01.12.: „Plan an Gruppenlevel anpassen“ – nur Quests, die der niedrigste
+    -- Mitspieler auch annehmen kann (Stufe des Kleinsten zählt für Mindeststufe und „zu rot“)
+    local low = pl
+    if ns.db.groupLevel ~= false and IsInGroup and IsInGroup() then
+        for i = 1, (GetNumGroupMembers and GetNumGroupMembers() or 0) do
+            local u = IsInRaid() and ("raid" .. i) or ("party" .. i)
+            local l = UnitExists(u) and UnitLevel(u)
+            if l and l > 0 and l < low then low = l end
+        end
+    end
+    local grey = greyLevel(pl)
+    local cands = {}
+    for _, a in ipairs(avail) do
+        local lvl = tonumber(a.level) or pl
+        local req = tonumber(a.reqLevel) or 0
+        if lvl > grey and lvl <= low + RED and req <= low and not excluded[a.id] then
+            local here
+            for _, sp in ipairs(a.spots) do if sp.map == map then here = true break end end
+            if here then cands[#cands + 1] = a end
+        end
+    end
+    -- höchste Stufe zuerst (mehr Erfahrung), so viele wie ins Questlog passen
+    table.sort(cands, function(x, y) return (tonumber(x.level) or 0) > (tonumber(y.level) or 0) end)
+    local slots = freeLogSlots()
+    local skipped = 0
+    for i, a in ipairs(cands) do
+        if i <= slots then
+            list[#list + 1] = { id = a.id, title = a.title, act = "accept", spots = a.spots, level = tonumber(a.level) }
+        else
+            skipped = skipped + 1
+        end
+    end
+    return list, skipped
+end
+
+-- Abschnitt 4: Erfahrung grob schätzen (Classic-Werte: Stufe 10 ≈ 550, 30 ≈ 2650,
+-- 50 ≈ 4750 EP); weit unter dir gibt es weniger
+local function questXP(qlvl, pl)
+    qlvl = tonumber(qlvl) or pl
+    local xp = math.max(100, 105 * qlvl - 500)
+    local diff = pl - qlvl
+    if diff > 5 then xp = xp * math.max(0.1, 1 - (diff - 5) * 0.2) end
+    return xp
+end
+mod.QuestXP = questXP
+local function rested()
+    local r = GetXPExhaustion and GetXPExhaustion()
+    return type(r) == "number" and r > 0
+end
+local function mapName(map)
+    local info = C_Map.GetMapInfo and C_Map.GetMapInfo(map)
+    return info and info.name or ("Karte " .. tostring(map))
+end
+
+-- Zonen nach geschätzter Erfahrung pro Stunde: Quest-EP ÷ (Anreise + Arbeit)
+local function rankZones(here)
+    local avail = ns.QuestMap.AvailableQuests and ns.QuestMap.AvailableQuests()
+    if not avail then return nil end
+    local pl = UnitLevel("player") or 1
+    local grey, isRested = greyLevel(pl), rested()
+    local kill = (ns.Pace and ns.Pace.KillTime and ns.Pace.KillTime()) or 30
+    local zones = {}
+    for _, a in ipairs(avail) do
+        local lvl = tonumber(a.level) or pl
+        local sp = a.spots[1]
+        if sp and lvl > grey and lvl <= pl + RED and not excluded[a.id] then
+            local z = zones[sp.map] or { map = sp.map, n = 0, xp = 0, sx = 0, sy = 0 }
+            zones[sp.map] = z
+            local xp = questXP(lvl, pl)
+            if isRested and ns.QuestMap.HasKillObjective and ns.QuestMap.HasKillObjective(a.id) then
+                xp = xp * 1.4           -- ausgeruht: Gegner geben doppelt, grob 40 % mehr je Tötungsquest
+            end
+            z.n, z.xp = z.n + 1, z.xp + xp
+            z.sx, z.sy = z.sx + sp.x, z.sy + sp.y
+        end
+    end
+    local list = {}
+    for _, z in pairs(zones) do
+        if z.n >= 2 then
+            local c = { map = z.map, x = z.sx / z.n, y = z.sy / z.n, key = "zone" .. z.map }
+            local travel = (z.map == here.map) and 0 or (cost(here, c) or roughCost(here, c))
+            local work = z.n * (8 * kill + 60)
+            z.travel, z.work = travel, work
+            z.rate = z.xp / ((travel + work) / 3600)
+            list[#list + 1] = z
+        end
+    end
+    table.sort(list, function(a, b) return a.rate > b.rate end)
+    return list
+end
+mod.RankZones = rankZones
+
+-- erwartete Quest-Erfahrung des laufenden Plans (jede Quest einmal)
+function mod.PlanXP()
+    if not tour then return 0 end
+    local pl = UnitLevel("player") or 1
+    local logLevel = {}
+    for i = 1, C_QuestLog.GetNumQuestLogEntries() do
+        local info = C_QuestLog.GetInfo(i)
+        if info and not info.isHeader and info.questID then logLevel[info.questID] = info.level end
+    end
+    local seen, xp = {}, 0
+    for _, st in ipairs(tour.stops) do
+        for _, q in ipairs(st.quests) do
+            if not seen[q.id] then
+                seen[q.id] = true
+                xp = xp + questXP(q.level or logLevel[q.id] or pl, pl)
+            end
+        end
+    end
+    return xp
+end
+
+local function plan(quiet, mode)
+    mode = mode or (tour and tour.mode) or "turnin"
+    stage = "Questlog lesen"
+    local quests, sel, skipped
+    local here
+    local zoneMap
+    if mode == "best" then
+        here = playerPos()
+        if not here then say("eigene Position unbekannt (in einer Instanz?).") return end
+        stage = "Zonen vergleichen"
+        local list = rankZones(here)
+        if list == nil then say("Questie fehlt – ohne Questie kennt How to Quest die Questgeber nicht.") return end
+        if #list == 0 then say("keine Zone mit mindestens zwei passenden Quests gefunden.") return end
+        say("beste Zonen nach Erfahrung pro Stunde" .. (rested() and " (ausgeruht eingerechnet)" or "") .. ":")
+        for i = 1, math.min(3, #list) do
+            local z = list[i]
+            print(("  %d. |cffffd100%s|r – %d Quests, ≈ %d EP/h (Anreise %s)"):format(i, mapName(z.map), z.n,
+                math.floor(z.rate / 100 + 0.5) * 100, fmtTime(z.travel)))
+        end
+        zoneMap = list[1].map
+        mode = "zone"
+    end
+    if mode == "zone" or mode == "log" or mode == "logzone" then
+        here = here or playerPos()
+        if not here then say("eigene Position unbekannt (in einer Instanz?).") return end
+        zoneMap = zoneMap or here.map
+        if mode == "log" then
+            quests, skipped = zoneQuests(nil, true)
+        elseif mode == "logzone" then
+            -- Ben 01.12.: nur die Quests aus dem Log, die in diesem Gebiet liegen
+            quests, skipped = zoneQuests(zoneMap, true)
+        else
+            quests, skipped = zoneQuests(zoneMap)
+        end
+        if quests == nil then say("Questie fehlt – ohne Questie kennt How to Quest die Questgeber nicht.") return end
+        if #quests == 0 then
+            say((mode == "log" or mode == "logzone") and "für deine Quests ist hier gerade nichts zu erledigen oder abzugeben."
+                or "in dieser Zone gibt es gerade nichts anzunehmen oder abzugeben.")
+            return
+        end
+        if skipped and skipped > 0 and not quiet then
+            say(skipped .. " weitere Quests passen nicht mehr ins Questlog.")
+        end
+    else
+        quests, sel = wanted()
+        if #quests == 0 then
+            if not quiet then
+                say(sel and "keine der ausgewählten Quests ist fertig." or "keine fertigen Quests im Questlog.")
+            end
+            return
+        end
+    end
+    stage = "eigene Position"
+    here = here or playerPos()
+    if not here then say("eigene Position unbekannt (in einer Instanz?).") return end
+    stage = "Abgabeorte aus Questie"
+    local stops, err, missing = buildStops(quests, here, (mode == "zone" or mode == "logzone") and zoneMap or nil)
+    if not stops then say(err) return end
+    if #stops == 0 then say("für keine der Quests ist ein Abgabeort bekannt.") return end
+    stage = "Route vorbereiten"
+    local cut = 0
+    while #stops > MAX_STOPS do table.remove(stops); cut = cut + 1 end
+    if not quiet then
+        say(("plane %d Stopps für %d Quests …"):format(#stops, #quests))
+    end
+    planning = coroutine.create(function()
+        local ordered, total = solve(here, stops)
+        tour = { stops = ordered, total = total, missing = missing, allDone = not sel, mode = mode, zoneMap = zoneMap }
+        for _, q in ipairs(doneQuests()) do knownDone[q.id] = true end
+        if mode == "zone" or mode == "log" or mode == "logzone" then fixHubOrder(here) end
+        if cut > 0 then say(cut .. " Stopps passten nicht mehr in die Route (höchstens " .. MAX_STOPS .. ").") end
+        report()
+        guide(quiet)
+        live.eta, live.legs = nil, nil
+        saveTour()
+        mod.RefreshQuestTracker()
+        mod:UpdateTracker(true)
+        pcall(mod.UpdateArrow, mod)
+    end)
+    driver:Show()
+end
+
+-- Bericht zum Kopieren (Ben 30.11.: Chat lässt sich nicht kopieren)
+function mod:Report(err, trace)
+    local L = {}
+    local function add(...) local t = {} for i = 1, select("#", ...) do t[#t + 1] = tostring((select(i, ...))) end L[#L + 1] = table.concat(t, " ") end
+    add("How to Quest – Bericht", date and date("%Y-%m-%d %H:%M") or "")
+    add("Version:", C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata("HowToQuest", "Version") or "?")
+    if err then add("Schritt:", stage); add("Fehler:", err) end
+    if trace and trace ~= "" then add("Stapel:"); add(trace) end
+    add("Shortest Path:", spf() and "ja" or "nein", "· Questie-DB:", (ns.QuestMap and ns.QuestMap.DBReady and select(2, pcall(ns.QuestMap.DBReady))) and "ja" or "nein")
+    if ns.QuestMap and ns.QuestMap.ZoneCount then add("Zonentabelle:", ns.QuestMap.ZoneCount(), "Einträge") end
+    local okP, here = pcall(playerPos)
+    add("Position:", okP and here and (here.map .. " " .. ("%.3f %.3f"):format(here.x, here.y)) or ("? " .. tostring(here)))
+    local okQ, list = pcall(doneQuests)
+    if okQ then
+        add("Fertige Quests:", #list)
+        for _, q in ipairs(list) do
+            local okS, spots = pcall(ns.QuestMap.TurnInSpots, q.id)
+            local where
+            if not okS then where = "FEHLER " .. tostring(spots)
+            elseif spots == nil then where = "keine Questie-Daten"
+            elseif #spots == 0 then where = "kein Abgabeort"
+            else where = #spots .. " Orte, z. B. " .. tostring(spots[1].who) .. " @" .. spots[1].map .. (" %.3f %.3f"):format(spots[1].x, spots[1].y) end
+            add("  ", q.id, q.title, "→", where)
+        end
+    else
+        add("Questlog lesen: FEHLER", list)
+    end
+    ns.ShowCopy("How to Quest – Bericht", table.concat(L, "\n"))
+end
+
+if StaticPopupDialogs then
+    StaticPopupDialogs["HOWTOQUEST_REPLAN"] = {
+        text = "Rundreise neu berechnen?\nDie aktuelle Reihenfolge wird ersetzt.",
+        button1 = "Neu berechnen", button2 = "Abbrechen",
+        OnAccept = function() mod:Replan() end,
+        timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+    }
+end
+
+-- ausdrücklich neu rechnen: alle fertigen (wenn so gestartet) bzw. die Quests der Route
+function mod:Replan()
+    if planning then say("plane noch …") return end
+    local allDone = tour and tour.allDone
+    wipe(picked)
+    if tour and not allDone then
+        for _, st in ipairs(tour.stops) do for _, q in ipairs(st.quests) do picked[q.id] = true end end
+    end
+    local mode = tour and tour.mode
+    tour = nil
+    wipe(costCache)
+    say("berechne die Route neu …")
+    local ok, err = pcall(plan, false, mode)
+    if not ok then say("Fehler: " .. (tostring(err):gsub("|", "/"))) end
+end
+
+function mod:Start(mode)
+    if planning then say("plane noch …") return end
+    if tour then
+        if StaticPopup_Show then StaticPopup_Show("HOWTOQUEST_REPLAN") else mod:Replan() end
+        return
+    end
+    wipe(costCache)                -- frisch rechnen (Flugpunkte/Ruhestein können sich geändert haben)
+    say(mode == "zone" and "plane den Levelplan für diese Zone …"
+        or mode == "log" and "plane deine aktuellen Quests (erledigen + abgeben) …"
+        or mode == "logzone" and "plane deine Quests in diesem Gebiet …" or "suche fertige Quests …")
+    -- 30.11.: Fehler nicht still schlucken (BugGrabber), sondern zeigen –
+    -- jede Zeile einzeln und ohne |-Zeichen (sonst frisst der Chat sie)
+    local trace
+    local ok, err = xpcall(plan, function(e)
+        trace = debugstack and debugstack(2, 4, 0) or ""
+        return tostring(e)
+    end, false, mode)
+    if not ok then
+        local function clean(x) return (tostring(x):gsub("|", "/")) end
+        say("Fehler im Schritt „" .. stage .. "“ – Bericht im Kopierfenster.")
+        mod:Report(err, trace)
+    end
+end
+
+function mod:Stop(quiet)
+    planning = nil
+    driver:Hide()
+    local had = tour ~= nil
+    tour = nil
+    wipe(excluded)
+    if ns.db.tour then ns.db.tour.saved = nil end
+    if mod.RefreshQuestTracker then mod.RefreshQuestTracker() end
+    local api = spf()
+    if api and api.Cancel then pcall(api.Cancel, OWNER) end
+    if tf then tf:Hide() end
+    if mod.ShowSPF then pcall(mod.ShowSPF) end
+    if mod.UpdateArrow then pcall(mod.UpdateArrow, mod) end
+    if had and not quiet then say("beendet.") end
+end
+
+function mod:Active() return tour ~= nil end
+
+---------------------------------------------------------------------------
+-- Auswahl
+---------------------------------------------------------------------------
+function mod:IsPicked(id) return picked[id] == true end
+function mod:TogglePick(id)
+    picked[id] = (not picked[id]) or nil
+    local n = 0
+    for _ in pairs(picked) do n = n + 1 end
+    say(n > 0 and (n .. " Quest(s) ausgewählt – Kartenknopf im Questtracker startet die Rundreise.")
+        or "keine Auswahl – die Rundreise nimmt alle fertigen Quests.")
+    if mod.RefreshQuestTracker then mod.RefreshQuestTracker() end
+end
+function mod:ClearPicks() wipe(picked) end
+
+-- Zustand einer Quest für Tracker und Menü
+function mod:QuestState(id)
+    if tour then
+        if excluded[id] then return "excluded" end
+        for _, st in ipairs(tour.stops) do
+            for _, q in ipairs(st.quests) do if q.id == id then return "tour" end end
+        end
+    end
+    if picked[id] then return "picked" end
+end
+
+local function requestTrackerRefresh()
+    ns.Changed()
+end
+mod.RefreshQuestTracker = requestTrackerRefresh
+
+---------------------------------------------------------------------------
+-- Abgabe → Rest neu sortieren
+---------------------------------------------------------------------------
+local replanTimer
+local function onTurnedIn(_, questID)
+    picked[questID] = nil
+    if not tour then return end
+    local hit = false
+    for i = #tour.stops, 1, -1 do
+        local st = tour.stops[i]
+        for k = #st.quests, 1, -1 do
+            if st.quests[k].id == questID and st.quests[k].act ~= "accept" then table.remove(st.quests, k); hit = true end
+        end
+        if #st.quests == 0 then table.remove(tour.stops, i) end
+    end
+    if not hit then return end
+    if replanTimer then replanTimer:Cancel() end
+    -- mehrere Abgaben beim selben NPC abwarten
+    replanTimer = C_Timer.NewTimer(1.5, function()
+        replanTimer = nil
+        continueTour()            -- Reihenfolge bleibt, nur der erledigte Stopp fällt weg
+    end)
+end
+
+---------------------------------------------------------------------------
+-- Rundreise-Fenster (Ben 30.11.): dort, wo Blizzards Questtracker sitzt –
+-- aktueller Stopp mit den Reiseschritten, danach die restlichen Stopps,
+-- unten die Gesamtzeit für alles.
+---------------------------------------------------------------------------
+local WHITE = "Interface\\Buttons\\WHITE8x8"
+local TALK = 15            -- Sekunden je Stopp fürs Abgeben (grob)
+local FONT_SIZE = 13       -- Ben 30.11.: größer als die kleine Standardschrift
+local MODES = {            -- Shortest-Path-Schritt → Text
+    { "hearth", "Ruhestein" }, { "teleport", "Teleport" }, { "portal", "Portal" },
+    { "boat", "Schiff" }, { "ship", "Schiff" }, { "zeppelin", "Zeppelin" }, { "tram", "Tiefenbahn" },
+    { "lift", "Aufzug" }, { "elevator", "Aufzug" },
+    { "fly", "Flug" }, { "flight", "Flug" }, { "taxi", "Flug" },
+    { "walk", "Laufen" }, { "run", "Laufen" }, { "ride", "Reiten" }, { "mount", "Reiten" },
+}
+local function modeText(m)
+    m = tostring(m or ""):lower()
+    for _, e in ipairs(MODES) do if m:find(e[1], 1, true) then return e[2] end end
+    return m ~= "" and m or "Weg"
+end
+
+local rows = {}
+
+local function row(i)
+    if rows[i] then return rows[i] end
+    local r = tf.content:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    r:SetFont(STANDARD_TEXT_FONT, FONT_SIZE, "")
+    r:SetJustifyH("LEFT")
+    r:SetWordWrap(true)
+    r:SetWidth(tf:GetWidth() - 16)
+    rows[i] = r
+    return r
+end
+
+local function buildTracker()
+    local db = ns.db.tour or {}
+    ns.db.tour = db
+    tf = CreateFrame("Frame", "HowToQuestTracker", UIParent, "BackdropTemplate")
+    tf:SetSize(db.width or 320, 120)
+    tf:SetFrameStrata("MEDIUM")
+    tf:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    tf:SetBackdropColor(0.04, 0.035, 0.03, 0.88)
+    if ns.Accent then tf:SetBackdropBorderColor(ns.Accent(0.6)) else tf:SetBackdropBorderColor(0.6, 0.5, 0.3, 1) end
+    if db.point then
+        tf:SetPoint(db.point[1], UIParent, db.point[3], db.point[4], db.point[5])
+    else
+        tf:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -60, -260)   -- Blizzards Trackerplatz
+    end
+    ns.StyleFrame(tf, 18)
+    tf.title = tf:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    tf.title:SetPoint("TOPLEFT", 8, -7)
+    tf.title:SetTextColor(ns.Accent())
+    tf.title:SetText("How to Quest")
+    tf.title:SetFont(STANDARD_TEXT_FONT, FONT_SIZE + 2, "")
+    tf.total = tf:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    tf.total:SetPoint("TOPRIGHT", -46, -7)
+    tf.total:SetFont(STANDARD_TEXT_FONT, FONT_SIZE + 1, "")
+    local x = CreateFrame("Button", nil, tf)
+    x:SetSize(16, 16)
+    x:SetPoint("TOPRIGHT", -5, -5)
+    x:SetNormalFontObject("GameFontNormal")
+    x:SetText("×")
+    x:SetScript("OnClick", function() mod:Stop() end)
+    x:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:AddLine("Rundreise beenden", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    x:SetScript("OnLeave", GameTooltip_Hide)
+    -- Ben 30.11.: neu gerechnet wird nur auf Knopfdruck
+    local rb = CreateFrame("Button", nil, tf)
+    rb:SetSize(16, 16)
+    rb:SetPoint("RIGHT", x, "LEFT", -4, 0)
+    rb:SetNormalTexture("Interface\\Buttons\\UI-RefreshButton")
+    rb:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    rb:SetScript("OnClick", function() mod:Start() end)
+    rb:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:AddLine("Route neu berechnen", 1, 1, 1)
+        GameTooltip:AddLine("ersetzt die aktuelle Reihenfolge (mit Nachfrage)", 0.8, 0.8, 0.8)
+        GameTooltip:Show()
+    end)
+    rb:SetScript("OnLeave", GameTooltip_Hide)
+    local line = tf:CreateTexture(nil, "ARTWORK")
+    line:SetTexture(WHITE)
+    line:SetHeight(1)
+    line:SetPoint("TOPLEFT", 6, -26)
+    line:SetPoint("TOPRIGHT", -6, -26)
+    if ns.Accent then line:SetVertexColor(ns.Accent(0.4)) else line:SetVertexColor(0.6, 0.5, 0.3, 0.4) end
+    -- Ben 30.11.: Höchstgröße, darüber scrollen; unten rechts Breite/Höhe ziehen
+    local sf = CreateFrame("ScrollFrame", nil, tf)
+    sf:SetPoint("TOPLEFT", 0, -30)
+    sf:SetPoint("BOTTOMRIGHT", -2, 4)
+    local content = CreateFrame("Frame", nil, sf)
+    content:SetSize(tf:GetWidth() - 2, 10)
+    sf:SetScrollChild(content)
+    sf:EnableMouseWheel(true)
+    sf:SetScript("OnMouseWheel", function(self, delta)
+        local range = self:GetVerticalScrollRange() or 0
+        local v = math.max(0, math.min(range, (self:GetVerticalScroll() or 0) - delta * 40))
+        self:SetVerticalScroll(v)
+    end)
+    tf.scroll, tf.content = sf, content
+    tf:SetResizable(true)
+    if tf.SetResizeBounds then tf:SetResizeBounds(240, 120, 700, 1400)
+    elseif tf.SetMinResize then tf:SetMinResize(240, 120); tf:SetMaxResize(700, 1400) end
+    local grip = CreateFrame("Button", nil, tf)
+    grip:SetSize(16, 16)
+    grip:SetPoint("BOTTOMRIGHT", -1, 1)
+    grip:SetFrameLevel((tf:GetFrameLevel() or 1) + 20)
+    grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+    grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+    grip:SetScript("OnMouseDown", function() tf.sizing = true; tf:StartSizing("BOTTOMRIGHT") end)
+    grip:SetScript("OnMouseUp", function()
+        tf:StopMovingOrSizing()
+        tf.sizing = false
+        db.width, db.maxH = math.floor(tf:GetWidth()), math.floor(tf:GetHeight())
+        mod:UpdateTracker()
+    end)
+    tf:SetScript("OnSizeChanged", function(self, w)
+        if self.content then self.content:SetWidth(w - 2) end
+        if self.sizing then mod:UpdateTracker() end
+    end)
+    -- Ben 30.11.: jederzeit frei verschiebbar (Linksklick ziehen)
+    tf:SetMovable(true)
+    tf:SetClampedToScreen(true)
+    tf:EnableMouse(true)
+    tf:RegisterForDrag("LeftButton")
+    tf:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    tf:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local p, _, rp, x, y = self:GetPoint(1)
+        db.point = { p, "UIParent", rp, x, y }
+    end)
+    tf:Hide()
+end
+
+-- Zeit bis zum aktuellen Stopp und (seltener) die einzelnen Schritte dorthin
+local function refreshLive(force)
+    if not (tour and tour.stops[1]) then return end
+    local t = GetTime()
+    if not force and t - live.at < 2 then return end
+    live.at = t
+    local here = playerPos()
+    local st = tour.stops[1]
+    if not here then return end
+    local api = spf()
+    if api and api.Estimate then
+        local ok, s = pcall(api.Estimate, here.map, here.x, here.y, st.map, st.x, st.y)
+        if ok and type(s) == "number" then live.eta = s end
+        if api.EstimateDetail and (force or t - live.detailAt > 5) then
+            live.detailAt = t
+            local okD, d = pcall(api.EstimateDetail, here.map, here.x, here.y, st.map, st.x, st.y)
+            if okD and type(d) == "table" and type(d.legs) == "table" then live.legs = d.legs end
+        end
+    else
+        live.eta = roughCost(here, st)
+        live.legs = nil
+    end
+end
+
+-- einzelne Quest heraus / wieder hinein (Questtracker-Menü)
+function mod:RemoveQuest(id)
+    if not tour then return end
+    for i, st in ipairs(tour.stops) do
+        for k, q in ipairs(st.quests) do
+            if q.id == id then
+                if #st.quests == 1 then return mod:RemoveStop(i) end
+                table.remove(st.quests, k)
+                excluded[id] = true
+                say((q.title or "Quest") .. " aus der Rundreise genommen.")
+                mod:UpdateTracker(true)
+                mod.RefreshQuestTracker()
+                return
+            end
+        end
+    end
+end
+-- neuen Stopp dort einfügen, wo er am wenigsten Umweg kostet; gleicher Ort = dazulegen
+local function insertStop(ns1, here, minIndex)
+    minIndex = minIndex or 1
+    for i, st in ipairs(tour.stops) do
+        if i >= minIndex and st.key == ns1.key then
+            for _, q in ipairs(ns1.quests) do st.quests[#st.quests + 1] = q end
+            return st, nil
+        end
+    end
+    local bestI, bestC
+    for i = math.max(1, minIndex), #tour.stops + 1 do
+        local prev = (i == 1) and here or tour.stops[i - 1]
+        local nxt = tour.stops[i]
+        local c = legBetween(prev, ns1) + (nxt and (legBetween(ns1, nxt) - (nxt.leg or 0)) or 0)
+        if not bestC or c < bestC then bestI, bestC = i, c end
+    end
+    local prev = (bestI == 1) and here or tour.stops[bestI - 1]
+    ns1.leg = legBetween(prev, ns1)
+    table.insert(tour.stops, bestI, ns1)
+    local nxt = tour.stops[bestI + 1]
+    if nxt then nxt.leg = legBetween(ns1, nxt) end
+    return ns1, bestI
+end
+mod.InsertStop = insertStop
+
+local function lastWorkFor(npcKey, exceptId)
+    local L = 0
+    if not npcKey then return 0 end
+    for i, st in ipairs(tour.stops) do
+        for _, q in ipairs(st.quests) do
+            if q.act == "do" and q.finNpc == npcKey and q.id ~= exceptId then L = i end
+        end
+    end
+    return L
+end
+
+-- Abgabe-Stopps, die vor offenen Aufträgen desselben NPC liegen, hinter den letzten
+-- Auftrag schieben – außer man ist dort sowieso (Stopp nimmt auch Quests an)
+fixHubOrder = function(here)
+    local moved = true
+    local guard = 0
+    while moved and guard < 50 do
+        moved, guard = false, guard + 1
+        for i, st in ipairs(tour.stops) do
+            local onlyTurnIn = true
+            for _, q in ipairs(st.quests) do if q.act then onlyTurnIn = false break end end
+            local K = npcOf(st.key)
+            if onlyTurnIn and K and lastWorkFor(K) > i then
+                table.remove(tour.stops, i)
+                local nxt = tour.stops[i]
+                if nxt then nxt.leg = legBetween(i > 1 and tour.stops[i - 1] or here, nxt) end
+                insertStop(st, here, lastWorkFor(K) + 1)
+                moved = true
+                break
+            end
+        end
+    end
+end
+mod.FixHubOrder = fixHubOrder
+
+function mod:IncludeQuest(id)
+    if not tour then return end
+    excluded[id] = nil
+    local title = C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(id) or tostring(id)
+    local here = playerPos()
+    local stops = buildStops({ { id = id, title = title } }, here)
+    local ns1 = stops and stops[1]
+    if not ns1 then say("für diese Quest ist kein Abgabeort bekannt.") return end
+    -- erst nach den restlichen Aufträgen desselben Questgebers abgeben
+    local minI = lastWorkFor(npcOf(ns1.key), id) + 1
+    if minI > 1 then
+        local _, at = insertStop(ns1, here, minI)
+        say(title .. " ist fertig – Abgabe nach den restlichen Aufträgen von " .. (ns1.who or "dort") .. ".")
+        return continueTour()
+    end
+    -- schon ein Stopp beim selben NPC? dann dazulegen
+    for _, st in ipairs(tour.stops) do
+        if st.key == ns1.key then
+            st.quests[#st.quests + 1] = ns1.quests[1]
+            say(title .. " kommt dazu (bei " .. st.who .. ").")
+            return continueTour()
+        end
+    end
+    -- sonst dort einfügen, wo es am wenigsten Umweg kostet
+    local bestI, bestC
+    for i = 1, #tour.stops + 1 do
+        local prev = (i == 1) and here or tour.stops[i - 1]
+        local nxt = tour.stops[i]
+        local c = legBetween(prev, ns1) + (nxt and (legBetween(ns1, nxt) - (nxt.leg or 0)) or 0)
+        if not bestC or c < bestC then bestI, bestC = i, c end
+    end
+    local prev = (bestI == 1) and here or tour.stops[bestI - 1]
+    ns1.leg = legBetween(prev, ns1)
+    table.insert(tour.stops, bestI, ns1)
+    local nxt = tour.stops[bestI + 1]
+    if nxt then nxt.leg = legBetween(ns1, nxt) end
+    say(title .. " kommt dazu – als Stopp " .. bestI .. ".")
+    continueTour()
+end
+
+-- Stopp idx als Nächstes anfahren; übrige Reihenfolge bleibt (Ben 30.11.)
+function mod:MakeNext(idx, why)
+    if not (tour and tour.stops[idx]) or idx == 1 then return end
+    local st = table.remove(tour.stops, idx)
+    local nxt = tour.stops[idx]                         -- rückt nach
+    if nxt then nxt.leg = legBetween(tour.stops[idx - 1], nxt) end
+    local old1 = tour.stops[1]
+    table.insert(tour.stops, 1, st)
+    local here = playerPos()
+    st.leg = here and legBetween(here, st) or st.leg
+    if old1 then old1.leg = legBetween(st, old1) end
+    say((why or "als Nächstes: ") .. st.who .. ".")
+    continueTour()
+end
+
+-- Abstecher: späterer Stopp in Laufnähe, aktueller deutlich weiter weg → vorziehen
+local NEAR = 45            -- Sekunden Luftlinie (~300 m)
+local function checkDetour()
+    if not (tour and #tour.stops > 1) or planning then return end
+    local here = playerPos()
+    if not here then return end
+    local curC = roughCost(here, tour.stops[1])
+    if curC <= NEAR * 2 then return end
+    local bestI, bestC
+    for i = 2, #tour.stops do
+        local c = roughCost(here, tour.stops[i])
+        if c <= NEAR and (not bestC or c < bestC) then bestI, bestC = i, c end
+    end
+    if bestI then mod:MakeNext(bestI, "Abstecher – liegt direkt neben dir: ") end
+end
+mod.CheckDetour = checkDetour
+
+-- Abgabe, bei der Mitspieler noch nicht fertig sind: erst etwas anderes machen
+local waitMoved = {}
+local function stopWaits(st)
+    local any = false
+    for _, q in ipairs(st.quests) do
+        if q.act == "accept" or q.act == "do" then return false end
+        if waitingFor(q.id) then any = true else return false end
+    end
+    return any
+end
+function mod:CheckGroupWait()
+    if not (tour and #tour.stops > 1) or planning then return end
+    local st = tour.stops[1]
+    if not stopWaits(st) then return end
+    local t = GetTime()
+    if waitMoved[st.key] and t - waitMoved[st.key] < 60 then return end
+    for j = 2, #tour.stops do
+        if not stopWaits(tour.stops[j]) then
+            waitMoved[st.key] = t
+            mod:MakeNext(j, "Mitspieler sind mit der Abgabe noch nicht fertig – vorher: ")
+            return
+        end
+    end
+end
+function mod:GroupChanged()
+    if not tour then return end
+    mod:CheckGroupWait()
+    if mod.UpdateTracker then mod:UpdateTracker(true) end
+end
+
+-- Stopp aus der Rundreise nehmen (Ben 30.11.: „die wollen wir nicht“)
+function mod:RemoveStop(idx)
+    if not (tour and tour.stops[idx]) then return end
+    local st = table.remove(tour.stops, idx)
+    for _, q in ipairs(st.quests) do excluded[q.id] = true; picked[q.id] = nil end
+    say(st.who .. " aus der Rundreise genommen.")
+    local nxt = tour.stops[idx]
+    if nxt and idx > 1 then nxt.leg = legBetween(tour.stops[idx - 1], nxt) end
+    continueTour()
+end
+
+-- Schritte zum aktuellen Stopp: beim ersten Blick merken, erledigte abhaken
+local legMemo = { key = nil, legs = nil, manual = {} }
+local function stepList(st)
+    if legMemo.key ~= st.key then legMemo.key, legMemo.legs, legMemo.manual = st.key, nil, {} end
+    local cur = live.legs
+    if cur and #cur > 0 and (not legMemo.legs or #cur > #legMemo.legs) then
+        legMemo.legs = cur                -- längste Fassung = ganze Strecke
+    end
+    local all = legMemo.legs or cur or {}
+    local doneN = 0
+    if cur and #cur > 0 and #all >= #cur then
+        doneN = #all - #cur               -- vorne fehlende Schritte = geschafft
+        -- Liste hat sich geändert (andere Strecke)? dann frisch merken
+        if tostring(all[doneN + 1] and all[doneN + 1].mode) ~= tostring(cur[1].mode) then
+            legMemo.legs, all, doneN = cur, cur, 0
+        end
+    end
+    return all, doneN
+end
+
+local hits = {}
+local function hit(i)
+    if hits[i] then return hits[i] end
+    local b = CreateFrame("Button", nil, tf.content)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetTexture(WHITE)
+    hl:SetAllPoints()
+    hl:SetVertexColor(1, 0.85, 0.4, 0.10)
+    b:SetScript("OnClick", function(self, button)
+        if self.kind == "stop" and button == "RightButton" then mod:RemoveStop(self.idx)
+        elseif self.kind == "stop" and button == "LeftButton" and self.idx > 1 then mod:MakeNext(self.idx)
+        elseif self.kind == "step" then
+            legMemo.manual[self.idx] = not legMemo.manual[self.idx] or nil
+            mod:UpdateTracker()
+        end
+    end)
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        if self.kind == "stop" then
+            if self.idx > 1 then GameTooltip:AddLine("Linksklick: als Nächstes anfahren", 1, 1, 1) end
+            GameTooltip:AddLine("Rechtsklick: aus der Rundreise nehmen", 1, 1, 1)
+        else
+            GameTooltip:AddLine("Klick: Schritt abhaken", 1, 1, 1)
+        end
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", GameTooltip_Hide)
+    -- Ziehen am Fenster soll auch über den Zeilen gehen
+    b:RegisterForDrag("LeftButton")
+    b:SetScript("OnDragStart", function() tf:StartMoving() end)
+    b:SetScript("OnDragStop", function() local f = tf:GetScript("OnDragStop"); if f then f(tf) end end)
+    hits[i] = b
+    return b
+end
+
+local CHECK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t "
+
+function mod:UpdateTracker(force)
+    if not tour or not tour.stops[1] then
+        if tf then tf:Hide() end
+        return
+    end
+    if not tf then buildTracker() end
+    refreshLive(force)
+    local W = tf:GetWidth() - 18
+    local y = -2
+    local n, h = 0, 0
+    local function put(text, r, g, b, indent)
+        n = n + 1
+        local fs = row(n)
+        fs:ClearAllPoints()
+        fs:SetPoint("TOPLEFT", 8 + (indent or 0), y)
+        fs:SetWidth(W - (indent or 0))
+        fs:SetText(text)
+        fs:SetTextColor(r or 1, g or 1, b or 1)
+        fs:Show()
+        y = y - (fs:GetStringHeight() or 12) - 3
+    end
+    local function area(kind, idx, top)
+        h = h + 1
+        local b = hit(h)
+        b.kind, b.idx = kind, idx
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", tf.content, "TOPLEFT", 4, top + 1)
+        b:SetPoint("BOTTOMRIGHT", tf.content, "TOPRIGHT", -4, y + 2)
+        b:Show()
+    end
+    tf.title:SetText(tour.mode == "zone" and "Levelplan" or tour.mode == "log" and "Meine Quests"
+        or tour.mode == "logzone" and "Meine Quests hier" or "Rundreise")
+    local st = tour.stops[1]
+    local eta = live.eta or st.leg or 0
+    local top = y
+    local w1 = stopWork(st)
+    put("|cffffd100Jetzt:|r " .. st.who .. "  |cff9d9d9d(" .. fmtTime(eta)
+        .. (w1 > 0 and (" + " .. fmtTime(w1) .. " Arbeit") or "") .. ")|r")
+    put(questNames(st), 0.85, 0.85, 0.85, 10)
+    area("stop", 1, top)
+    local steps, doneN = stepList(st)
+    for i, leg in ipairs(steps) do
+        local txt = modeText(leg.mode) .. (leg.to and (" nach " .. tostring(leg.to)) or "")
+        local done = i <= doneN or legMemo.manual[i]
+        top = y
+        if done then
+            put(CHECK .. txt, 0.5, 0.5, 0.5, 10)
+        else
+            txt = txt .. "  |cff9d9d9d" .. fmtTime((leg.seconds or 0) + (leg.wait or 0)) .. "|r"
+            if leg.wait and leg.wait > 0 then txt = txt .. " |cff9d9d9d(davon " .. fmtTime(leg.wait) .. " warten)|r" end
+            put("• " .. txt, 0.75, 0.9, 1, 10)
+        end
+        area("step", i, top)
+    end
+    local rest = eta + TALK + w1
+    if #tour.stops > 1 then
+        y = y - 4
+        put("|cffffd100Danach:|r")
+        for i = 2, #tour.stops do
+            local s2 = tour.stops[i]
+            local w2 = stopWork(s2)
+            rest = rest + (s2.leg or 0) + TALK + w2
+            top = y
+            put(("%d. %s  |cff9d9d9d(%s%s)|r"):format(i, s2.who, fmtTime(s2.leg),
+                w2 > 0 and (" + " .. fmtTime(w2) .. " Arbeit") or ""), 0.9, 0.9, 0.9, 4)
+            put(questNames(s2), 0.65, 0.65, 0.65, 18)
+            area("stop", i, top)
+        end
+    end
+    -- Abschnitt 4: erwartete Erfahrung für den Plan
+    local xp = mod.PlanXP and mod.PlanXP() or 0
+    if xp > 0 and rest > 0 then
+        y = y - 4
+        local function k(v) return v >= 1000 and (("%.1f"):format(v / 1000):gsub("%.", ",") .. " Tsd.") or tostring(math.floor(v)) end
+        put(("|cffffd100Erwartet:|r ≈ %s EP · ≈ %s EP/h%s"):format(k(xp), k(xp / (rest / 3600)),
+            rested() and " · ausgeruht" or ""), 0.8, 0.95, 0.8)
+    end
+    for i = n + 1, #rows do rows[i]:Hide() end
+    for i = h + 1, #hits do hits[i]:Hide() end
+    local nq = 0
+    for _, s3 in ipairs(tour.stops) do nq = nq + #s3.quests end
+    tf.total:SetText(("%d Quests · ca. %s"):format(nq, fmtTime(rest)))
+    local natural = 30 + (-y) + 8
+    tf.content:SetHeight(-y)
+    if not tf.sizing then
+        local maxH = (ns.db.tour and ns.db.tour.maxH) or 460      -- Höchstgröße, darüber scrollen
+        tf:SetHeight(math.max(120, math.min(natural, maxH)))
+    end
+    tf:Show()
+end
+
+---------------------------------------------------------------------------
+-- Shortest Paths eigenes Reisefenster während der Rundreise ausblenden.
+-- Es hat keinen Namen → am Text erkennen („Halt 1 von 15“ / „Reise 3:50“).
+---------------------------------------------------------------------------
+local spfHidden = {}
+local function looksLikeSPF(f)
+    local ok, regions = pcall(function() return { f:GetRegions() } end)
+    if not ok then return false end
+    for _, r in ipairs(regions) do
+        if r.GetObjectType and r:GetObjectType() == "FontString" then
+            local okT, t = pcall(r.GetText, r)
+            if okT and type(t) == "string" and (t:find("Halt %d+ von %d+") or t:find("Stop %d+ of %d+")) then return true end
+        end
+    end
+    return false
+end
+-- oberstes Fenster unter UIParent bzw. WorldFrame (der goldene Kompass hängt evtl.
+-- an der Spielwelt) – nie UIParent/WorldFrame selbst, nie Namensplaketten
+local function topOf(f)
+    local p = f
+    for _ = 1, 30 do
+        local par = p and p:GetParent()
+        if not par then return nil end
+        if par == UIParent or par == WorldFrame then
+            local n = p.GetName and p:GetName()
+            if n and n:find("^NamePlate") then return nil end
+            return p
+        end
+        p = par
+    end
+end
+local function hideSPF()
+    if not (tour and spf() and EnumerateFrames) then return end
+    local f = EnumerateFrames()
+    local count = 0
+    while f do
+        count = count + 1
+        if count > 20000 then break end
+        if f ~= tf and f:IsVisible() and looksLikeSPF(f) then
+            local top = topOf(f)
+            if top and top ~= UIParent and top ~= tf and not spfHidden[top] then
+                spfHidden[top] = { alpha = top:GetAlpha(), mouse = top:IsMouseEnabled() }
+                top:SetAlpha(0)
+                pcall(top.EnableMouse, top, false)
+            end
+        end
+        f = EnumerateFrames(f)
+    end
+end
+local function showSPF()
+    for top, st in pairs(spfHidden) do
+        pcall(top.SetAlpha, top, st.alpha or 1)
+        pcall(top.EnableMouse, top, st.mouse)
+    end
+    wipe(spfHidden)
+end
+mod.HideSPF, mod.ShowSPF = hideSPF, showSPF
+
+
+---------------------------------------------------------------------------
+-- Richtungspfeil (Ben 30.11., wie TomTom): zeigt auf den nächsten Wegpunkt
+-- (den Shortest Path als Blizzard-Wegpunkt setzt), sonst auf den Abgabe-NPC.
+-- Grün = richtig, gelb/rot = wegdrehen; darunter Entfernung und Ziel.
+---------------------------------------------------------------------------
+local ARROW_TEX = "Interface\\AddOns\\HowToQuest\\media\\pfeil"
+local af
+local function readWaypoint()
+    if not C_Map.GetUserWaypoint then return end
+    local ok, wp = pcall(C_Map.GetUserWaypoint)
+    if ok and type(wp) == "table" and wp.uiMapID and type(wp.position) == "table" then
+        -- Ben 30.11.: position kommt in Forever als einfache Tabelle {x, y}, ohne GetXY
+        local pos = wp.position
+        local x, y
+        if type(pos.GetXY) == "function" then x, y = pos:GetXY() else x, y = pos.x, pos.y end
+        if type(x) == "number" and type(y) == "number" then
+            return { map = wp.uiMapID, x = x, y = y }
+        end
+    end
+end
+-- Ziel des Pfeils: der nächste Wegpunkt von Shortest Path (Blizzard-Wegpunkt,
+-- z. B. der Flugmeister), sonst der Abgabe-NPC. (Ben 30.11.: Pfeil soll der
+-- Route folgen, nicht der Luftlinie zum NPC.)
+local vectorTo
+local function arrowTarget()
+    local wp = readWaypoint()
+    if wp and vectorTo(wp) then return wp end
+    local st = tour and tour.stops[1]
+    return st
+end
+
+-- Abstand und Richtung (Osten, Norden) in Metern; nil, wenn anderer Kontinent.
+-- 30.11.: über Weltkoordinaten beider Punkte (Kartenmaßstab kann nicht verrutschen).
+-- Welt: x = Norden, y = Westen.
+vectorTo = function(t)
+    if not (C_Map.GetPlayerMapPosition and C_Map.GetWorldPosFromMapPos and CreateVector2D) then return end
+    local p = C_Map.GetPlayerMapPosition(t.map, "player")
+    if not p then return end
+    local px, py = p:GetXY()
+    if not px or (px == 0 and py == 0) then return end
+    local okA, cA, vA = pcall(C_Map.GetWorldPosFromMapPos, t.map, CreateVector2D(px, py))
+    local okB, cB, vB = pcall(C_Map.GetWorldPosFromMapPos, t.map, CreateVector2D(t.x, t.y))
+    if not (okA and okB and vA and vB) or cA ~= cB then return end
+    local ax, ay = vA:GetXY()
+    local bx, by = vB:GetXY()
+    return -(by - ay), (bx - ax)
+end
+
+local function buildArrow()
+    local db = ns.db.tour or {}
+    ns.db.tour = db
+    af = CreateFrame("Frame", "HowToQuestArrow", UIParent)
+    af:SetSize(60, 64)
+    if db.arrowPoint then
+        af:SetPoint(db.arrowPoint[1], UIParent, db.arrowPoint[3], db.arrowPoint[4], db.arrowPoint[5])
+    else
+        af:SetPoint("TOP", UIParent, "TOP", 0, -110)
+    end
+    af.tex = af:CreateTexture(nil, "ARTWORK")
+    af.tex:SetSize(42, 42)
+    af.tex:SetPoint("TOP", 0, 0)
+    af.tex:SetTexture(ARROW_TEX)
+    af.dist = af:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    af.dist:SetFont(STANDARD_TEXT_FONT, 13, "OUTLINE")
+    af.dist:SetPoint("TOP", af.tex, "BOTTOM", 0, -2)
+    af:SetMovable(true)
+    af:SetClampedToScreen(true)
+    af:EnableMouse(true)
+    af:RegisterForDrag("LeftButton")
+    af:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    af:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local p, _, rp, x, y = self:GetPoint(1)
+        db.arrowPoint = { p, "UIParent", rp, x, y }
+    end)
+    af:Hide()
+    local acc = 0
+    local step
+    af:SetScript("OnUpdate", function(self, el)
+        acc = acc + el
+        if acc < 0.03 then return end
+        acc = 0
+        -- ein Fehler darf nicht 30× pro Sekunde knallen: dann Pfeil aus und melden
+        local ok, err = pcall(step, self)
+        if not ok then
+            self:SetScript("OnUpdate", nil)
+            self.broken = true
+            self:Hide()
+            say("Richtungspfeil abgeschaltet – Fehler: " .. (tostring(err):gsub("|", "/")))
+        end
+    end)
+    step = function(self)
+        local t = arrowTarget()
+        local east, north
+        if t then east, north = vectorTo(t) end
+        -- Ben 30.11.: schlank – anderer Kontinent = unsichtbar (Schritte stehen im Fenster)
+        if not east then
+            if self:GetAlpha() > 0 then self:SetAlpha(0); self:EnableMouse(false) end
+            return
+        end
+        if self:GetAlpha() < 1 then self:SetAlpha(1); self:EnableMouse(true) end
+        local d = math.sqrt(east * east + north * north)
+        if d < 8 then
+            self.tex:SetRotation(0)
+            self.tex:SetVertexColor(0.3, 1, 0.3)
+            self.dist:SetText("angekommen")
+            return
+        end
+        local facing = GetPlayerFacing and GetPlayerFacing()
+        if not facing then
+            self.dist:SetText(("%d m"):format(math.floor(d + 0.5)))
+            return
+        end
+        local bearing = math.atan2(-east, north)          -- gegen den Uhrzeigersinn ab Norden
+        local rel = bearing - facing
+        self.tex:SetRotation(rel)
+        -- 0 = geradeaus → grün, 180° → rot
+        local off = math.abs(((rel + math.pi) % (2 * math.pi)) - math.pi) / math.pi
+        local r = math.min(1, off * 2)
+        local g = math.min(1, 2 - off * 2)
+        self.tex:SetVertexColor(r, g, 0.15)
+        self.dist:SetText(d >= 1000 and ("%.1f km"):format(d / 1000) or ("%d m"):format(math.floor(d + 0.5)))
+    end
+end
+
+function mod:UpdateArrow()
+    local db = ns.db.tour or {}
+    if not tour or db.arrow == false then
+        if af then af:Hide() end
+        return
+    end
+    if not af then buildArrow() end
+    if af.broken then return end
+    af:Show()
+end
+
+function mod:ToggleArrow()
+    ns.db.tour = ns.db.tour or {}
+    local db = ns.db.tour
+    db.arrow = (db.arrow == false)
+    say("Richtungspfeil " .. (db.arrow and "|cff33ff33an|r" or "|cffff5555aus|r"))
+    mod:UpdateArrow()
+end
+
+local tick = CreateFrame("Frame")
+local tickAcc = 0
+tick:SetScript("OnUpdate", function(_, el)
+    tickAcc = tickAcc + el
+    if tickAcc < 2 then return end
+    tickAcc = 0
+    if tour then
+        pcall(checkDetour)
+        pcall(mod.UpdateTracker, mod)
+        pcall(mod.UpdateArrow, mod)
+        for top in pairs(spfHidden) do if top:GetAlpha() > 0 then top:SetAlpha(0) end end
+        if (tour.scans or 0) < 5 then
+            tour.scans = (tour.scans or 0) + 1
+            pcall(hideSPF)
+        end
+    else
+        if tf and tf:IsShown() then tf:Hide() end
+        pcall(mod.UpdateArrow, mod)
+        if next(spfHidden) then showSPF() end
+    end
+end)
+
+
+---------------------------------------------------------------------------
+-- Levelplan: angenommene Quests abhaken, neu fertige Quests als Abgabe einfügen
+---------------------------------------------------------------------------
+local function onAccepted(_, a, b)
+    local id = tonumber(b) or tonumber(a)
+    if not (tour and id) then return end
+    local hit = false
+    for i = #tour.stops, 1, -1 do
+        local st = tour.stops[i]
+        for k = #st.quests, 1, -1 do
+            if st.quests[k].id == id and st.quests[k].act == "accept" then table.remove(st.quests, k); hit = true end
+        end
+        if #st.quests == 0 then
+            local nxt = tour.stops[i + 1]
+            table.remove(tour.stops, i)
+            if nxt and i > 1 then nxt.leg = legBetween(tour.stops[i - 1], nxt) end
+        end
+    end
+    -- Abschnitt 3: Ziele der neuen Quest (in dieser Zone) gleich mit einplanen
+    if (tour.mode == "zone" or tour.mode == "log" or tour.mode == "logzone") and ns.QuestMap.ObjectiveSpots then
+        local here = playerPos()
+        local title = C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(id) or ("Quest " .. id)
+        if here then
+            C_Timer.After(0.5, function()        -- Ziele stehen erst kurz nach dem Annehmen im Log
+                if not tour then return end
+                local added = 0
+                for _, sp in ipairs(ns.QuestMap.ObjectiveSpots(id, (tour.mode == "zone" or tour.mode == "logzone") and (tour.zoneMap or here.map) or nil) or {}) do
+                    local o = objectiveState(id, sp.name)
+                    if not (o and o.finished) then
+                        insertStop({ key = sp.key, map = sp.map, x = sp.x, y = sp.y, who = title,
+                            quests = { { id = id, title = title, act = "do", objName = sp.name, objKind = sp.kind,
+                                finNpc = finisherKey(id, sp) } } }, playerPos() or here)
+                        added = added + 1
+                    end
+                end
+                if added > 0 then fixHubOrder(playerPos() or here); continueTour() end
+            end)
+        end
+    end
+    if hit then
+        if replanTimer then replanTimer:Cancel() end
+        replanTimer = C_Timer.NewTimer(1.5, function() replanTimer = nil; continueTour() end)
+    end
+end
+
+-- neu fertige Quest (Ziel erledigt) → Abgabe an der günstigsten Stelle einfügen
+local scanAt = 0
+local function onLogUpdate()
+    if not tour or planning then return end
+    local t = GetTime()
+    if t - scanAt < 1 then return end
+    scanAt = t
+    -- Abschnitt 3: erledigte Ziele abhaken
+    local changed = false
+    for i = #tour.stops, 1, -1 do
+        local st = tour.stops[i]
+        for k = #st.quests, 1, -1 do
+            local q = st.quests[k]
+            if q.act == "do" then
+                local o = objectiveState(q.id, q.objName)
+                if isDone(q.id) or (o and o.finished) then
+                    table.remove(st.quests, k); changed = true
+                end
+            end
+        end
+        if #st.quests == 0 then
+            local nxt = tour.stops[i + 1]
+            table.remove(tour.stops, i)
+            if nxt and i > 1 then nxt.leg = legBetween(tour.stops[i - 1], nxt) end
+        end
+    end
+    if changed then continueTour() if not tour then return end end
+    mod:CheckGroupWait()
+    local inTour = {}
+    for _, st in ipairs(tour.stops) do
+        for _, q in ipairs(st.quests) do if q.act ~= "accept" and q.act ~= "do" then inTour[q.id] = true end end
+    end
+    for _, q in ipairs(doneQuests()) do
+        if not knownDone[q.id] then
+            knownDone[q.id] = true
+            if not inTour[q.id] and not excluded[q.id] and (tour.mode == "zone" or tour.mode == "log" or tour.mode == "logzone" or tour.allDone) then
+                local spots = ns.QuestMap.TurnInSpots(q.id)
+                local here = playerPos()
+                local okMap = tour.mode ~= "zone" and tour.mode ~= "logzone"   -- Rundreise/Meine Quests: überall
+                if not okMap and here then
+                    local zm = tour.zoneMap or here.map
+                    for _, sp in ipairs(spots or {}) do if sp.map == zm then okMap = true break end end
+                end
+                if okMap then
+                    excluded[q.id] = nil
+                    pcall(mod.IncludeQuest, mod, q.id)
+                end
+            end
+        end
+    end
+end
+
+
+---------------------------------------------------------------------------
+-- Abschnitt 5: Plan an die Gruppe senden (Ben 30.11.: „broadcastable“) –
+-- der Mitläufer übernimmt dieselben Stopps; jeder Client hakt seinen
+-- Fortschritt selbst ab. Mitläufer (Multibox-Modus an) übernimmt sofort,
+-- alle anderen werden gefragt.
+---------------------------------------------------------------------------
+local BPREFIX = "HTQ"
+local inbox = {}
+local function bsend(msg)
+    if not (IsInGroup() and C_ChatInfo and C_ChatInfo.SendAddonMessage) then return false end
+    local ch = IsInRaid() and "RAID" or "PARTY"
+    return pcall(C_ChatInfo.SendAddonMessage, BPREFIX, msg, ch)
+end
+local function clean(t) return (tostring(t or ""):gsub("[;~:|]", " ")) end
+
+function mod:Broadcast()
+    if not tour or not tour.stops[1] then say("kein Plan zum Senden.") return end
+    if not IsInGroup() then say("senden geht nur in einer Gruppe.") return end
+    local n = #tour.stops
+    bsend(("B;BEGIN;%s;%s;%d"):format(tour.mode or "turnin", tostring(tour.zoneMap or 0), n))
+    for i, st in ipairs(tour.stops) do
+        local head = ("B;S;%d;%s;%d;%.4f;%.4f;%s;"):format(i, clean(st.key), st.map or 0, st.x or 0, st.y or 0, clean(st.who):sub(1, 30))
+        local parts = {}
+        for _, q in ipairs(st.quests) do
+            parts[#parts + 1] = ("%d:%s:%s:%s:%s"):format(q.id, q.act or "t", clean(q.objName):sub(1, 40),
+                clean(q.finNpc), tostring(q.level or ""))
+        end
+        -- in Häppchen unter 250 Zeichen
+        local cur = {}
+        for _, part in ipairs(parts) do
+            if #head + #table.concat(cur, "~") + #part > 240 and #cur > 0 then
+                bsend(head .. table.concat(cur, "~")); cur = {}
+            end
+            cur[#cur + 1] = part
+        end
+        bsend(head .. table.concat(cur, "~"))
+    end
+    bsend(("B;END;%d"):format(n))
+    say("Plan an die Gruppe gesendet (" .. n .. " Stopps).")
+end
+
+local function questTitle(id)
+    local t = C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(id)
+    if t and t ~= "" then return t end
+    local q = rawget(_G, "QuestDB")
+    local ok, name = pcall(function() return q and q.QueryQuestSingle and q.QueryQuestSingle(id, "name") end)
+    return (ok and name) or ("Quest " .. id)
+end
+
+local function adopt(sender, box)
+    mod:Stop(true)
+    local stops = {}
+    for i = 1, box.n do
+        local st = box.stops[i]
+        if st and #st.quests > 0 then stops[#stops + 1] = st end
+    end
+    if #stops == 0 then say("empfangener Plan war leer.") return end
+    tour = { stops = stops, total = 0, mode = box.mode, zoneMap = box.zoneMap, allDone = box.mode == "turnin", from = sender }
+    for _, q in ipairs(doneQuests()) do knownDone[q.id] = true end
+    local here = playerPos()
+    for i, st in ipairs(stops) do st.leg = legBetween(i == 1 and here or stops[i - 1], st) end
+    say("Plan von " .. sender .. " übernommen (" .. #stops .. " Stopps).")
+    continueTour()
+end
+
+local pendingAdopt
+StaticPopupDialogs["HOWTOQUEST_ADOPT"] = {
+    text = "%s schickt dir seinen How-to-Quest-Plan. Übernehmen?",
+    button1 = "Übernehmen", button2 = "Nein",
+    OnAccept = function() if pendingAdopt then adopt(pendingAdopt.sender, pendingAdopt.box) end pendingAdopt = nil end,
+    OnCancel = function() pendingAdopt = nil end,
+    timeout = 60, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+}
+
+local function onAddon(_, prefix, msg, _, sender)
+    if prefix ~= BPREFIX or type(msg) ~= "string" then return end
+    local me = UnitName("player")
+    local who = Ambiguate and Ambiguate(sender, "short") or sender
+    if who == me then return end
+    local f = { strsplit(";", msg) }
+    if f[1] ~= "B" then return end
+    if f[2] == "BEGIN" then
+        inbox[who] = { mode = f[3], zoneMap = tonumber(f[4]) ~= 0 and tonumber(f[4]) or nil, n = tonumber(f[5]) or 0, stops = {} }
+    elseif f[2] == "S" then
+        local box = inbox[who]
+        if not box then return end
+        local i = tonumber(f[3])
+        local st = box.stops[i]
+        if not st then
+            st = { key = f[4], map = tonumber(f[5]), x = tonumber(f[6]), y = tonumber(f[7]), who = f[8], quests = {} }
+            box.stops[i] = st
+        end
+        for part in (f[9] or ""):gmatch("[^~]+") do
+            local id, act, obj, fin, lvl = part:match("^(%d+):([^:]*):([^:]*):([^:]*):([^:]*)$")
+            id = tonumber(id)
+            if id then
+                st.quests[#st.quests + 1] = { id = id, title = questTitle(id), act = (act ~= "t" and act ~= "") and act or nil,
+                    objName = obj ~= "" and obj or nil, objKind = act == "do" and "kill" or nil,
+                    finNpc = fin ~= "" and fin or nil, level = tonumber(lvl) }
+            end
+        end
+    elseif f[2] == "END" then
+        local box = inbox[who]
+        inbox[who] = nil
+        if not box then return end
+        -- Multibox-Mitläufer (Ben 01.12.: der Gruppenleiter führt) übernimmt sofort
+        local mbLoaded = C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("Mondhain_Multibox")
+        local fromLeader = UnitIsGroupLeader and UnitIsGroupLeader(who)
+        if mbLoaded and fromLeader and not UnitIsGroupLeader("player") then
+            adopt(who, box)
+        else
+            pendingAdopt = { sender = who, box = box }
+            StaticPopup_Show("HOWTOQUEST_ADOPT", who)
+        end
+    end
+end
+
+function mod:OnEnable()
+    ns.RegisterEvent("QUEST_TURNED_IN", onTurnedIn)
+    ns.RegisterEvent("QUEST_ACCEPTED", onAccepted)
+    ns.RegisterEvent("CHAT_MSG_ADDON", onAddon)
+    if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then C_ChatInfo.RegisterAddonMessagePrefix(BPREFIX) end
+    ns.RegisterEvent("QUEST_LOG_UPDATE", onLogUpdate)
+    -- Rundreise nach /reload genau so fortsetzen, wie sie war (keine Neuberechnung)
+    C_Timer.After(4, function()
+        local sv = ns.db.tour and ns.db.tour.saved
+        if tour or planning or not (sv and sv.stops) then return end
+        local inLog = {}
+        for _, q in ipairs(doneQuests()) do inLog[q.id] = true end
+        local stops = {}
+        for _, st in ipairs(sv.stops) do
+            local qs = {}
+            for _, q in ipairs(st.quests or {}) do
+                if q.act == "do" then
+                    local inlog = C_QuestLog.GetLogIndexForQuestID and C_QuestLog.GetLogIndexForQuestID(q.id)
+                    if inlog and not isDone(q.id) then qs[#qs + 1] = q end
+                elseif q.act == "accept" then
+                    local done = C_QuestLog.IsQuestFlaggedCompleted and C_QuestLog.IsQuestFlaggedCompleted(q.id)
+                    local inlog = C_QuestLog.GetLogIndexForQuestID and C_QuestLog.GetLogIndexForQuestID(q.id)
+                    if not done and not inlog then qs[#qs + 1] = q end
+                elseif inLog[q.id] then
+                    qs[#qs + 1] = q
+                end
+            end
+            if #qs > 0 then
+                stops[#stops + 1] = { key = st.key, map = st.map, x = st.x, y = st.y, who = st.who, leg = st.leg, quests = qs }
+            end
+        end
+        if #stops == 0 then ns.db.tour.saved = nil return end
+        wipe(excluded)
+        for _, id in ipairs(sv.excluded or {}) do excluded[id] = true end
+        tour = { stops = stops, total = 0, allDone = sv.allDone, mode = sv.mode, zoneMap = sv.zoneMap }
+        for _, q in ipairs(doneQuests()) do knownDone[q.id] = true end
+        say("Rundreise fortgesetzt (" .. #stops .. " Stopps, gleiche Reihenfolge).")
+        continueTour()
+    end)
+    -- in Shortest Path abgebrochen → hier auch vergessen
+    C_Timer.After(2, function()
+        local api = spf()
+        if api and api.Subscribe then
+            pcall(api.Subscribe, function(ch)
+                if not (tour and ch and ch.ended) or planning then return end
+                local ok, why = pcall(api.Ended, OWNER)
+                if ok and (why == "cancelled" or why == "cleared" or why == "replaced") then
+                    tour = nil
+                    wipe(picked)
+                end
+            end)
+        end
+    end)
+end

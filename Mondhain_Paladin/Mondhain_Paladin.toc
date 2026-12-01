@@ -1,0 +1,8 @@
+## Interface: 16001
+## Title: Mondhain – Gewand Paladin
+## Notes: Paladin-Look für Mondhain: gemauerter Sockel aus Marmor mit Säulen, Zinnen, Bannern und Lichtscheibe; Kathedralenstein, goldenes Lichtband
+## Author: Ben & Claude
+## Version: 0.2.9
+## Dependencies: Mondhain
+
+Paladin.lua

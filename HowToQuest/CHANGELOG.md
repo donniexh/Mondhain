@@ -1,0 +1,55 @@
+# How to Quest – Änderungen
+
+## 0.7.0 (Paket v1.29)
+- „Plan an Gruppenlevel anpassen“ (Menü, Standard an): im Levelplan nur Quests, die der niedrigste Mitspieler auch annehmen kann – Mindeststufe und „zu hoch“ richten sich nach ihm (Ben 01.12.: Paladin 51, Druide 53)
+
+## 0.6.0 (Paket v1.27)
+- Warnung bei vollem Questlog – eigenes und das jedes Mitspielers mit How to Quest: rote Zeile im Chat, Schlachtzugswarnung und Ton (einmal, bis wieder Platz ist); im Fenster „Gemeinsame Quests“ steht im Kopf „(3 frei)“ bzw. „(voll)“ (Ben 01.12.)
+- Neu: „Meine Quests: nur in diesem Gebiet“ (Menü oder /htq hier) – Levelrunde aus den Quests im Log, deren Ziele und Abgaben im aktuellen Gebiet liegen; nichts Neues annehmen (Ben 01.12.)
+
+## 0.5.1 (Paket v1.26)
+- Automatisch teilen: eine Quest, die man gerade von einem Mitspieler geteilt bekommen hat, wird nicht zurückgeteilt (Ping-Pong); mit dem Multibox-Addon teilt nur dessen Anführer
+- Gesendeter Plan wird sofort übernommen, wenn er vom Gruppenleiter kommt
+
+## 0.5.0 (Paket v1.25)
+- Rundreise wartet bei gemeinsamen Abgaben: ist ein Mitspieler mit der Quest noch nicht fertig, steht „warte auf Steve 3/8“ dabei, und ein anderer Stopp wird vorgezogen
+- Neue Quests automatisch mit der Gruppe teilen: Schalter im How-to-Quest-Menü oder /htq teilen (Standard aus; beim Multiboxen übernimmt das die Multibox)
+- Tooltip für Quest-Gegenstände: zu welcher laufenden Quest sie gehören (mit Stand) – oder „kann vermutlich weg“
+
+## 0.4.0 (Paket v1.24)
+- Neu: Fenster „Gemeinsame Quests“ – pro Quest eine Zeile, pro Mitspieler eine Spalte: fertig (grün), Fortschritt x/y (gelb), fehlt (rot, Klick = Quest teilen). Jeder Client mit How to Quest schickt seinen Stand an die Gruppe; gemeinsame Quests stehen oben
+- /htq gemeinsam oder im How-to-Quest-Menü
+
+## 0.3.0 (Paket v1.23)
+- Neu: „Meine Quests“ – plant alle Quests aus dem Questlog (offene Ziele + Abgaben, über alle Zonen), nimmt nichts Neues an
+- Neu: „Levelplan: beste Zone“ (Abschnitt 4) – vergleicht Zonen nach geschätzter Erfahrung pro Stunde (Quest-EP ÷ Anreise + Arbeit, ausgeruht zählen Tötungsquests mehr), zeigt die besten drei und plant die beste
+- Fenster zeigt die erwartete Erfahrung des Plans und EP pro Stunde
+- Neu: Plan an die Gruppe senden (Abschnitt 5) – der Mitläufer (Multibox-Modus an) übernimmt sofort dieselben Stopps, andere werden gefragt; jeder Client hakt selbst ab
+- Gewand-Stil: mit Mondhain Rahmen und Akzentfarbe des aktiven Gewands (Druide Holz, Paladin Gold)
+- /htq quests · beste · senden
+
+## 0.2.2 (Paket v1.20)
+- Fenster: Höchstgröße (460 px), darüber mit dem Mausrad scrollen; unten rechts Breite und Höhe ziehen (bleibt gespeichert); Titel nur noch „Levelplan“/„Rundreise“ (überlappte die Gesamtzeit)
+
+## 0.2.1 (Paket v1.17)
+- Levelplan: erst alle Aufträge eines Questgebers erledigen, dann einmal zurück und alles abgeben (Ben 30.11.: 4 Quests vom selben NPC, zweimal hin- und hergelaufen) – fertige Quests werden hinter den letzten offenen Auftrag desselben Abgabe-NPC eingereiht; reine Abgabe-Stopps davor werden nach hinten geschoben (außer man nimmt dort ohnehin Quests an)
+
+## 0.2.0 (Paket v1.17)
+- Levelplan Abschnitt 3: Questziele als eigene Stopps („Erledigen: Wolf getötet: 3/10“) – je Ziel der dichteste Fleck in der Zone (Gegner, Objekte, wer den Gegenstand droppt; aus Questie); offene Quests im Log kommen beim Planen mit rein, neu angenommene werden sofort eingeplant; erledigte Ziele verschwinden von selbst
+- Arbeitszeit je Stopp („4 min + 6 min Arbeit“) und in der Gesamtzeit: Gegner × dein Tempo, Gegenstände × 2 Gegner (50 % Drop), Objekte 20 s, Sonstiges 1 min
+- Dein Tempo wird gemessen: Kampfdauer ÷ Erfahrungs-Gewinne + 8 s Plündern/Weiterlaufen, gleitender Mittelwert je Charakter (Start: 30 s pro Gegner)
+
+## 0.1.1 (Paket v1.16)
+- Neu: Questlog aufräumen – bricht graue Quests ohne Fortschritt ab (nicht fertig, kein Ziel begonnen); vorher Nachfrage mit Liste; Menü am Kartenknopf oder /htq aufraeumen
+
+## 0.1.0 (Vorab v1.16-20)
+- Eigenständiges Addon (vorher Modul „Rundreise“ in Mondhain, Vorab v1.16-01 … -19); Mondhain optional
+- Rundreise: fertige Quests in der schnellsten Reihenfolge abgeben (Abgabeorte aus Questie, Reisezeiten und Führung über Shortest Path Forever, sonst Luftlinie + Blizzard-Wegpunkt)
+- Levelplan (aktuelle Zone): annehmbare Quests (ohne graue, max. 4 Stufen über dir, so viele wie ins Questlog passen) + Abgaben in einer Route; angenommene werden abgehakt, neu fertige automatisch eingefügt
+- Route bleibt fest (auch über /reload), Abstecher bei Stopps in Laufnähe, Linksklick = als Nächstes, Rechtsklick = herausnehmen, neu berechnen nur auf Knopfdruck
+- Fenster mit Reiseschritten (abhakbar), Gesamtzeit, frei verschiebbar; Richtungspfeil zum nächsten Wegpunkt; Shortest Paths Reisefenster und Kompass werden ausgeblendet
+- Bedienung: mit Mondhain über den Kartenknopf im Questtracker, sonst eigener Knopf; /htq rundreise · levelplan · neu · stop · pfeil · bericht · knopf · reset
+- Gespeicherte Daten aus Mondhain werden einmalig übernommen
+
+## To-Do
+- Quest-Gegenstände: Tooltip „Gehört zu: [Quest]“ / „kann weg“

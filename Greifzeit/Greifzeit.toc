@@ -1,0 +1,8 @@
+## Interface: 16001
+## Title: Greifzeit
+## Notes: Zählt Zeit und Gold, die du insgesamt für Flugrouten aufwendest.
+## Author: Ben
+## Version: 1.20.0
+## SavedVariables: GreifzeitDB
+
+Greifzeit.lua

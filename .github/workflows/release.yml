@@ -1,0 +1,38 @@
+# Baut bei jedem Versions-Tag (v1.33, v1.34 …) die Sammel-Zip mit allen
+# Addon-Ordnern und legt das GitHub-Release an – WowUp holt es von dort.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Paket bauen
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          zip -qr "Mondhain-Paket-${TAG}.zip" \
+            Greifzeit HowToQuest Mondhain Mondhain_Hexenmeister Mondhain_Krieger \
+            Mondhain_Multibox Mondhain_Paladin Mondhain_Priester Mondhain_Schamane Mondhain_Schurke \
+            -x '*/.*'
+          if [ -f "releases/Release-${TAG}.md" ]; then
+            cp "releases/Release-${TAG}.md" notes.md
+          else
+            echo "Mondhain-Paket ${TAG}" > notes.md
+          fi
+
+      - name: Release anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          gh release create "$TAG" "Mondhain-Paket-${TAG}.zip" \
+            --title "$TAG" --notes-file notes.md --repo "$GITHUB_REPOSITORY"
