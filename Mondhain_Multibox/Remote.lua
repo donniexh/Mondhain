@@ -401,7 +401,7 @@ local function buildPanel()
     -- verschoben wird alles zusammen mit gedrückter rechter Maustaste
     local dock = _G.MondhainMultiboxHalter
     if dock then
-        panel:SetPoint("TOPRIGHT", dock, "BOTTOMRIGHT", 0, -6)
+        panel:SetPoint("TOPLEFT", _G.MondhainMultiboxBar or dock, "BOTTOMLEFT", 0, -6)
     else
         local pt = rdb.point
         if pt then panel:SetPoint(pt[1], UIParent, pt[3], pt[4], pt[5])

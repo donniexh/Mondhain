@@ -652,6 +652,7 @@ local function remotePanel() return _G.MondhainRemotePanel end
 local function tabLook()
     if not tab then return end
     local open = not db.collapsed
+    if tab.place and not InCombatLockdown() then tab.place(not open) end
     tab.arrow:SetRotation(open and math.pi or 0)   -- offen: Pfeil nach links (einklappen)
     tab.label:SetShown(not open)
 end
@@ -670,7 +671,15 @@ buildTab = function()
     if not tab.SetFrameRef and SecureHandler_OnLoad then pcall(SecureHandler_OnLoad, tab) end
     tab:SetSize(TAB_W, SIZE + PAD * 2)
     tab:SetFrameStrata("MEDIUM")
-    tab:SetPoint("LEFT", holder, "LEFT", 0, 0)
+    -- Ben 01.12.: Lasche rechts; eingeklappt rutscht sie an den Anfang (links),
+    -- aufgeklappt wächst die Leiste von dort nach rechts heraus
+    local function place(collapsed)
+        tab:ClearAllPoints()
+        if collapsed then tab:SetPoint("LEFT", bar, "LEFT", 0, 0)
+        else tab:SetPoint("LEFT", bar, "RIGHT", 2, 0) end
+    end
+    tab.place = place
+    place(db.collapsed)
     tab:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
     tab:SetBackdropColor(0.05, 0.045, 0.04, 0.9)
     tab:SetBackdropBorderColor(0.55, 0.40, 0.15, 1)
@@ -687,7 +696,14 @@ buildTab = function()
         tab:SetAttribute("_onclick", [=[
             if not PlayerInCombat() then return end
             local b = self:GetFrameRef("bar")
-            if b:IsShown() then b:Hide() else b:Show() end
+            self:ClearAllPoints()
+            if b:IsShown() then
+                b:Hide()
+                self:SetPoint("LEFT", b, "LEFT", 0, 0)
+            else
+                b:Show()
+                self:SetPoint("LEFT", b, "RIGHT", 2, 0)
+            end
         ]=])
     end)
     tab:HookScript("OnClick", function()
@@ -752,7 +768,7 @@ local function buildBar()
     holder.IsProtected = function() return true end   -- im Kampf sperren (bewegt sichere Knöpfe mit)
     local p = db.bar.point
     holder:SetPoint(p[1], UIParent, p[3], p[4], p[5])
-    bar:SetPoint("RIGHT", holder, "RIGHT", 0, 0)
+    bar:SetPoint("LEFT", holder, "LEFT", 0, 0)
     bar:EnableMouse(true)
     rightDrag(bar, function() openPanel() end)
 

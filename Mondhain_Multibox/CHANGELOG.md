@@ -1,5 +1,8 @@
 # Mondhain_Multibox
 
+## 0.7.2 (Paket v1.34)
+- Lasche rechts an der Leiste: eingeklappt sitzt sie am Anfang (links), aufgeklappt wächst die Leiste von dort nach rechts heraus; Fernsteuerung linksbündig darunter (Ben 01.12.)
+
 ## 0.7.1 (Paket v1.33)
 - Lasche sitzt jetzt innen links an der Leiste (in 0.7.0 hing sie links daneben und verschwand am Bildschirmrand); Fernsteuerung rechtsbündig darunter
 - Fernsteuerung: Text passt in die Breite („Beute offen: 0 · Log 8 frei“, „Fehlende Quests hier: 0“); mit Mondhain im Tafel-Look (Ben 01.12.)

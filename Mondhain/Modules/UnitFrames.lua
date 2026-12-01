@@ -903,7 +903,9 @@ local MARK_NAMES = { [8] = "Totenkopf", [7] = "Kreuz", [6] = "Quadrat", [5] = "M
 function mod.BuildTargetMarkers(f)
     if f.mhMarks then return end
     local row = CreateFrame("Frame", nil, f)
-    row:SetSize(#MARKS * 22, 20)
+    -- Ben 01.12.: doppelt so groß
+    local MS, MG = 40, 4
+    row:SetSize(#MARKS * (MS + MG), MS)
     row:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 4, -8)
     row:SetFrameLevel(f:GetFrameLevel() + 6)
     local down = GetCVarBool and GetCVarBool("ActionButtonUseKeyDown")
@@ -912,16 +914,16 @@ function mod.BuildTargetMarkers(f)
     row.btn = {}
     for i, m in ipairs(MARKS) do
         local bt = CreateFrame("Button", nil, row, "SecureActionButtonTemplate, BackdropTemplate")
-        bt:SetSize(20, 20)
-        bt:SetPoint("LEFT", (i - 1) * 22, 0)
+        bt:SetSize(MS, MS)
+        bt:SetPoint("LEFT", (i - 1) * (MS + MG), 0)
         bt:RegisterForClicks(down and "AnyDown" or "AnyUp")
         bt:SetAttribute("type", "macro")
         bt:SetAttribute("macrotext", "/tm " .. m)
-        bt:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+        bt:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 2 })
         bt:SetBackdropColor(0.06, 0.05, 0.04, 0.9)
         bt:SetBackdropBorderColor(r * 0.45, g * 0.45, b * 0.45, 1)
         local t = bt:CreateTexture(nil, "ARTWORK")
-        t:SetPoint("TOPLEFT", 2, -2); t:SetPoint("BOTTOMRIGHT", -2, 2)
+        t:SetPoint("TOPLEFT", 4, -4); t:SetPoint("BOTTOMRIGHT", -4, 4)
         t:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_" .. m)
         bt:SetHighlightTexture(WHITE)
         bt:GetHighlightTexture():SetVertexColor(1, 1, 1, 0.15)
@@ -945,8 +947,10 @@ function mod.BuildTargetMarkers(f)
         for _, bt in ipairs(row.btn) do
             if bt.mark == cur then
                 bt:SetBackdropBorderColor(r, g, b, 1)
+                bt:SetBackdropColor(r * 0.35, g * 0.35, b * 0.35, 0.95)
             else
                 bt:SetBackdropBorderColor(r * 0.45, g * 0.45, b * 0.45, 1)
+                bt:SetBackdropColor(0.06, 0.05, 0.04, 0.9)
             end
         end
     end

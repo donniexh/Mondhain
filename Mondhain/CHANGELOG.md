@@ -25,7 +25,8 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
-## Nächster Patch
+## Paket v1.34 (Mondhain 0.58.0, Multibox 0.7.2)
+- Zielfenster: Markierungsknöpfe doppelt so groß (40 px), gesetztes Symbol mit gefülltem Akzent-Hintergrund (Ben 01.12.)
 - Zielfenster: vier Markierungsknöpfe unten links (Totenkopf, Kreuz, Quadrat, Mond) – Mob anklicken, Symbol klicken, nochmal = entfernen; geht im Kampf; gesetztes Symbol leuchtet in der Akzentfarbe (Ben 01.12.)
 - Markierungsleiste standardmäßig aus (Bodenmarkierungen über die Schlachtzugsteuerung); im Menü wieder einschaltbar (Ben 01.12.)
 
