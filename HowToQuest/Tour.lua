@@ -1503,7 +1503,7 @@ function mod:ToggleArrow()
 end
 
 local tick = CreateFrame("Frame")
-local tickAcc = 0
+local tickAcc, scanTick = 0, 0
 tick:SetScript("OnUpdate", function(_, el)
     tickAcc = tickAcc + el
     if tickAcc < 2 then return end
@@ -1513,7 +1513,11 @@ tick:SetScript("OnUpdate", function(_, el)
         pcall(mod.UpdateTracker, mod)
         pcall(mod.UpdateArrow, mod)
         for top in pairs(spfHidden) do if top:GetAlpha() > 0 then top:SetAlpha(0) end end
-        if (tour.scans or 0) < 5 then
+        -- Ben 01.12.: nach Neustart/Fortsetzen tauchte das Reisefenster wieder auf
+        -- (nur die ersten 10 s wurde gesucht). Jetzt: ohne gefundenes Fenster alle
+        -- 6 s suchen, sonst alle 30 s (Shortest Path baut Fenster auch später neu)
+        scanTick = scanTick + 1
+        if (tour.scans or 0) < 5 or (not next(spfHidden) and scanTick % 3 == 0) or scanTick % 15 == 0 then
             tour.scans = (tour.scans or 0) + 1
             pcall(hideSPF)
         end

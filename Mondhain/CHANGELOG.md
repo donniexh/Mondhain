@@ -25,6 +25,9 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
+## Paket v1.36 (Mondhain 0.60.0, How to Quest 0.7.1)
+- Lagerfeuer-Knopf verschwindet, sobald der Lagerfeuer-Bonus aktiv ist; Rechtsklick blendet ihn für dieses Feuer aus; /mh lagerfeuer zeigt den Zustand, /mh lagerfeuer aus|an schaltet ihn ab/an (Ben 01.12.)
+
 ## Paket v1.35 (Mondhain 0.59.0, Multibox 0.7.3)
 - Lagerfeuer-Knopf: blieb stehen, wenn von Hand der Lagerfeuer-Bonus (1229451) eingetragen war – alte Einträge werden verworfen, Bonus/Sitzen/Violette Flammen zählen nie als „in der Nähe“ (Ben 01.12.)
 

@@ -17,21 +17,24 @@ ns.CampSit = mod
 local NEAR = { [1283391] = true }
 -- diese zählen nie als „in der Nähe“, auch wenn sie per /mh lagerfeuer eingetragen wurden
 local NEVER = { [1229739] = true, [1229451] = true, [1328375] = true }
--- „Einladendes Lagerfeuer“ 1229739 läuft, solange man am Feuer sitzt → Knopf weg
-local SITTING = { [1229739] = true }
+-- Knopf weg, solange man sitzt (1229739) ODER den Lagerfeuer-Bonus schon hat
+-- (1229451 – Ben 01.12.: „ich habe die Lagervorteile, der Knopf ist aber noch da“)
+local SITTING = { [1229739] = true, [1229451] = true }
 local ICON = "Interface\\Icons\\Spell_Fire_Fire"
 
 local db, btn, pending
 
 local function isSecret(v) return ns.isSecret and ns.isSecret(v) end
 
+local seen = {}
 local function scan()
     local near, sitting = false, false
+    wipe(seen)
     local extra = db.nearIDs or {}
     ns.ForEachAura("player", "HELPFUL", function(d)
         local id = d.spellId
         if id == nil or isSecret(id) then return end
-        if NEAR[id] or (extra[id] and not NEVER[id]) then near = true end
+        if NEAR[id] or (extra[id] and not NEVER[id]) then near = true; seen[#seen + 1] = id end
         if SITTING[id] then sitting = true end
     end)
     return near, sitting
@@ -42,7 +45,8 @@ local function update()
     if InCombatLockdown() then pending = true return end
     pending = false
     local near, sitting = scan()
-    local want = db.enabled ~= false and near and not sitting
+    if not near then mod.dismissed = nil end          -- weg vom Feuer: Wegklicken vergessen
+    local want = db.enabled ~= false and near and not sitting and not mod.dismissed
     if want and not btn:IsShown() then
         btn:Show()
         if btn.flash then btn.flash:Play() end
@@ -60,8 +64,16 @@ local function build()
     btn:SetPoint(p[1], UIParent, p[3], p[4], p[5])
     btn:RegisterForClicks("AnyUp", "AnyDown")
     btn:SetAttribute("useOnKeyDown", GetCVarBool and GetCVarBool("ActionButtonUseKeyDown") or false)
-    btn:SetAttribute("type", "macro")
-    btn:SetAttribute("macrotext", "/sit")
+    btn:SetAttribute("type1", "macro")
+    btn:SetAttribute("macrotext1", "/sit")
+    -- Rechtsklick: Knopf für dieses Feuer wegklicken
+    btn:SetAttribute("type2", "mhnone")
+    btn:HookScript("OnClick", function(_, mouse)
+        if mouse == "RightButton" and not InCombatLockdown() then
+            mod.dismissed = true
+            btn:Hide()
+        end
+    end)
     if ns.SkinButton then
         ns.SkinButton(btn, 52)
     end
@@ -92,6 +104,7 @@ local function build()
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine("Am Lagerfeuer hinsetzen", 1, 0.82, 0.25)
         GameTooltip:AddLine("Aufstehen: einfach loslaufen", 0.8, 0.8, 0.8)
+        GameTooltip:AddLine("Rechtsklick: für dieses Feuer ausblenden", 0.6, 0.6, 0.6)
         GameTooltip:Show()
     end)
     btn:SetScript("OnLeave", GameTooltip_Hide)
@@ -100,9 +113,20 @@ local function build()
 end
 
 -- /mh lagerfeuer <id>: Zauber-ID des „in der Nähe“-Buffs nachtragen
-function mod.Learn(id)
-    id = tonumber(id)
+function mod.Learn(arg)
+    if arg == "aus" or arg == "an" then
+        db.enabled = (arg == "an")
+        ns.Print("Lagerfeuer-Knopf " .. (db.enabled and "an" or "aus") .. ".")
+        update()
+        return
+    end
+    local id = tonumber(arg)
     if not id then
+        local near, sitting = scan()
+        ns.Print(("Lagerfeuer-Knopf: %s · Feuer in der Nähe: %s%s · sitzt/Bonus: %s · Knopf sichtbar: %s"):format(
+            db.enabled == false and "|cffff5555aus|r" or "an", near and "ja" or "nein",
+            near and (" (" .. table.concat(seen, ", ") .. ")") or "", sitting and "ja" or "nein",
+            (btn and btn:IsShown()) and "ja" or "nein"))
         local list = {}
         for k in pairs(db.nearIDs or {}) do list[#list + 1] = tostring(k) end
         for k in pairs(NEAR) do list[#list + 1] = tostring(k) end

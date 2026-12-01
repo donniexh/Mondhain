@@ -1,5 +1,8 @@
 # How to Quest – Änderungen
 
+## 0.7.1 (Paket v1.36)
+- Reisefenster von Shortest Path bleibt während der Rundreise ausgeblendet – auch nach Neustart/Fortsetzen (vorher nur in den ersten 10 s gesucht) (Ben 01.12.)
+
 ## 0.7.0 (Paket v1.29)
 - „Plan an Gruppenlevel anpassen“ (Menü, Standard an): im Levelplan nur Quests, die der niedrigste Mitspieler auch annehmen kann – Mindeststufe und „zu hoch“ richten sich nach ihm (Ben 01.12.: Paladin 51, Druide 53)
 

@@ -1838,8 +1838,8 @@ SlashCmdList.MONDHAIN = function(msg)
         local H = ns.HTQ(); if H then H:Report() end
     elseif msg == "tour stop" or msg == "rundreise stop" or msg == "tour aus" then
         local H = ns.HTQ(); if H then H:Stop() end
-    elseif msg == "lagerfeuer" or msg:match("^lagerfeuer%s+%d+$") then
-        if ns.CampSit and ns.CampSit.Learn then ns.CampSit.Learn(msg:match("(%d+)")) end
+    elseif msg == "lagerfeuer" or msg:match("^lagerfeuer%s+") then
+        if ns.CampSit and ns.CampSit.Learn then ns.CampSit.Learn(msg:match("^lagerfeuer%s+(%S+)")) end
     elseif msg == "auren ziel" then
         if ns.GroupAuras and ns.GroupAuras.DiagTarget then ns.GroupAuras.DiagTarget() end
     elseif msg == "auren" then
