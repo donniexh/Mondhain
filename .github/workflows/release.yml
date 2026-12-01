@@ -1,11 +1,13 @@
-# Baut bei jedem Versions-Tag (v1.33, v1.34 …) die Sammel-Zip mit allen
-# Addon-Ordnern und legt das GitHub-Release an – WowUp holt es von dort.
+# Baut die Sammel-Zip mit allen Addon-Ordnern und legt das GitHub-Release an –
+# WowUp holt es von dort. Auslöser: neuer Stand auf main. Die Versionsnummer
+# kommt aus „## X-Paket: v1.xx“ in Mondhain/Mondhain.toc; gibt es das Release
+# schon, passiert nichts. Notizen: releases/Release-v1.xx.md
 name: Release
 
 on:
   push:
-    tags:
-      - "v*"
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -16,9 +18,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Paket bauen
+      - name: Version lesen
+        id: v
         run: |
-          TAG="${GITHUB_REF_NAME}"
+          TAG=$(grep -m1 '^## X-Paket:' Mondhain/Mondhain.toc | sed 's/^## X-Paket:[[:space:]]*//' | tr -d '\r')
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Paket: $TAG"
+
+      - name: Gibt es das Release schon?
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "${{ steps.v.outputs.tag }}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "Release ${{ steps.v.outputs.tag }} gibt es schon – nichts zu tun."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Paket bauen
+        if: steps.check.outputs.skip == 'false'
+        run: |
+          TAG="${{ steps.v.outputs.tag }}"
           zip -qr "Mondhain-Paket-${TAG}.zip" \
             Greifzeit HowToQuest Mondhain Mondhain_Hexenmeister Mondhain_Krieger \
             Mondhain_Multibox Mondhain_Paladin Mondhain_Priester Mondhain_Schamane Mondhain_Schurke \
@@ -30,9 +52,10 @@ jobs:
           fi
 
       - name: Release anlegen
+        if: steps.check.outputs.skip == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="${GITHUB_REF_NAME}"
+          TAG="${{ steps.v.outputs.tag }}"
           gh release create "$TAG" "Mondhain-Paket-${TAG}.zip" \
-            --title "$TAG" --notes-file notes.md --repo "$GITHUB_REPOSITORY"
+            --title "$TAG" --notes-file notes.md --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY"
