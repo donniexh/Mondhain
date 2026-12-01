@@ -122,6 +122,7 @@ function mod.Learn(arg)
     end
     local id = tonumber(arg)
     if not id then
+        pcall(update)
         local near, sitting = scan()
         ns.Print(("Lagerfeuer-Knopf: %s · Feuer in der Nähe: %s%s · sitzt/Bonus: %s · Knopf sichtbar: %s"):format(
             db.enabled == false and "|cffff5555aus|r" or "an", near and "ja" or "nein",
@@ -160,4 +161,7 @@ function mod:OnEnable()
         if e == "PLAYER_REGEN_ENABLED" and not pending then return end
         update()
     end)
+    -- Ben 01.12.: Knopf blieb stehen, obwohl kein Feuer mehr in der Nähe war –
+    -- auf UNIT_AURA allein ist kein Verlass → zusätzlich alle 2 s nachsehen
+    C_Timer.NewTicker(2, function() pcall(update) end)
 end

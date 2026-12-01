@@ -1,5 +1,8 @@
 # How to Quest – Änderungen
 
+## 0.8.0 (Paket v1.37)
+- Neu: Quest-Zahlen auf der Kontinentkarte – auf jeder Zone ein „!“ mit der Zahl der Quests für dich (annehmbar, nicht grau, nicht zu hoch; in der Gruppe nach dem Niedrigsten); gelb = passt, orange = alle etwas hoch; Maus drüber = Liste, Klick = Zone öffnen; Städte zählen zu ihrer Zone; Menü „Quest-Zahlen auf der Kontinentkarte“ bzw. /htq karte (Ben 01.12.)
+
 ## 0.7.1 (Paket v1.36)
 - Reisefenster von Shortest Path bleibt während der Rundreise ausgeblendet – auch nach Neustart/Fortsetzen (vorher nur in den ersten 10 s gesucht) (Ben 01.12.)
 

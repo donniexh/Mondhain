@@ -37,6 +37,8 @@ local function openMenu(owner)
             root:CreateButton("Gemeinsame Quests (Stand der Gruppe)", function() if ns.Group then ns.Group:Toggle() end end)
             root:CreateCheckbox("Plan an Gruppenlevel anpassen", function() return ns.db.groupLevel ~= false end,
                 function() ns.db.groupLevel = (ns.db.groupLevel == false); ns.Print("Plan an Gruppenlevel anpassen: " .. (ns.db.groupLevel ~= false and "an" or "aus")) end)
+            root:CreateCheckbox("Quest-Zahlen auf der Kontinentkarte", function() return ns.db.mapBadges ~= false end,
+                function() ns.db.mapBadges = (ns.db.mapBadges == false); if ns.ZoneBadges then ns.ZoneBadges.Refresh() end end)
             root:CreateCheckbox("Neue Quests automatisch teilen", function() return ns.db.autoShare end,
                 function() if ns.Group then ns.Group:ToggleAutoShare() end end)
             root:CreateButton("Questlog aufräumen (graue ohne Fortschritt)", function() _G.HowToQuest.Cleanup() end)
@@ -128,6 +130,10 @@ SlashCmdList.HOWTOQUEST = function(msg)
     elseif msg == "hier" or msg == "gebiet" then t:Start("logzone")
     elseif msg == "beste" or msg == "best" then t:Start("best")
     elseif msg == "senden" or msg == "send" then t:Broadcast()
+    elseif msg == "abzeichen" or msg == "karte" then
+        ns.db.mapBadges = (ns.db.mapBadges == false)
+        ns.Print("Quest-Zahlen auf der Kontinentkarte: " .. (ns.db.mapBadges ~= false and "an" or "aus"))
+        if ns.ZoneBadges then ns.ZoneBadges.Refresh() end
     elseif msg == "gemeinsam" or msg == "gruppe" then if ns.Group then ns.Group:Toggle() end
     elseif msg == "teilen" then if ns.Group then ns.Group:ToggleAutoShare() end
     elseif msg == "neu" then t:Start()
