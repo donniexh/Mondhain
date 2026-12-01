@@ -25,6 +25,9 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
+## Paket v1.38 (Mondhain 0.62.0, How to Quest 0.9.0, Multibox 0.8.0, Greifzeit 1.21.0)
+- Optionen: Farbstimmung und Mittelstück als Auswahlliste statt Durchklicken; Gewänder unter eigener Überschrift (Ben 01.12.)
+
 ## Paket v1.37 (Mondhain 0.61.0, How to Quest 0.8.0)
 - Lagerfeuer-Knopf prüft zusätzlich alle 2 s selbst nach – blieb stehen, weil das Verschwinden des „in der Nähe“-Buffs nicht zuverlässig gemeldet wurde (Ben 01.12.)
 

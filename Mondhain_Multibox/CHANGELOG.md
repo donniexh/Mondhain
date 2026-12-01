@@ -1,5 +1,8 @@
 # Mondhain_Multibox
 
+## 0.8.0 (Paket v1.38)
+- Automatisches Quest-Teilen: nur noch EIN Schalter. Mit How to Quest gilt dessen Häkchen „Neue Quests automatisch teilen“ (Standard aus), /mbx teilen schaltet denselben; vorher teilte Multibox über einen eigenen, standardmäßig eingeschalteten Schalter (Ben 01.12.)
+
 ## 0.7.3 (Paket v1.35)
 - Taste 2 bleibt wie gehabt (festgeschrieben): Anführer sitzt auf → Mitläufer-Taste 2 ruft das Reittier, sonst folgen; folgt er schon → Folgen beenden + Reittier (Ben 01.12.)
 - Fehler behoben: Mitläufer rief das Reittier, obwohl der Anführer gar nicht saß – eine alte „sitzt auf“-Meldung blieb hängen. Der Anführer schickt seinen Reittier-Zustand jetzt regelmäßig mit; hört der Mitläufer 15 s nichts, gilt „sitzt nicht“ (Ben 01.12.)

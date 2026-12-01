@@ -1,5 +1,11 @@
 # How to Quest – Änderungen
 
+## 0.9.0 (Paket v1.38)
+- Neu: Verlauf der letzten 3 Reisen – Menü „Letzte Reisen“ bzw. /htq verlauf (1–3); nimmt die Reise mit gleicher Reihenfolge wieder auf (Erledigtes fällt raus), Dungeon-Vorbereitung wird frisch geplant (Ben 01.12.)
+- Dungeon Journal: Quests, die in der Rundreise stecken, bekommen in der Questliste und in den Kettenschritten ein kleines Kartensymbol (Tooltip „How to Quest: in der Rundreise“) (Ben 01.12.)
+- Dungeon vorbereiten: Klassenquests anderer Klassen raus (Ben: Hexenmeister-Quest „Heiß und brennend“ beim Druiden), ausgeblendete Journal-Einträge raus, „startet im Dungeon“ nach Journal-Kennzeichnung, Alternativ-Schritte (eine von zwei Quests reicht) zählen als erledigt
+- Neu: „Dungeon vorbereiten“ (Menü bzw. /htq dungeon Name) – liest die Questketten aus Dungeon Journal (Exehn), plant je Kette den nächsten offenen Schritt (annehmen, erledigen, abgeben) als Rundreise mit Shortest Path; nach jedem Schritt kommt das nächste Kettenglied dazu, bis alle Dungeon-Quests im Log sind. Quests, die im Dungeon starten, bleiben draußen; zu niedrige Stufe und Schritte ohne bekannten Ort werden im Chat genannt (Ben 01.12.)
+
 ## 0.8.0 (Paket v1.37)
 - Neu: Quest-Zahlen auf der Kontinentkarte – auf jeder Zone ein „!“ mit der Zahl der Quests für dich (annehmbar, nicht grau, nicht zu hoch; in der Gruppe nach dem Niedrigsten); gelb = passt, orange = alle etwas hoch; Maus drüber = Liste, Klick = Zone öffnen; Städte zählen zu ihrer Zone; Menü „Quest-Zahlen auf der Kontinentkarte“ bzw. /htq karte (Ben 01.12.)
 

@@ -98,6 +98,30 @@ function mod.AvailableQuests()
     return out
 end
 
+-- 01.12. Dungeon vorbereiten: wo eine Quest startet (Questgeber/Objekt) und ihr Name
+function mod.StartSpots(qid)
+    if not dbReady() then return nil end
+    local out = {}
+    local st = get(QuestDB, qid, "startedBy")
+    if type(st) ~= "table" then return out end
+    for g, kind in pairs({ [1] = "npc", [2] = "obj" }) do
+        for _, id in ipairs(st[g] or {}) do
+            local ent = kind == "npc" and NpcDB or ObjectDB
+            local who = get(ent, id, "name")
+            for map, pts in pairs(spawnsByMap(get(ent, id, "spawns"))) do
+                for _, p in ipairs(pts) do
+                    out[#out + 1] = { map = map, x = p[1], y = p[2], who = who, key = kind .. id }
+                end
+            end
+        end
+    end
+    return out
+end
+function mod.QuestName(qid)
+    if not dbReady() then return nil end
+    return get(QuestDB, qid, "name")
+end
+
 -- 30.11. Rundreise: Abgabeorte einer Quest → { { map, x, y (0–1), who, npc }, … }
 function mod.TurnInSpots(qid)
     if not dbReady() then return nil end

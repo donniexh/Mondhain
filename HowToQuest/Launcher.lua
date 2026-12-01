@@ -32,6 +32,26 @@ local function openMenu(owner)
                 root:CreateButton("Meine Quests: alle aus dem Questlog (erledigen + abgeben)", function() t:Start("log") end)
                 root:CreateButton("Meine Quests: nur in diesem Gebiet", function() t:Start("logzone") end)
                 root:CreateButton("Levelplan: beste Zone (Erfahrung pro Stunde)", function() t:Start("best") end)
+                -- Ben 01.12.: Ketten aus Dungeon Journal einsammeln
+                local list = t.DungeonList and t.DungeonList()
+                if list and #list > 0 then
+                    local sub = root:CreateButton("Dungeon vorbereiten (Quests einsammeln)")
+                    for _, dg in ipairs(list) do
+                        sub:CreateButton(("%s |cff888888(%s)|r"):format(dg.name, dg.level or "?"), function() t:StartDungeon(dg.key) end)
+                    end
+                elseif list == nil then
+                    local b = root:CreateButton("Dungeon vorbereiten (braucht Dungeon Journal)", function() end)
+                    if b and b.SetEnabled then pcall(b.SetEnabled, b, false) end
+                end
+            end
+            -- Ben 01.12.: die letzten Reisen wieder aufnehmen
+            local hist = t.History and t:History() or {}
+            if #hist > 0 then
+                local sub = root:CreateButton("Letzte Reisen")
+                for i, e in ipairs(hist) do
+                    sub:CreateButton(("%s |cff888888(%s, %d Stopps)|r"):format(e.label or "?", e.at or "", e.n or 0),
+                        function() t:RestoreHistory(i) end)
+                end
             end
             root:CreateDivider()
             root:CreateButton("Gemeinsame Quests (Stand der Gruppe)", function() if ns.Group then ns.Group:Toggle() end end)
@@ -130,6 +150,28 @@ SlashCmdList.HOWTOQUEST = function(msg)
     elseif msg == "hier" or msg == "gebiet" then t:Start("logzone")
     elseif msg == "beste" or msg == "best" then t:Start("best")
     elseif msg == "senden" or msg == "send" then t:Broadcast()
+    elseif msg == "verlauf" or msg:match("^verlauf %d$") then
+        local n = tonumber(msg:match("%d"))
+        local hist = t:History()
+        if n then t:RestoreHistory(n) return end
+        if #hist == 0 then ns.Print("noch keine Reise im Verlauf.") return end
+        ns.Print("Letzte Reisen (|cffffd100/htq verlauf 1|r usw. nimmt sie wieder auf):")
+        for i, e in ipairs(hist) do print(("   %d. %s (%s, %d Stopps)"):format(i, e.label or "?", e.at or "", e.n or 0)) end
+    elseif msg:match("^dungeon") then
+        local q = msg:match("^dungeon%s+(.+)$")
+        local list = t.DungeonList and t.DungeonList()
+        if not list then ns.Print("Dungeon Journal fehlt.") return end
+        if not q then
+            ns.Print("Dungeons für deine Stufe:")
+            for _, dg in ipairs(list) do print("   " .. dg.name .. " (" .. (dg.level or "?") .. ")") end
+            ns.Print("|cffffd100/htq dungeon Name|r (Teil des Namens reicht) startet die Vorbereitung.")
+            return
+        end
+        local f = t.FDJ and t.FDJ()
+        for _, key in ipairs((f and f.ORDER) or {}) do
+            if key:lower():find(q, 1, true) or t.DungeonName(key):lower():find(q, 1, true) then t:StartDungeon(key) return end
+        end
+        ns.Print("Kein Dungeon gefunden zu „" .. q .. "“.")
     elseif msg == "abzeichen" or msg == "karte" then
         ns.db.mapBadges = (ns.db.mapBadges == false)
         ns.Print("Quest-Zahlen auf der Kontinentkarte: " .. (ns.db.mapBadges ~= false and "an" or "aus"))

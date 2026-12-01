@@ -1700,10 +1700,9 @@ SlashCmdList.MONDHAINMULTIBOX = function(msg)
             MondhainMultiboxRemote.Partners(msg:match("^partner%s+(.+)$"))
         end
     elseif msg == "teilen" then
-        local r = MondhainMultiboxDB.remote or {}
-        MondhainMultiboxDB.remote = r
-        r.autoShare = (r.autoShare == false)
-        say("Neue Quests automatisch teilen: " .. (r.autoShare and "|cff55ff55an|r" or "|cffff5555aus|r"))
+        local on = MondhainMultiboxAutoShare and MondhainMultiboxAutoShare(true)
+        say("Neue Quests automatisch teilen: " .. (on and "|cff55ff55an|r" or "|cffff5555aus|r")
+            .. (rawget(_G, "HowToQuestDB") and " (gleicher Schalter wie im How-to-Quest-Menü)" or ""))
     elseif msg == "status" then
         if MondhainMultiboxRemote then MondhainMultiboxRemote.Status() end
         return

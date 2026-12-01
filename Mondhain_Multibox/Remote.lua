@@ -15,7 +15,21 @@
 --
 -- /mbx fern   Fenster an/aus
 
-local lastMnt, mntAt   -- Reittier-Zustand des Anführers (gesendet/zuletzt gehört)
+local lastMnt, mntAt
+-- Ben 01.12.: EIN Schalter fürs automatische Teilen. Ist How to Quest da, gilt dessen
+-- Häkchen „Neue Quests automatisch teilen“ (Standard aus) – sonst /mbx teilen.
+function MondhainMultiboxAutoShare(toggle)
+    local htq = rawget(_G, "HowToQuestDB")
+    if type(htq) == "table" then
+        if toggle then htq.autoShare = not htq.autoShare end
+        return htq.autoShare == true
+    end
+    local db = MondhainMultiboxDB or {}
+    MondhainMultiboxDB = db
+    db.remote = db.remote or {}
+    if toggle then db.remote.autoShare = (db.remote.autoShare == false) end
+    return db.remote.autoShare ~= false
+end   -- Reittier-Zustand des Anführers (gesendet/zuletzt gehört)
 local PREFIX = "MHMBX"
 local ev = CreateFrame("Frame")
 local rdb                                  -- MondhainMultiboxDB.remote
@@ -722,7 +736,7 @@ ev:SetScript("OnEvent", function(_, event, ...)
     elseif event == "QUEST_ACCEPTED" and role() ~= "follower" then
         -- Anführer: neue Quest automatisch teilen (Schalter /mbx teilen). Fehlt der
         -- Stand des Mitläufers (Verbindung hakt), wird trotzdem geteilt.
-        if rdb.autoShare ~= false and IsInGroup() then
+        if MondhainMultiboxAutoShare() and IsInGroup() then
             local a, b = ...
             local id = tonumber(b) or tonumber(a)
             if id then

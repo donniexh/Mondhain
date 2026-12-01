@@ -735,15 +735,38 @@ local AREAS = {
                 local e = P and P[b.palette or "mahagoni"]
                 palBtn:SetText("Farbstimmung: " .. (e and e.label or "Mahagoni"))
             end
-            palBtn:SetScript("OnClick", function()
+            -- Ben 01.12.: Auswahlliste statt Durchklicken
+            local function arrow(btn)
+                local a = btn:CreateTexture(nil, "OVERLAY")
+                a:SetSize(12, 12)
+                a:SetPoint("RIGHT", -10, 0)
+                a:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+                a:SetRotation(-math.pi / 2)
+                btn.ddArrow = a
+            end
+            arrow(palBtn)
+            palBtn:SetScript("OnClick", function(self)
                 local order = ns.Branch and ns.Branch.PALETTE_ORDER
-                if not order then return end
-                local idx = 1
-                for i, k in ipairs(order) do if k == (b.palette or "mahagoni") then idx = i end end
-                b.palette = order[idx % #order + 1]
-                b.palettePicked = true
-                palText()
-                refresh()
+                local P = ns.Branch and ns.Branch.PALETTES
+                if not (order and P and MenuUtil and MenuUtil.CreateContextMenu) then return end
+                MenuUtil.CreateContextMenu(self, function(_, root)
+                    root:CreateTitle("Farbstimmung")
+                    local gewand
+                    for _, k in ipairs(order) do
+                        local e = P[k]
+                        if e then
+                            -- Gewänder (aus Zusatz-Addons) unter eigener Überschrift
+                            if e.arch and not gewand then gewand = true; root:CreateDivider(); root:CreateTitle("Gewänder") end
+                            root:CreateRadio(e.label or k, function() return (b.palette or "mahagoni") == k end, function()
+                                b.palette = k
+                                b.palettePicked = true
+                                palText()
+                                if palBtn.onPick then palBtn.onPick() end
+                                refresh()
+                            end)
+                        end
+                    end
+                end)
             end)
             p.refreshers[#p.refreshers + 1] = palText
             y = y - 34
@@ -769,16 +792,24 @@ local AREAS = {
                 for _, c in ipairs(list) do if c.key == b.crest then cur = c end end
                 crestBtn:SetText("Mittelstück: " .. (cur.label or cur.key))
             end
-            crestBtn:SetScript("OnClick", function()
+            arrow(crestBtn)
+            crestBtn:SetScript("OnClick", function(self)
                 local list = crestList()
-                if not list then return end
-                local idx = 1
-                for i, c in ipairs(list) do if c.key == b.crest then idx = i end end
-                b.crest = list[idx % #list + 1].key
-                crestText()
-                refresh()
+                if not (list and MenuUtil and MenuUtil.CreateContextMenu) then return end
+                MenuUtil.CreateContextMenu(self, function(_, root)
+                    root:CreateTitle("Mittelstück")
+                    for i, c in ipairs(list) do
+                        root:CreateRadio(c.label or c.key, function()
+                            return b.crest == c.key or (b.crest == nil and i == 1)
+                        end, function()
+                            b.crest = c.key
+                            crestText()
+                            refresh()
+                        end)
+                    end
+                end)
             end)
-            palBtn:HookScript("OnClick", crestText)
+            palBtn.onPick = crestText
             p.refreshers[#p.refreshers + 1] = crestText
             y = y - 34
             y = y - 6

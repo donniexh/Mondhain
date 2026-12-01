@@ -1392,6 +1392,105 @@ end
 
 SLASH_GREIFZEIT1 = "/greif"
 SLASH_GREIFZEIT2 = "/greifzeit"
+---------------------------------------------------------------------------
+-- Minimap-Knopf mit Menü (Ben 01.12.): alle Schalter als Häkchen statt Befehle.
+-- Linksklick = Menü, Rechtsklick = Übersicht, ziehen = um die Minimap schieben.
+---------------------------------------------------------------------------
+local mmButton
+local function Cmd(c) return function() SlashCmdList.GREIFZEIT(c) end end
+local function OpenMenu(owner)
+  if not (MenuUtil and MenuUtil.CreateContextMenu) then SlashCmdList.GREIFZEIT("hilfe") return end
+  MenuUtil.CreateContextMenu(owner, function(_, root)
+    root:CreateTitle("Greifzeit")
+    root:CreateButton("Übersicht", Cmd(""))
+    root:CreateButton("Alle Charaktere", Cmd("alle"))
+    root:CreateButton("Strecken und letzte Flüge", Cmd("historie"))
+    root:CreateDivider()
+    root:CreateTitle("Klänge")
+    root:CreateCheckbox("Ansagen und Klänge", function() return db.voice ~= false end, Cmd("stimme"))
+    root:CreateCheckbox("Abflug-Lied und Platsch", function() return db.platsch == true end, Cmd("platsch"))
+    root:CreateCheckbox("Fahrstuhlmusik im Flug", function() return db.musik == true end, Cmd("musik"))
+    local vol = root:CreateButton("Lautstärke")
+    for i, name in ipairs({ "normal", "laut", "sehr laut" }) do
+      vol:CreateRadio(name, function() return (db.loud or 1) == i end, function()
+        db.loud = (i == 1) and 3 or (i - 1)      -- „laut“-Befehl zählt eins weiter
+        SlashCmdList.GREIFZEIT("laut")
+      end)
+    end
+    root:CreateDivider()
+    root:CreateTitle("Anzeige")
+    root:CreateCheckbox("Flugtimer", function() return db.timer ~= false end, Cmd("timer"))
+    root:CreateCheckbox("Fenster an der Flugkarte", function() return db.panel and true or false end, Cmd("fenster"))
+    root:CreateCheckbox("Meldung nach der Landung", function() return db.announce and true or false end, Cmd("melden"))
+    root:CreateCheckbox("Wappen-Abfrage am Flugmeister", function() return db.ask and true or false end, Cmd("fragen"))
+    root:CreateCheckbox("Wurzelrahmen um die Flugkarte", function() return db.skin and true or false end, Cmd("rahmen"))
+    root:CreateCheckbox("Schleier über der Flugkarte", function() return db.veil and true or false end, Cmd("schleier"))
+    root:CreateCheckbox("Blizzard-Kartenrahmen ausblenden", function() return db.hideBlizz and true or false end, Cmd("blizzard"))
+    root:CreateDivider()
+    root:CreateButton("Minimap-Knopf ausblenden (/greif knopf)", function()
+      db.mmHide = true
+      if mmButton then mmButton:Hide() end
+      Say("Minimap-Knopf ausgeblendet – /greif knopf holt ihn zurück.")
+    end)
+  end)
+end
+
+local function PlaceMM()
+  if not mmButton then return end
+  local a = math.rad(db.mmAngle or 200)
+  local r = (Minimap:GetWidth() or 140) / 2 + 6
+  mmButton:ClearAllPoints()
+  mmButton:SetPoint("CENTER", Minimap, "CENTER", math.cos(a) * r, math.sin(a) * r)
+end
+
+local function BuildMM()
+  if mmButton or not Minimap then return end
+  mmButton = CreateFrame("Button", "GreifzeitMinimapButton", Minimap)
+  mmButton:SetSize(31, 31)
+  mmButton:SetFrameStrata("MEDIUM")
+  mmButton:SetFrameLevel(8)
+  mmButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  mmButton:RegisterForDrag("LeftButton")
+  local icon = mmButton:CreateTexture(nil, "BACKGROUND")
+  icon:SetSize(20, 20)
+  icon:SetPoint("TOPLEFT", 7, -5)
+  icon:SetTexture("Interface\\Icons\\Ability_Mount_Gryphon_01")
+  icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  local border = mmButton:CreateTexture(nil, "OVERLAY")
+  border:SetSize(53, 53)
+  border:SetPoint("TOPLEFT")
+  border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+  mmButton:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+  mmButton:SetScript("OnClick", function(self, b)
+    if b == "RightButton" then SlashCmdList.GREIFZEIT("") else OpenMenu(self) end
+  end)
+  mmButton:SetScript("OnDragStart", function(self)
+    self:SetScript("OnUpdate", function()
+      local mx, my = Minimap:GetCenter()
+      local cx, cy = GetCursorPosition()
+      local sc = Minimap:GetEffectiveScale()
+      db.mmAngle = math.deg(math.atan2(cy / sc - my, cx / sc - mx))
+      PlaceMM()
+    end)
+  end)
+  mmButton:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
+  mmButton:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    GameTooltip:AddLine("Greifzeit")
+    GameTooltip:AddLine("Linksklick: Menü", 1, 1, 1)
+    GameTooltip:AddLine("Rechtsklick: Übersicht", 1, 1, 1)
+    GameTooltip:AddLine("Ziehen: verschieben", 0.7, 0.7, 0.7)
+    GameTooltip:Show()
+  end)
+  mmButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  PlaceMM()
+  mmButton:SetShown(not db.mmHide)
+end
+
+local mmFrame = CreateFrame("Frame")
+mmFrame:RegisterEvent("PLAYER_LOGIN")
+mmFrame:SetScript("OnEvent", function() if db then pcall(BuildMM) end end)
+
 SlashCmdList.GREIFZEIT = function(msg)
   msg = (msg or ""):lower():match("^%s*(.-)%s*$")
   local rahmenArg = msg:match("^rahmen%s*(.*)$")
@@ -1516,8 +1615,13 @@ SlashCmdList.GREIFZEIT = function(msg)
     char.since, char.preRecord = date("%Y-%m-%d"), false
     sessionTime, currentFlight, sessionGold = 0, 0, 0
     Say("Werte dieses Charakters zurückgesetzt.")
+  elseif msg == "knopf" or msg == "menü" or msg == "menu" then
+    db.mmHide = not db.mmHide
+    if not mmButton then pcall(BuildMM) end
+    if mmButton then mmButton:SetShown(not db.mmHide) end
+    Say("Minimap-Knopf " .. (db.mmHide and "|cffff5555aus|r" or "|cff00ff00an|r"))
   elseif msg == "hilfe" or msg == "help" then
-    Say("/greif – Übersicht · /greif alle – alle Charaktere · /greif historie – Strecken und letzte Flüge · /greif melden – Landemeldung an/aus · /greif stimme – Sprachansage bei Abflug/Landung an/aus · /greif platsch – Klänge bei Abflug/Landung an/aus · /greif laut – Lautstärke der Klänge · /greif fenster – Fenster an der Flugkarte an/aus · /greif timer – Flugtimer an/aus (ziehen zum Verschieben, /greif timer reset) · /greif fragen – Wappen-Abfrage an/aus · /greif rahmen – Wurzelrahmen an/aus (größer/kleiner/normal) · /greif schleier – Schleier an/aus · /greif blizzard – Blizzard-Rahmen zeigen/verstecken · /greif karte – Bauteile der Karte auflisten · /greif anpassen – Rahmen im Spiel ausrichten · /greif maße – Maße ausgeben · /greif daten – erfasste Gebiete · /greif hier – Wappen dieses Gebiets neu wählen · /greif neu – alle Antworten löschen · /greif reset – diesen Charakter nullen")
+    Say("/greif – Übersicht · /greif knopf – Minimap-Knopf mit Menü an/aus · /greif alle – alle Charaktere · /greif historie – Strecken und letzte Flüge · /greif melden – Landemeldung an/aus · /greif stimme – Sprachansage bei Abflug/Landung an/aus · /greif platsch – Klänge bei Abflug/Landung an/aus · /greif laut – Lautstärke der Klänge · /greif fenster – Fenster an der Flugkarte an/aus · /greif timer – Flugtimer an/aus (ziehen zum Verschieben, /greif timer reset) · /greif fragen – Wappen-Abfrage an/aus · /greif rahmen – Wurzelrahmen an/aus (größer/kleiner/normal) · /greif schleier – Schleier an/aus · /greif blizzard – Blizzard-Rahmen zeigen/verstecken · /greif karte – Bauteile der Karte auflisten · /greif anpassen – Rahmen im Spiel ausrichten · /greif maße – Maße ausgeben · /greif daten – erfasste Gebiete · /greif hier – Wappen dieses Gebiets neu wählen · /greif neu – alle Antworten löschen · /greif reset – diesen Charakter nullen")
   else
     ShowStats()
   end

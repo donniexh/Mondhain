@@ -24,6 +24,8 @@ local excluded = {}          -- während der Rundreise abgewählt (Rechtsklick i
 local tour                   -- { stops = { … }, total = Sekunden } während einer Rundreise
 local planning               -- laufende Planung (Coroutine-Treiber)
 local costCache = {}         -- ["a|b"] = Sekunden zwischen zwei Abgabeorten
+local plan                   -- weiter unten (Dungeon-Vorbereitung ruft es früher auf)
+local pushHistory            -- Verlauf, weiter unten
 local tf                     -- Rundreise-Fenster (unten gebaut)
 local knownDone = {}         -- schon gesehene fertige Quests (Levelplan fügt neue ein)
 local fixHubOrder            -- unten definiert (Abgaben hinter die Aufträge desselben NPC)
@@ -379,7 +381,8 @@ local function saveTour()
     end
     local ex = {}
     for id in pairs(excluded) do ex[#ex + 1] = id end
-    ns.db.tour.saved = { stops = stops, excluded = ex, allDone = tour.allDone, mode = tour.mode, zoneMap = tour.zoneMap }
+    ns.db.tour.saved = { stops = stops, excluded = ex, allDone = tour.allDone, mode = tour.mode, zoneMap = tour.zoneMap,
+        dungeon = tour.dungeon }
 end
 
 local function legBetween(a, b)
@@ -487,6 +490,191 @@ local function zoneQuests(map, logOnly)
     return list, skipped
 end
 
+---------------------------------------------------------------------------
+-- Dungeon vorbereiten (Ben 01.12.): Ketten aus Dungeon Journal (Exehn) lesen und
+-- je Kette den nächsten offenen Schritt einplanen – annehmen, erledigen, abgeben.
+-- Quests, die erst im Dungeon starten, bleiben draußen. Nach jedem Schritt wird
+-- neu geplant, bis alle Dungeon-Quests im Log sind.
+---------------------------------------------------------------------------
+local dungeonKey
+local function FDJ() return rawget(_G, "ForeverDungeonJournal_NS") end
+mod.FDJ = FDJ
+function mod.DungeonName(key)
+    local f = FDJ()
+    local loc = f and f.ContentLocales and f.ContentLocales[GetLocale and GetLocale() or "deDE"]
+    local d = loc and loc.dungeons and loc.dungeons[key]
+    return (d and d.name) or key
+end
+local function questDoneEver(id)
+    local f = C_QuestLog.IsQuestFlaggedCompleted
+    if not f then return false end
+    if f(id) then return true end
+    -- Alternativen laut Dungeon Journal (z. B. 8419 oder 8420 – eine reicht)
+    local fd = FDJ()
+    for _, alt in ipairs((fd and fd.QUEST_DONE_BY and fd.QUEST_DONE_BY[id]) or {}) do
+        if f(alt) then return true end
+    end
+    return false
+end
+-- Ben 01.12.: Hexenmeister-Quest beim Druiden → Klassenquests der anderen raus
+local function forMyClass(q)
+    local co = q.classOnly
+    if not co then return true end
+    local _, cls = UnitClass("player")
+    if type(co) == "string" then return co == cls end
+    if type(co) == "table" then for _, c in ipairs(co) do if c == cls then return true end end end
+    return false
+end
+local function inLog(id)
+    return C_QuestLog.GetLogIndexForQuestID and C_QuestLog.GetLogIndexForQuestID(id) and true or false
+end
+local function qTitle(id, fallback)
+    local t = C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(id)
+    if not t and ns.QuestMap.QuestName then t = ns.QuestMap.QuestName(id) end
+    return t or fallback or ("Quest " .. id)
+end
+local function insideText(t)
+    t = type(t) == "string" and t:lower() or ""
+    return t:find("inside") or t:find("in the dungeon") or t:find("im dungeon") or t:find("drops in") or t:find("dropped")
+end
+-- Wo startet die Quest? Dungeon Journal zuerst (Forever-Koordinaten), sonst Questie
+local function startSpots(id, f, own)
+    local m = own or (f.QUEST_START_MAPS and f.QUEST_START_MAPS[id])
+    local det = f.QUEST_PREREQ_DETAILS and f.QUEST_PREREQ_DETAILS[id]
+    m = m or (det and (det.map or det.hubMap))
+    if m and m.mapID and m.x then
+        return { { map = m.mapID, x = m.x, y = m.y, who = m.targetName or m.label or "?", key = "fdj:" .. (m.targetName or m.label or id) } }
+    end
+    return ns.QuestMap.StartSpots and ns.QuestMap.StartSpots(id) or {}
+end
+local function turninSpots(id, f)
+    local det = f.QUEST_PREREQ_DETAILS and f.QUEST_PREREQ_DETAILS[id]
+    local m = det and det.turninMap
+    if m and m.mapID and m.x then
+        return { { map = m.mapID, x = m.x, y = m.y, who = m.targetName or m.label or "?", key = "fdj:" .. (m.targetName or m.label or id) } }
+    end
+    return ns.QuestMap.TurnInSpots and ns.QuestMap.TurnInSpots(id) or {}
+end
+
+-- → Liste wie zoneQuests, dazu Infos { ready = n im Log, total, low = {…}, nopos = {…} }
+local function dungeonQuests(key)
+    local f = FDJ()
+    local d = f and f.DB and f.DB[key]
+    if not d then return nil end
+    local faction = UnitFactionGroup and UnitFactionGroup("player")
+    local pl = UnitLevel("player") or 1
+    local low = pl
+    if ns.db.groupLevel ~= false and IsInGroup and IsInGroup() then
+        for i = 1, (GetNumGroupMembers and GetNumGroupMembers() or 0) do
+            local u = IsInRaid() and ("raid" .. i) or ("party" .. i)
+            local l = UnitExists(u) and UnitLevel(u)
+            if l and l > 0 and l < low then low = l end
+        end
+    end
+    local list, info, seen = {}, { ready = 0, total = 0, low = {}, nopos = {}, inside = {} }, {}
+    for _, q in ipairs(d.quests or {}) do
+        if (q.faction == nil or q.faction == "Both" or q.faction == faction) and forMyClass(q)
+            and not q.hideFromMainList and not questDoneEver(q.id) then
+            info.total = info.total + 1
+            local steps = {}
+            for _, c in ipairs((f.QUEST_PREREQ_CHAINS and f.QUEST_PREREQ_CHAINS[q.id]) or {}) do steps[#steps + 1] = c end
+            steps[#steps + 1] = { id = q.id, name = q.name, final = true, pickup = q.pickup, requires = q.requires,
+                inside = q.startsInDungeon, startMap = q.startMap }
+            local step
+            for _, st in ipairs(steps) do
+                if not questDoneEver(st.id) then step = st break end
+            end
+            if step and not seen[step.id] then
+                seen[step.id] = true
+                local id = step.id
+                local title = qTitle(id, step.name)
+                local det = f.QUEST_PREREQ_DETAILS and f.QUEST_PREREQ_DETAILS[id]
+                local req = tonumber(step.requires or (det and det.requires)) or 0
+                if inLog(id) then
+                    if step.final and not isDone(id) then
+                        info.ready = info.ready + 1                -- Dungeon-Quest da: wird im Dungeon erledigt
+                    elseif isDone(id) then
+                        local sp = turninSpots(id, f)
+                        if #sp > 0 then list[#list + 1] = { id = id, title = title, spots = sp }
+                        else info.nopos[#info.nopos + 1] = title end
+                    else
+                        local any
+                        for _, sp in ipairs((ns.QuestMap.ObjectiveSpots and ns.QuestMap.ObjectiveSpots(id)) or {}) do
+                            local o = objectiveState(id, sp.name)
+                            if not (o and o.finished) then
+                                any = true
+                                list[#list + 1] = { id = id, title = title, act = "do", objName = sp.name, objKind = sp.kind,
+                                    finNpc = finisherKey(id, sp),
+                                    spots = { { map = sp.map, x = sp.x, y = sp.y, who = title, key = sp.key } } }
+                            end
+                        end
+                        if not any then info.nopos[#info.nopos + 1] = title end
+                    end
+                elseif req > low then
+                    info.low[#info.low + 1] = ("%s (ab %d)"):format(title, req)
+                elseif step.final and (step.inside or (f.StartsInsideDungeon and select(2, pcall(f.StartsInsideDungeon, step.pickup)) == true)
+                    or (not f.StartsInsideDungeon and insideText(step.pickup))) then
+                    info.inside[#info.inside + 1] = title
+                else
+                    local sp = startSpots(id, f, step.startMap)
+                    if #sp > 0 then
+                        list[#list + 1] = { id = id, title = title, act = "accept", spots = sp }
+                    else
+                        info.nopos[#info.nopos + 1] = title
+                    end
+                end
+            end
+        end
+    end
+    return list, info
+end
+mod.DungeonQuests = dungeonQuests
+
+-- Dungeons für das Menü: passend zur Stufe (etwas Spielraum), in Journal-Reihenfolge
+function mod.DungeonList()
+    local f = FDJ()
+    if not (f and f.DB) then return nil end
+    local pl = UnitLevel("player") or 1
+    local out = {}
+    for _, key in ipairs(f.ORDER or {}) do
+        local d = f.DB[key]
+        if d and d.quests and #d.quests > 0 then
+            local lo, hi = tostring(d.level or ""):match("(%d+)%D+(%d+)")
+            lo, hi = tonumber(lo), tonumber(hi)
+            if not lo or (lo <= pl + 8 and hi >= pl - 3) then
+                out[#out + 1] = { key = key, name = mod.DungeonName(key), level = d.level }
+            end
+        end
+    end
+    return out
+end
+
+function mod:StartDungeon(key)
+    if planning then say("plane noch …") return end
+    if not (FDJ() and FDJ().DB and FDJ().DB[key]) then say("Dungeon Journal fehlt oder kennt diesen Dungeon nicht.") return end
+    if tour then mod:Stop(true) end
+    dungeonKey = key
+    wipe(costCache)
+    say("plane die Vorbereitung für " .. mod.DungeonName(key) .. " …")
+    local ok, err = pcall(plan, false, "dungeon")
+    if not ok then say("Fehler: " .. (tostring(err):gsub("|", "/"))) end
+end
+
+-- nach jedem Schritt: nächste Kettenglieder holen (leise neu planen)
+local dungeonTimer
+local function dungeonStep()
+    if not (tour and tour.mode == "dungeon") then return end
+    if dungeonTimer then dungeonTimer:Cancel() end
+    dungeonTimer = C_Timer.NewTimer(2, function()
+        dungeonTimer = nil
+        if not (tour and tour.mode == "dungeon") or planning then return end
+        dungeonKey = tour.dungeon or dungeonKey
+        tour = nil
+        wipe(costCache)
+        pcall(plan, true, "dungeon")
+    end)
+end
+
 -- Abschnitt 4: Erfahrung grob schätzen (Classic-Werte: Stufe 10 ≈ 550, 30 ≈ 2650,
 -- 50 ≈ 4750 EP); weit unter dir gibt es weniger
 local function questXP(qlvl, pl)
@@ -565,7 +753,7 @@ function mod.PlanXP()
     return xp
 end
 
-local function plan(quiet, mode)
+plan = function(quiet, mode)
     mode = mode or (tour and tour.mode) or "turnin"
     stage = "Questlog lesen"
     local quests, sel, skipped
@@ -587,7 +775,25 @@ local function plan(quiet, mode)
         zoneMap = list[1].map
         mode = "zone"
     end
-    if mode == "zone" or mode == "log" or mode == "logzone" then
+    if mode == "dungeon" then
+        here = playerPos()
+        if not here then say("eigene Position unbekannt (in einer Instanz?).") return end
+        local info
+        quests, info = dungeonQuests(dungeonKey)
+        if quests == nil then say("Dungeon Journal fehlt oder kennt diesen Dungeon nicht.") return end
+        local dn = mod.DungeonName(dungeonKey)
+        if not quiet or #quests == 0 then
+            say(("%s: %d von %d Quests bereit im Log."):format(dn, info.ready, info.total))
+            if #info.inside > 0 then say("startet im Dungeon: " .. table.concat(info.inside, ", ")) end
+            if #info.low > 0 then say("|cffff9933noch zu niedrig:|r " .. table.concat(info.low, ", ")) end
+            if #info.nopos > 0 then say("|cff888888ohne bekannten Ort (selbst erledigen):|r " .. table.concat(info.nopos, ", ")) end
+        end
+        if #quests == 0 then
+            say("|cff33ff33alles eingesammelt – bereit für " .. dn .. ".|r")
+            if tour then mod:Stop(true) end
+            return
+        end
+    elseif mode == "zone" or mode == "log" or mode == "logzone" then
         here = here or playerPos()
         if not here then say("eigene Position unbekannt (in einer Instanz?).") return end
         zoneMap = zoneMap or here.map
@@ -632,7 +838,8 @@ local function plan(quiet, mode)
     end
     planning = coroutine.create(function()
         local ordered, total = solve(here, stops)
-        tour = { stops = ordered, total = total, missing = missing, allDone = not sel, mode = mode, zoneMap = zoneMap }
+        tour = { stops = ordered, total = total, missing = missing, allDone = not sel, mode = mode, zoneMap = zoneMap,
+            dungeon = mode == "dungeon" and dungeonKey or nil }
         for _, q in ipairs(doneQuests()) do knownDone[q.id] = true end
         if mode == "zone" or mode == "log" or mode == "logzone" then fixHubOrder(here) end
         if cut > 0 then say(cut .. " Stopps passten nicht mehr in die Route (höchstens " .. MAX_STOPS .. ").") end
@@ -640,6 +847,7 @@ local function plan(quiet, mode)
         guide(quiet)
         live.eta, live.legs = nil, nil
         saveTour()
+        if not quiet then pushHistory() end
         mod.RefreshQuestTracker()
         mod:UpdateTracker(true)
         pcall(mod.UpdateArrow, mod)
@@ -781,6 +989,7 @@ local replanTimer
 local function onTurnedIn(_, questID)
     picked[questID] = nil
     if not tour then return end
+    if tour.mode == "dungeon" then dungeonStep() return end
     local hit = false
     for i = #tour.stops, 1, -1 do
         local st = tour.stops[i]
@@ -1535,6 +1744,7 @@ end)
 local function onAccepted(_, a, b)
     local id = tonumber(b) or tonumber(a)
     if not (tour and id) then return end
+    if tour.mode == "dungeon" then dungeonStep() return end
     local hit = false
     for i = #tour.stops, 1, -1 do
         local st = tour.stops[i]
@@ -1600,6 +1810,7 @@ local function onLogUpdate()
             if nxt and i > 1 then nxt.leg = legBetween(tour.stops[i - 1], nxt) end
         end
     end
+    if changed and tour.mode == "dungeon" then dungeonStep() return end
     if changed then continueTour() if not tour then return end end
     mod:CheckGroupWait()
     local inTour = {}
@@ -1744,6 +1955,87 @@ local function onAddon(_, prefix, msg, _, sender)
     end
 end
 
+-- gespeicherte Reise wieder aufnehmen (nach /reload und aus dem Verlauf):
+-- schon Erledigtes fällt raus, die Reihenfolge bleibt
+---------------------------------------------------------------------------
+-- Verlauf (Ben 01.12.): die letzten 3 Reisen merken und wieder aufnehmen
+---------------------------------------------------------------------------
+local HISTORY_MAX = 3
+local function tourLabel(t)
+    local m = t.mode
+    if m == "dungeon" then return "Dungeon: " .. mod.DungeonName(t.dungeon or "?") end
+    if m == "zone" then return "Levelplan: " .. (t.zoneMap and mapName(t.zoneMap) or "Zone") end
+    if m == "logzone" then return "Meine Quests: " .. (t.zoneMap and mapName(t.zoneMap) or "Gebiet") end
+    if m == "log" then return "Meine Quests (ganzes Log)" end
+    return "Abgabe-Rundreise"
+end
+pushHistory = function()
+    if not (tour and ns.db.tour and ns.db.tour.saved) then return end
+    ns.db.history = ns.db.history or {}
+    local h = ns.db.history
+    local e = { saved = ns.db.tour.saved, mode = tour.mode, dungeon = tour.dungeon, zoneMap = tour.zoneMap,
+        at = date and date("%d.%m. %H:%M") or "", n = #tour.stops, label = tourLabel(tour) }
+    local top = h[1]
+    if top and top.mode == e.mode and top.dungeon == e.dungeon and top.zoneMap == e.zoneMap then
+        h[1] = e                                   -- gleiche Reise neu geplant: ersetzen
+    else
+        table.insert(h, 1, e)
+        while #h > HISTORY_MAX do table.remove(h) end
+    end
+end
+function mod:History() return (ns.db and ns.db.history) or {} end
+
+local restoreFrom
+function mod:RestoreHistory(i)
+    local e = mod:History()[i]
+    if not e then return end
+    if planning then say("plane noch …") return end
+    if tour then mod:Stop(true) end
+    if e.mode == "dungeon" and e.dungeon then
+        mod:StartDungeon(e.dungeon)                -- Ketten gehen weiter → frisch planen
+        return
+    end
+    if not restoreFrom(e.saved or {}, "Reise wieder aufgenommen: " .. (e.label or "?")) then
+        say("„" .. (e.label or "?") .. "“: davon ist nichts mehr offen.")
+    else
+        saveTour()
+    end
+end
+
+restoreFrom = function(sv, msg)
+    local inLog = {}
+    for _, q in ipairs(doneQuests()) do inLog[q.id] = true end
+    local stops = {}
+    for _, st in ipairs(sv.stops) do
+        local qs = {}
+        for _, q in ipairs(st.quests or {}) do
+            if q.act == "do" then
+                local inlog = C_QuestLog.GetLogIndexForQuestID and C_QuestLog.GetLogIndexForQuestID(q.id)
+                if inlog and not isDone(q.id) then qs[#qs + 1] = q end
+            elseif q.act == "accept" then
+                local done = C_QuestLog.IsQuestFlaggedCompleted and C_QuestLog.IsQuestFlaggedCompleted(q.id)
+                local inlog = C_QuestLog.GetLogIndexForQuestID and C_QuestLog.GetLogIndexForQuestID(q.id)
+                if not done and not inlog then qs[#qs + 1] = q end
+            elseif inLog[q.id] then
+                qs[#qs + 1] = q
+            end
+        end
+        if #qs > 0 then
+            stops[#stops + 1] = { key = st.key, map = st.map, x = st.x, y = st.y, who = st.who, leg = st.leg, quests = qs }
+        end
+    end
+    if #stops == 0 then return false end
+    wipe(excluded)
+    for _, id in ipairs(sv.excluded or {}) do excluded[id] = true end
+    tour = { stops = stops, total = 0, allDone = sv.allDone, mode = sv.mode, zoneMap = sv.zoneMap, dungeon = sv.dungeon }
+    if sv.dungeon then dungeonKey = sv.dungeon end
+    for _, q in ipairs(doneQuests()) do knownDone[q.id] = true end
+    say((msg or "Rundreise fortgesetzt") .. " (" .. #stops .. " Stopps, gleiche Reihenfolge).")
+    continueTour()
+    return true
+end
+mod.RestoreFrom = restoreFrom
+
 function mod:OnEnable()
     ns.RegisterEvent("QUEST_TURNED_IN", onTurnedIn)
     ns.RegisterEvent("QUEST_ACCEPTED", onAccepted)
@@ -1754,34 +2046,7 @@ function mod:OnEnable()
     C_Timer.After(4, function()
         local sv = ns.db.tour and ns.db.tour.saved
         if tour or planning or not (sv and sv.stops) then return end
-        local inLog = {}
-        for _, q in ipairs(doneQuests()) do inLog[q.id] = true end
-        local stops = {}
-        for _, st in ipairs(sv.stops) do
-            local qs = {}
-            for _, q in ipairs(st.quests or {}) do
-                if q.act == "do" then
-                    local inlog = C_QuestLog.GetLogIndexForQuestID and C_QuestLog.GetLogIndexForQuestID(q.id)
-                    if inlog and not isDone(q.id) then qs[#qs + 1] = q end
-                elseif q.act == "accept" then
-                    local done = C_QuestLog.IsQuestFlaggedCompleted and C_QuestLog.IsQuestFlaggedCompleted(q.id)
-                    local inlog = C_QuestLog.GetLogIndexForQuestID and C_QuestLog.GetLogIndexForQuestID(q.id)
-                    if not done and not inlog then qs[#qs + 1] = q end
-                elseif inLog[q.id] then
-                    qs[#qs + 1] = q
-                end
-            end
-            if #qs > 0 then
-                stops[#stops + 1] = { key = st.key, map = st.map, x = st.x, y = st.y, who = st.who, leg = st.leg, quests = qs }
-            end
-        end
-        if #stops == 0 then ns.db.tour.saved = nil return end
-        wipe(excluded)
-        for _, id in ipairs(sv.excluded or {}) do excluded[id] = true end
-        tour = { stops = stops, total = 0, allDone = sv.allDone, mode = sv.mode, zoneMap = sv.zoneMap }
-        for _, q in ipairs(doneQuests()) do knownDone[q.id] = true end
-        say("Rundreise fortgesetzt (" .. #stops .. " Stopps, gleiche Reihenfolge).")
-        continueTour()
+        if not restoreFrom(sv) then ns.db.tour.saved = nil end
     end)
     -- in Shortest Path abgebrochen → hier auch vergessen
     C_Timer.After(2, function()
@@ -1798,3 +2063,60 @@ function mod:OnEnable()
         end
     end)
 end
+
+---------------------------------------------------------------------------
+-- Dungeon Journal: Quests der Rundreise markieren (Ben 01.12.)
+-- Kleines Kartensymbol rechts an der Questzeile und an Kettenschritten, solange
+-- die Quest in der Rundreise steckt (annehmen, erledigen oder abgeben).
+---------------------------------------------------------------------------
+local MARK_ICON = "Interface\\Icons\\INV_Misc_Map_01"
+local markedRows = setmetatable({}, { __mode = "k" })     -- Zeile → Quest-ID
+local function setMark(row, id)
+    if not row then return end
+    markedRows[row] = id
+    local on = id and tour and mod:QuestState(id) == "tour"
+    if on and not row.htqMark then
+        local t = row:CreateTexture(nil, "OVERLAY", nil, 7)
+        t:SetSize(13, 13)
+        t:SetPoint("TOPRIGHT", row, "TOPRIGHT", -3, -3)
+        t:SetTexture(MARK_ICON)
+        t:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        row.htqMark = t
+        if row.HookScript then
+            row:HookScript("OnEnter", function(self)
+                if self.htqMark and self.htqMark:IsShown() and GameTooltip:IsShown() then
+                    GameTooltip:AddLine("How to Quest: in der Rundreise", 1, 0.82, 0)
+                    GameTooltip:Show()
+                end
+            end)
+        end
+    end
+    if row.htqMark then row.htqMark:SetShown(on and true or false) end
+end
+local function refreshMarks()
+    for row, id in pairs(markedRows) do pcall(setMark, row, id) end
+end
+local function hookJournal()
+    local f = FDJ()
+    if not f or mod.journalHooked then return end
+    mod.journalHooked = true
+    if f.SetRowDungeonIcon then
+        hooksecurefunc(f, "SetRowDungeonIcon", function(button)
+            if button and button.questID then pcall(setMark, button, button.questID) end
+        end)
+    end
+    if f.LayoutChainRows then
+        hooksecurefunc(f, "LayoutChainRows", function(button, chain)
+            local rows = button and button.chainRows
+            if not (rows and type(chain) == "table") then return end
+            for k, step in ipairs(chain) do
+                if rows[k] and type(step) == "table" and step.id then pcall(setMark, rows[k], step.id) end
+            end
+        end)
+    end
+end
+ns.callbacks[#ns.callbacks + 1] = refreshMarks
+C_Timer.After(3, function() pcall(hookJournal) end)
+ns.RegisterEvent("ADDON_LOADED", function(_, name)
+    if name == "ForeverDungeonJournal" then pcall(hookJournal) end
+end)
