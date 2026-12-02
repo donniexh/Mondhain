@@ -20,7 +20,14 @@ local NEVER = { [1229739] = true, [1229451] = true, [1328375] = true }
 -- Knopf weg, solange man sitzt (1229739) ODER den Lagerfeuer-Bonus schon hat
 -- (1229451 – Ben 01.12.: „ich habe die Lagervorteile, der Knopf ist aber noch da“)
 local SITTING = { [1229739] = true, [1229451] = true }
+-- Ben 02.12.: Symbol vom Zauber „Lagerfeuer“ (279981) statt Elementarfeuer
+local ICON_SPELL = 279981
 local ICON = "Interface\\Icons\\Spell_Fire_Fire"
+local function campIcon()
+    local t = C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(ICON_SPELL)
+    if not t and GetSpellTexture then t = GetSpellTexture(ICON_SPELL) end
+    return t or ICON
+end
 
 local db, btn, pending
 
@@ -48,6 +55,7 @@ local function update()
     if not near then mod.dismissed = nil end          -- weg vom Feuer: Wegklicken vergessen
     local want = db.enabled ~= false and near and not sitting and not mod.dismissed
     if want and not btn:IsShown() then
+        btn.icon:SetTexture(campIcon())   -- Symbol ist evtl. erst später geladen
         btn:Show()
         if btn.flash then btn.flash:Play() end
     elseif not want and btn:IsShown() then
@@ -81,19 +89,19 @@ local function build()
         btn.icon = btn:CreateTexture(nil, "ARTWORK")
         btn.icon:SetAllPoints()
     end
-    btn.icon:SetTexture(ICON)
-    -- Extra-Aktionsknopf-Rahmen (Retail-Optik), falls im Client vorhanden
-    local style = btn:CreateTexture(nil, "OVERLAY", nil, 2)
-    style:SetPoint("CENTER")
-    style:SetSize(52 * 2.4, 52 * 1.2)
-    style:SetTexture("Interface\\ExtraButton\\Default")
-    if not style:GetTexture() then style:Hide() end
+    btn.icon:SetTexture(campIcon())
+    -- Ben 02.12.: kein Extra-Knopf-Rahmen mehr („sieht scheiße aus“) –
+    -- Mondhain-Holzrahmen wie an den Fenstern, Rand in der Akzentfarbe
+    if btn.border and ns.Accent then
+        local r, g, b = ns.Accent()
+        btn.border:SetColorTexture(r, g, b, 1)
+    end
+    if ns.WoodFrame then ns.WoodFrame(btn, 18) end
     -- kurz aufleuchten, wenn er erscheint
     local glow = btn:CreateTexture(nil, "OVERLAY", nil, 3)
-    glow:SetAllPoints()
-    glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+    glow:SetAllPoints(btn.icon)
+    glow:SetColorTexture(1, 0.6, 0.2, 0.55)
     glow:SetBlendMode("ADD")
-    glow:SetVertexColor(1, 0.6, 0.2)
     glow:SetAlpha(0)
     local ag = glow:CreateAnimationGroup()
     local a1 = ag:CreateAnimation("Alpha"); a1:SetFromAlpha(0); a1:SetToAlpha(1); a1:SetDuration(0.25); a1:SetOrder(1)

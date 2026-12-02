@@ -19,6 +19,20 @@ local stacks, changedAt, doneAt = nil, nil, nil
 
 local function isSecret(v) return ns.isSecret and ns.isSecret(v) end
 
+-- Ben 02.12.: „voll“ erst, wenn „Gut erholt“ während des Liegens auch
+-- aufgefrischt wurde – grundsätzlich, egal wie viel Restlaufzeit noch war.
+-- Gemerkt wird, wann das Ablaufdatum des Buffs zuletzt nach vorne gesprungen ist.
+local function readExp()
+    local fn = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID
+    if not fn then return nil end
+    local ok, d = pcall(fn, STACK_ID)
+    if not ok or not d then return nil end
+    local exp = d.expirationTime
+    if isSecret(exp) or type(exp) ~= "number" or exp <= 0 then return nil end
+    return exp
+end
+local lastExp, refreshedAt, maxAt
+
 -- Stapel von „Gut erholt“ (nil = nicht lesbar)
 local function readStacks()
     local fn = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID
@@ -133,25 +147,34 @@ local function tick()
     local n = readStacks()
     if not rested and not editing then
         stacks, changedAt, mod.hiddenUntilGone = nil, nil, nil
+        lastExp, refreshedAt, maxAt = nil, nil, nil
         if doneAt and now - doneAt < 6 then return end
         doneAt = nil
         f:Hide()
         return
     end
-    if n ~= nil and n ~= stacks then
-        if stacks ~= nil and n >= MAX and stacks < MAX and not doneAt then done() end
-        stacks, changedAt = n, now
-    end
+    local exp = readExp()
+    if exp and lastExp and exp > lastExp + 5 then refreshedAt = now end
+    if exp then lastExp = exp end
+    if n ~= nil and n ~= stacks then stacks, changedAt = n, now end
     if changedAt == nil then changedAt = now end
     local have = stacks or 0
-    if have >= MAX and not doneAt then doneAt = now end   -- war schon voll: nur kurz zeigen, kein Ton
+    if have >= MAX then maxAt = maxAt or now else maxAt = nil end
+    -- voll = 3 Stapel UND seit Erreichen der 3 (oder im selben Moment) aufgefrischt;
+    -- ist die Laufzeit nicht lesbar, reichen die Stapel
+    local full = have >= MAX and (exp == nil or (refreshedAt ~= nil and refreshedAt >= maxAt - 2))
+    if full and not doneAt then done() end
     local left = math.max(0, (MAX - have) * PER - (now - changedAt))
     if stacks == nil and left <= 0 and not doneAt then done() end   -- Stapel unlesbar: Uhr reicht
     if mod.hiddenUntilGone and not editing then f:Hide() return end
-    if have >= MAX or (doneAt and left <= 0) then
+    if full or (stacks == nil and doneAt and left <= 0) then
         f.time:SetText("|cff7fff7fVoll!|r")
         f.bar:SetValue(MAX * PER)
         if doneAt and now - doneAt > 6 and not editing then f:Hide() return end
+    elseif have >= MAX then
+        -- 3 Stapel, aber Laufzeit noch nicht aufgefrischt: weiter liegen bleiben
+        f.time:SetText("|cffffd100Frischt auf …|r")
+        f.bar:SetValue(MAX * PER - 1)
     else
         f.time:SetText(fmt(left))
         f.bar:SetValue(MAX * PER - left)

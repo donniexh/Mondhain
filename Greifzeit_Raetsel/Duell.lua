@@ -185,6 +185,7 @@ end
 -- Fenster
 ---------------------------------------------------------------------------
 local refresh, place, newGame
+local mod_toggleColl
 
 local function build()
     win = CreateFrame("Frame", "GreifzeitDuell", UIParent, "BackdropTemplate")
@@ -230,8 +231,23 @@ local function build()
     local close = CreateFrame("Button", nil, win, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -4, -4)
 
-    local lb = txt(win, 13, BLUE, "THICKOUTLINE"); lb:SetPoint("TOPLEFT", 22, -40); lb:SetText("DU")
-    local lr = txt(win, 13, RED, "THICKOUTLINE"); lr:SetPoint("TOPRIGHT", -22, -40); lr:SetText("DER WIRT")
+    -- Bilder (Ben 02.12.: „Who is the fucking Wirt?“): du = dein Porträt,
+    -- Wirt = das Wirt-NPC im Ziel, sonst ein bekannter Wirt mit Zwergenkopf
+    local function portrait(anchor, x, col)
+        local f = CreateFrame("Frame", nil, win, "BackdropTemplate")
+        f:SetSize(30, 30)
+        f:SetPoint(anchor, x, -30)
+        f:SetBackdrop({ bgFile = WHITE8, edgeFile = WHITE8, edgeSize = 2 })
+        f:SetBackdropColor(0, 0, 0, 1)
+        f:SetBackdropBorderColor(col[1], col[2], col[3], 1)
+        f.tex = f:CreateTexture(nil, "ARTWORK")
+        f.tex:SetPoint("TOPLEFT", 2, -2); f.tex:SetPoint("BOTTOMRIGHT", -2, 2)
+        return f
+    end
+    win.pBlue = portrait("TOPLEFT", 18, BLUE)
+    win.pRed = portrait("TOPRIGHT", -18, RED)
+    win.nBlue = txt(win, 13, BLUE, "THICKOUTLINE"); win.nBlue:SetPoint("LEFT", win.pBlue, "RIGHT", 6, 0)
+    win.nRed = txt(win, 13, RED, "THICKOUTLINE"); win.nRed:SetPoint("RIGHT", win.pRed, "LEFT", -6, 0)
 
     -- Brett 3 × 3
     local S, G = 84, 6
@@ -290,18 +306,163 @@ local function build()
         bt:SetBackdrop({ bgFile = WHITE8, edgeFile = WHITE8, edgeSize = 2 })
         bt:SetBackdropColor(col[1] * 0.15, col[2] * 0.15, col[3] * 0.15, 0.95)
         bt:SetBackdropBorderColor(col[1], col[2], col[3], 1)
-        local t = txt(bt, 12, col); t:SetPoint("CENTER"); t:SetText(text)
+        local t = txt(bt, 12, col); t:SetPoint("CENTER"); t:SetText(text); bt.label = t
         bt:SetHighlightTexture(WHITE8)
         bt:GetHighlightTexture():SetVertexColor(col[1], col[2], col[3], 0.25)
         bt:SetScript("OnClick", fn)
         return bt
     end
     btn("NEUES DUELL", -70, 130, GREEN, function() newGame() end)
-    btn("SAMMLUNG", 70, 130, PINK, function()
-        local names = {}
-        for _, id in ipairs(db.duellDeck) do names[#names + 1] = CARDS[id][1] end
-        print(("|cffffd100Tavernenzauber|r: deine Sammlung (%d/%d): %s"):format(#db.duellDeck, #CARDS, table.concat(names, ", ")))
-    end)
+    win.collBtn = btn("SAMMLUNG", 70, 130, PINK, function() mod_toggleColl() end)
+end
+
+---------------------------------------------------------------------------
+-- Sammlung (Ben 02.12.: „wo sehe ich denn die Sammlung?“)
+-- Alle 30 Karten im Raster, nach Stufe. Fehlende sind verdeckt.
+-- Klick auf eine eigene Karte: in deine feste Hand (bis 5) – der Rest wird gelost.
+---------------------------------------------------------------------------
+local TIER_COL = { { 0.75, 0.75, 0.75 }, { 0.3, 1, 0.4 }, { 0.2, 0.55, 1 }, { 0.75, 0.35, 1 }, { 1, 0.6, 0.1 } }
+local function owned()
+    local h = {}
+    for _, id in ipairs(db.duellDeck or {}) do h[id] = true end
+    return h
+end
+local function inHand(id)
+    for i, v in ipairs(db.duellHand or {}) do if v == id then return i end end
+end
+
+local function paintColl()
+    local c = win.coll
+    local have = owned()
+    local n = 0
+    for _ in pairs(have) do n = n + 1 end
+    local wins = db.duellWins or 0
+    local tier = math.min(5, 1 + math.floor(wins / 3))
+    c.head:SetText(("SAMMLUNG  %d / %d"):format(n, #CARDS))
+    c.info:SetText(tier < 5
+        and ("Siege: %d · Wirt spielt bis Stufe %d · nächste Stufe in %d %s"):format(wins, tier + 1, 3 - wins % 3, (3 - wins % 3) == 1 and "Sieg" or "Siegen")
+        or ("Siege: %d · Wirt spielt alle Stufen"):format(wins))
+    for id, f in ipairs(c.cards) do
+        local t = math.floor((id - 1) / 6) + 1
+        local col = TIER_COL[t]
+        if have[id] then
+            f.art:SetTexture(CARDS[id][2]); f.art:SetDesaturated(false)
+            f.vbg:Show()
+            for d = 1, 4 do f.n[d]:SetText(num(CARDS[id][2 + d])); f.n[d]:Show() end
+            f.tint:SetVertexColor(0, 0, 0, 0)
+            local h = inHand(id)
+            f:SetBackdropColor(0.05, 0.05, 0.05, 1)
+            if h then f:SetBackdropBorderColor(BLUE[1], BLUE[2], BLUE[3], 1) else f:SetBackdropBorderColor(col[1], col[2], col[3], 1) end
+            f.sel:SetShown(h ~= nil)
+            f.sel:SetColorTexture(BLUE[1], BLUE[2], BLUE[3], 0.25)
+        else
+            f.art:SetTexture(I .. "INV_Misc_QuestionMark"); f.art:SetDesaturated(true)
+            f.vbg:Hide()
+            for d = 1, 4 do f.n[d]:Hide() end
+            f.tint:SetVertexColor(0, 0, 0, 0.55)
+            f:SetBackdropColor(0.03, 0.03, 0.03, 1)
+            f:SetBackdropBorderColor(col[1] * 0.4, col[2] * 0.4, col[3] * 0.4, 1)
+            f.sel:Hide()
+        end
+    end
+    local hand = db.duellHand or {}
+    c.hand:SetText(#hand > 0
+        and ("Feste Hand: %d / 5 (Rest wird gelost) – Rechtsklick: alle raus"):format(#hand)
+        or "Klick auf eine Karte: in deine feste Hand (bis 5). Sonst wird gelost.")
+end
+
+local function buildColl()
+    local c = CreateFrame("Frame", nil, win, "BackdropTemplate")
+    c:SetPoint("TOPLEFT", 3, -3); c:SetPoint("BOTTOMRIGHT", -3, 44)
+    c:SetFrameLevel(win:GetFrameLevel() + 30)
+    c:SetBackdrop({ bgFile = WHITE8 })
+    c:SetBackdropColor(0.05, 0.03, 0.02, 0.98)
+    c:EnableMouse(true)
+    c.head = txt(c, 20, PINK, "THICKOUTLINE"); c.head:SetPoint("TOP", 0, -10)
+    c.info = txt(c, 11, CYAN); c.info:SetPoint("TOP", c.head, "BOTTOM", 0, -4)
+    local S, G, COLS = 52, 10, 6
+    local x0 = (554 - (COLS * S + (COLS - 1) * G)) / 2 + 28
+    c.cards = {}
+    for t = 1, 5 do
+        local lab = txt(c, 11, TIER_COL[t], "THICKOUTLINE")
+        lab:SetPoint("TOPLEFT", 14, -62 - (t - 1) * (S + 6) - S / 2 + 6)
+        lab:SetText("Stufe " .. t)
+    end
+    for id = 1, #CARDS do
+        local r, col = math.floor((id - 1) / COLS), (id - 1) % COLS
+        local f = cardFrame(c, S)
+        f:SetPoint("TOPLEFT", x0 + col * (S + G), -56 - r * (S + 6))
+        f:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        f:SetScript("OnClick", function(_, b)
+            db.duellHand = db.duellHand or {}
+            if b == "RightButton" then wipe(db.duellHand)
+            elseif owned()[id] then
+                local h = inHand(id)
+                if h then table.remove(db.duellHand, h)
+                elseif #db.duellHand < 5 then db.duellHand[#db.duellHand + 1] = id end
+            end
+            paintColl()
+        end)
+        f:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            local t = math.floor((id - 1) / 6) + 1
+            if owned()[id] then
+                GameTooltip:AddLine(CARDS[id][1])
+                GameTooltip:AddLine(("Stufe %d · Oben %s · Rechts %s · Unten %s · Links %s"):format(t, num(CARDS[id][3]),
+                    num(CARDS[id][4]), num(CARDS[id][5]), num(CARDS[id][6])), 1, 1, 1)
+                GameTooltip:AddLine("Klick: in die feste Hand / heraus", 0.5, 1, 0.5)
+            else
+                GameTooltip:AddLine("Noch nicht gesammelt (Stufe " .. t .. ")")
+                GameTooltip:AddLine("Schlag den Wirt, wenn er sie spielt – dann darfst du sie behalten.", 1, 1, 1, true)
+            end
+            GameTooltip:Show()
+        end)
+        f:SetScript("OnLeave", GameTooltip_Hide)
+        c.cards[id] = f
+    end
+    c.hand = txt(c, 11, YELL); c.hand:SetPoint("BOTTOM", 0, 26)
+    c.how = txt(c, 11, { 0.85, 0.8, 0.7 }, "")
+    c.how:SetPoint("BOTTOM", 0, 8)
+    c.how:SetText("Neue Karten: Duell gewinnen → du behältst die stärkste Karte des Wirts, die dir noch fehlt.")
+    c:Hide()
+    win.coll = c
+end
+
+mod_toggleColl = function()
+    if not win.coll then buildColl() end
+    local show = not win.coll:IsShown()
+    win.coll:SetShown(show)
+    win.collBtn.label:SetText(show and "ZURÜCK" or "SAMMLUNG")
+    if show then paintColl() end
+end
+
+local INNKEEPERS = {
+    { "Wirt Farley", "INV_Misc_Head_Human_01" }, { "Wirtin Allison", "INV_Misc_Head_Human_02" },
+    { "Wirt Belm", "INV_Misc_Head_Dwarf_01" }, { "Wirtin Gryshka", "INV_Misc_Head_Orc_01" },
+    { "Wirt Kauth", "INV_Misc_Head_Tauren_01" }, { "Wirtin Saelienne", "INV_Misc_Head_Elf_02" },
+    { "Wirt Skindle", "INV_Misc_Head_Gnome_01" }, { "Wirt Norman", "INV_Misc_Head_Undead_01" },
+}
+local function setFaces()
+    SetPortraitTexture(win.pBlue.tex, "player")
+    win.pBlue.tex:SetTexCoord(0, 1, 0, 1)
+    win.nBlue:SetText("DU")
+    local inn
+    if UnitExists("target") and not UnitIsPlayer("target") and not UnitCanAttack("player", "target") then
+        local n = UnitName("target")
+        if n and not (issecretvalue and issecretvalue(n)) then inn = n end
+    end
+    if inn then
+        SetPortraitTexture(win.pRed.tex, "target")
+        win.pRed.tex:SetTexCoord(0, 1, 0, 1)
+        win.nRed:SetText(inn:upper())
+        game.wirt = inn
+    else
+        local w = INNKEEPERS[rnd(#INNKEEPERS)]
+        win.pRed.tex:SetTexture(I .. w[2])
+        win.pRed.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        win.nRed:SetText(w[1]:upper())
+        game.wirt = w[1]
+    end
 end
 
 refresh = function()
@@ -385,10 +546,11 @@ end
 
 newGame = function()
     -- deine Hand: 5 aus deiner Sammlung
-    local pool = {}
-    for _, id in ipairs(db.duellDeck) do pool[#pool + 1] = id end
-    local blue = {}
-    for i = 1, 5 do blue[i] = table.remove(pool, rnd(#pool)) end
+    -- feste Hand aus der Sammlung zuerst, Rest gelost
+    local pool, fixed, blue = {}, {}, {}
+    for _, id in ipairs(db.duellHand or {}) do fixed[id] = true; blue[#blue + 1] = id end
+    for _, id in ipairs(db.duellDeck) do if not fixed[id] then pool[#pool + 1] = id end end
+    while #blue < 5 and #pool > 0 do blue[#blue + 1] = table.remove(pool, rnd(#pool)) end
     -- Wirt: passend zu deiner Stärke, mit einer stärkeren Karte als Köder
     -- Anfang: Stufe 1 (+ ein Köder Stufe 2); alle 3 Siege legt der Wirt eine Stufe zu
     local maxTier = math.min(5, 1 + math.floor((db.duellWins or 0) / 3))
@@ -405,6 +567,8 @@ newGame = function()
         or "Münzwurf: Der Wirt fängt an."
     if not win then build() end
     win:Show()
+    if win.coll and win.coll:IsShown() then mod_toggleColl() end
+    setFaces()
     refresh()
     if game.turn == "red" then
         C_Timer.After(0.9, function()

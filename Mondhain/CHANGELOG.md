@@ -25,6 +25,12 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
+## Paket v1.41 (Mondhain 0.65.0, Greifzeit – Rätsel 0.6.0, Lagerfeuergeschichten 0.1.0 neu)
+- Tavernenzauber: Sammlung mit allen 30 Karten, feste Hand, Porträts für dich und den Wirt (Ben 02.12.)
+- Neues Addon Lagerfeuergeschichten (Ben 02.12.)
+- Schlafsack-Uhr: „Voll!“ erst, wenn „Gut erholt“ bei 3 Stapeln auch aufgefrischt wurde – grundsätzlich, egal wie viel Restlaufzeit war; bis dahin „Frischt auf …“ (Ben 02.12.)
+- Lagerfeuer-Knopf: Mondhain-Holzrahmen statt Extra-Knopf-Rahmen, Symbol vom Zauber „Lagerfeuer“ (279981) (Ben 02.12.)
+
 ## Paket v1.40 (Mondhain 0.64.0)
 - Post-Adressbuch: beim Versenden Liste rechts am Postfenster mit Zuletzt/Twinks/Freunden/Gilde + Suchfeld, Klick trägt den Empfänger ein (Ben 02.12.)
 
