@@ -25,6 +25,9 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
+## Paket v1.43 (Mondhain 0.67.0, How to Quest 0.10.0)
+- Chat: Maus über einen Namen zeigt Stufe und Gilde (aus Gilde, Freunden, Gruppe und gesehenen Spielern, die Mondhain sich merkt) (Ben 02.12.)
+
 ## Paket v1.42 (Mondhain 0.66.0, How to Quest 0.9.2, Greifzeit – Rätsel 0.7.0)
 - Gruppenfenster: fehlendes Mal der Wildnis als Symbol mit rotem Rahmen und roter Tönung statt farbigem Kästchen (Ben 02.12.)
 - Tavernenzauber: Wirt-Hand passend zur eigenen Stärke, Schwierigkeit steigt mit Siegen/sinkt mit Niederlagen, Wirt spielt nicht immer den besten Zug, keine doppelten Karten; Bilder ohne Farbschleier (Ben 02.12.)

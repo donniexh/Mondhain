@@ -672,6 +672,50 @@ local function dungeonQuests(key)
 end
 mod.DungeonQuests = dungeonQuests
 
+-- Ben 02.12.: Stand der Mitspieler für denselben Dungeon. Jeder Client rechnet
+-- für sich (eigene Klasse, Fraktion, Stufe, Questlog) und schickt das Ergebnis:
+-- je offene Dungeon-Quest der nächste nötige Schritt.
+--   a = annehmen · d = erledigen · t = abgeben · R = bereit (im Log)
+--   L = Stufe zu niedrig · I = startet im Dungeon
+local function memberStatus(key)
+    local f = FDJ()
+    local d = f and f.DB and f.DB[key]
+    if not d then return {} end
+    local faction = UnitFactionGroup and UnitFactionGroup("player")
+    local pl = UnitLevel("player") or 1
+    local out = {}
+    for _, q in ipairs(d.quests or {}) do
+        if (q.faction == nil or q.faction == "Both" or q.faction == faction) and forMyClass(q)
+            and not q.hideFromMainList and not questDoneEver(q.id) then
+            local code, stepId = nil, q.id
+            if inLog(q.id) then
+                code = "R"
+            else
+                local steps = {}
+                for _, c in ipairs((f.QUEST_PREREQ_CHAINS and f.QUEST_PREREQ_CHAINS[q.id]) or {}) do steps[#steps + 1] = c end
+                steps[#steps + 1] = { id = q.id, final = true, pickup = q.pickup, requires = q.requires, inside = q.startsInDungeon }
+                for _, st in ipairs(steps) do
+                    if not questDoneEver(st.id) then
+                        stepId = st.id
+                        local det = f.QUEST_PREREQ_DETAILS and f.QUEST_PREREQ_DETAILS[st.id]
+                        local req = tonumber(st.requires or (det and det.requires)) or 0
+                        if inLog(st.id) then code = isDone(st.id) and "t" or "d"
+                        elseif req > pl then code = "L"
+                        elseif st.final and (st.inside or (f.StartsInsideDungeon and select(2, pcall(f.StartsInsideDungeon, st.pickup)) == true)) then code = "I"
+                        else code = "a" end
+                        break
+                    end
+                end
+            end
+            if code then out[#out + 1] = { q = q.id, c = code, s = stepId, name = q.name } end
+        end
+    end
+    return out
+end
+mod.MemberStatus = memberStatus
+local groupDungeon = {}       -- [key] = { [Spieler] = { liste, at } }
+mod.GroupDungeon = groupDungeon
+
 -- Dungeons für das Menü: passend zur Stufe (etwas Spielraum), in Journal-Reihenfolge
 function mod.DungeonList()
     local f = FDJ()
@@ -697,6 +741,8 @@ function mod:StartDungeon(key)
     if tour then mod:Stop(true) end
     dungeonKey = key
     wipe(costCache)
+    wipe(groupDungeon)
+    if mod.AskGroupDungeon then mod.AskGroupDungeon(key) end
     say("plane die Vorbereitung für " .. mod.DungeonName(key) .. " …")
     local ok, err = pcall(plan, false, "dungeon")
     if not ok then say("Fehler: " .. (tostring(err):gsub("|", "/"))) end
@@ -711,6 +757,7 @@ local function dungeonStep()
         dungeonTimer = nil
         if not (tour and tour.mode == "dungeon") or planning then return end
         dungeonKey = tour.dungeon or dungeonKey
+        if mod.AskGroupDungeon then mod.AskGroupDungeon(dungeonKey) end
         tour = nil
         wipe(costCache)
         pcall(plan, true, "dungeon")
@@ -1561,6 +1608,15 @@ function mod:UpdateTracker(force)
             area("stop", i, top)
         end
     end
+    -- Ben 02.12.: was den Mitspielern für diesen Dungeon noch fehlt
+    if tour.mode == "dungeon" and tour.dungeon and mod.GroupDungeonLines then
+        local gl = mod.GroupDungeonLines(tour.dungeon)
+        if #gl > 0 then
+            y = y - 4
+            put("|cffffd100Gruppe:|r")
+            for _, l in ipairs(gl) do put(l, 0.85, 0.85, 0.85, 4) end
+        end
+    end
     -- Abschnitt 4: erwartete Erfahrung für den Plan
     local xp = mod.PlanXP and mod.PlanXP() or 0
     if xp > 0 and rest > 0 then
@@ -1919,12 +1975,33 @@ end
 -- Fortschritt selbst ab. Mitläufer (Multibox-Modus an) übernimmt sofort,
 -- alle anderen werden gefragt.
 ---------------------------------------------------------------------------
-local BPREFIX = "HTQ"
+-- Ben 02.12.: „Plan gesendet, 11 Stopps – beim Paladin kommt nichts an“.
+-- Ursache: das Spiel lässt pro Präfix nur ~10 Nachrichten auf einmal durch, danach
+-- 1 pro Sekunde; der Rest (samt „END“) ging verloren. Jetzt: eigenes Präfix,
+-- Warteschlange mit Takt, gedrosselte Nachrichten werden wiederholt.
+local BPREFIX = "HTQB"
 local inbox = {}
-local function bsend(msg)
-    if not (IsInGroup() and C_ChatInfo and C_ChatInfo.SendAddonMessage) then return false end
+local queue, qTimer = {}, nil
+local SUCCESS = Enum and Enum.SendAddonMessageResult and Enum.SendAddonMessageResult.Success or 0
+local function pump()
+    qTimer = nil
+    local msg = queue[1]
+    if not msg then return end
+    if not (IsInGroup() and C_ChatInfo and C_ChatInfo.SendAddonMessage) then wipe(queue) return end
     local ch = IsInRaid() and "RAID" or "PARTY"
-    return pcall(C_ChatInfo.SendAddonMessage, BPREFIX, msg, ch)
+    local ok, res = pcall(C_ChatInfo.SendAddonMessage, BPREFIX, msg, ch)
+    local sent = ok and (res == nil or res == true or res == SUCCESS)
+    if sent then table.remove(queue, 1) end
+    if queue[1] then
+        qTimer = C_Timer.NewTimer(sent and 0.4 or 1.2, pump)
+    elseif sent and queue.done then
+        local d = queue.done; queue.done = nil; d()
+    end
+end
+local function bsend(msg)
+    queue[#queue + 1] = msg
+    if not qTimer then pump() end
+    return true
 end
 local function clean(t) return (tostring(t or ""):gsub("[;~:|]", " ")) end
 
@@ -1951,8 +2028,89 @@ function mod:Broadcast()
         bsend(head .. table.concat(cur, "~"))
     end
     bsend(("B;END;%d"):format(n))
-    say("Plan an die Gruppe gesendet (" .. n .. " Stopps).")
+    local total = #queue
+    say(("sende Plan an die Gruppe (%d Stopps, ca. %d s) …"):format(n, math.ceil(total * 0.4)))
+    queue.done = function() say("Plan an die Gruppe gesendet (" .. n .. " Stopps).") end
 end
+
+-- Dungeon-Stand der Gruppe erfragen/beantworten (Ben 02.12.)
+local askedBy                 -- { who, key, at }: dem schicken wir Änderungen nach
+local lastSent
+local function sendDungeonStatus(key, onlyChanged)
+    local list = memberStatus(key)
+    local items = {}
+    for _, e in ipairs(list) do items[#items + 1] = ("%d:%s:%d"):format(e.q, e.c, e.s) end
+    local sig = key .. "|" .. table.concat(items, ",")
+    if onlyChanged and sig == lastSent then return end
+    lastSent = sig
+    local parts, cur = {}, ""
+    for _, it in ipairs(items) do
+        if #cur + #it + 1 > 200 then parts[#parts + 1] = cur; cur = "" end
+        cur = cur == "" and it or (cur .. "~" .. it)
+    end
+    parts[#parts + 1] = cur
+    for i, p in ipairs(parts) do bsend(("B;DS;%s;%d;%d;%s"):format(clean(key), i, #parts, p)) end
+end
+function mod.AskGroupDungeon(key)
+    if not IsInGroup() or not key then return end
+    bsend("B;DQ;" .. clean(key))
+end
+local dsBox = {}
+local ACT = { a = "annehmen", d = "erledigen", t = "abgeben" }
+function mod.GroupDungeonLines(key)
+    local out = {}
+    for who, e in pairs(groupDungeon[key] or {}) do
+        for _, it in ipairs(e.list) do
+            if ACT[it.c] then
+                out[#out + 1] = ("%s fehlt „%s“ → „%s“ %s"):format(who, qTitle(it.q), qTitle(it.s), ACT[it.c])
+            end
+        end
+    end
+    table.sort(out)
+    return out
+end
+local function onDungeonMsg(who, f)
+    if f[2] == "DQ" then
+        askedBy = { who = who, key = f[3], at = GetTime() }
+        sendDungeonStatus(f[3])
+        return true
+    elseif f[2] == "DS" then
+        local key, i, n = f[3], tonumber(f[4]), tonumber(f[5])
+        if not (i and n) then return true end
+        local b = dsBox[who]
+        if not b or b.key ~= key or i == 1 then b = { key = key, list = {}, got = 0 }; dsBox[who] = b end
+        for part in (f[6] or ""):gmatch("[^~]+") do
+            local q, c, st = part:match("^(%d+):(%a):(%d+)$")
+            if q then b.list[#b.list + 1] = { q = tonumber(q), c = c, s = tonumber(st) } end
+        end
+        b.got = b.got + 1
+        if b.got >= n then
+            dsBox[who] = nil
+            groupDungeon[key] = groupDungeon[key] or {}
+            groupDungeon[key][who] = { list = b.list, at = GetTime() }
+            local lines = {}
+            for _, it in ipairs(b.list) do
+                if ACT[it.c] then lines[#lines + 1] = ("„%s“ → „%s“ %s"):format(qTitle(it.q), qTitle(it.s), ACT[it.c]) end
+            end
+            if #lines > 0 then
+                say(("|cffffd100%s|r braucht noch für %s:"):format(who, mod.DungeonName(key)))
+                for _, l in ipairs(lines) do say("  " .. l) end
+            else
+                say(("|cffffd100%s|r ist für %s bereit."):format(who, mod.DungeonName(key)))
+            end
+            if tour and mod.UpdateTracker then mod:UpdateTracker(true) end
+        end
+        return true
+    end
+end
+-- Wer gefragt wurde, schickt Änderungen nach (30 Min. lang)
+local function pushDungeonStatus()
+    if askedBy and GetTime() - askedBy.at < 1800 and IsInGroup() then
+        if mod._dsTimer then mod._dsTimer:Cancel() end
+        mod._dsTimer = C_Timer.NewTimer(3, function() mod._dsTimer = nil; sendDungeonStatus(askedBy.key, true) end)
+    end
+end
+mod.PushDungeonStatus = pushDungeonStatus
 
 local function questTitle(id)
     local t = C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(id)
@@ -1994,6 +2152,7 @@ local function onAddon(_, prefix, msg, _, sender)
     if who == me then return end
     local f = { strsplit(";", msg) }
     if f[1] ~= "B" then return end
+    if onDungeonMsg(who, f) then return end
     if f[2] == "BEGIN" then
         inbox[who] = { mode = f[3], zoneMap = tonumber(f[4]) ~= 0 and tonumber(f[4]) or nil, n = tonumber(f[5]) or 0, stops = {} }
     elseif f[2] == "S" then
@@ -2114,6 +2273,9 @@ mod.RestoreFrom = restoreFrom
 function mod:OnEnable()
     ns.RegisterEvent("QUEST_TURNED_IN", onTurnedIn)
     ns.RegisterEvent("QUEST_ACCEPTED", onAccepted)
+    for _, e in ipairs({ "QUEST_TURNED_IN", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_LOG_UPDATE" }) do
+        ns.RegisterEvent(e, function() if mod.PushDungeonStatus then mod.PushDungeonStatus() end end)
+    end
     ns.RegisterEvent("CHAT_MSG_ADDON", onAddon)
     if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then C_ChatInfo.RegisterAddonMessagePrefix(BPREFIX) end
     ns.RegisterEvent("QUEST_LOG_UPDATE", onLogUpdate)
