@@ -905,6 +905,17 @@ function mod:OnEnable()
         h:SetAttribute("columnSpacing", 3)
         h:SetAttribute("columnAnchorPoint", "RIGHT") -- Spalten wachsen nach links
     end)
+    -- Ben 02.12.: im Kampf eingeladene Mitspieler tauchten nicht auf – im Kampf darf
+    -- der Kopf keine fertigen Knöpfe mehr bauen. Wie ElvUI/oUF: alle Knöpfe schon
+    -- vorher anlegen (startingIndex-Kniff), dann muss er im Kampf nur noch zuordnen.
+    local function precreate(h, n)
+        if InCombatLockdown() then return end
+        h:Show()
+        h:SetAttribute("startingIndex", -n + 1)
+        h:SetAttribute("startingIndex", 1)
+    end
+    precreate(party, 5)
+    precreate(raid, 40)
     self:UpdateVisibility()
     party:Show(); raid:Show()
 

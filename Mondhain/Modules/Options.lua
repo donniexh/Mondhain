@@ -387,11 +387,11 @@ local AREAS = {
             end)
             y = checkbox(p, y, "Item-ID im Tooltip zeigen", function() return idb.showID end,
                 function(v) idb.showID = v and true or false end)
-            y = stepper(p, y, "Höchstens so viele Fächer (4 je Reihe)", function() return math.min(idb.max or 8, 8) end, function(n)
+            y = stepper(p, y, "Höchstens so viele Fächer (4 je Reihe)", function() return math.min(idb.max or 12, 12) end, function(n)
                 if InCombatLockdown() then return end
                 idb.max = n
                 rebuild()
-            end, 1, 8)
+            end, 1, 12)
             return y
         end,
     },

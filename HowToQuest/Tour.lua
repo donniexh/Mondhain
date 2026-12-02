@@ -2009,7 +2009,8 @@ function mod:Broadcast()
     if not tour or not tour.stops[1] then say("kein Plan zum Senden.") return end
     if not IsInGroup() then say("senden geht nur in einer Gruppe.") return end
     local n = #tour.stops
-    bsend(("B;BEGIN;%s;%s;%d"):format(tour.mode or "turnin", tostring(tour.zoneMap or 0), n))
+    -- eigene Kennung mitschicken: der Absender fragt sich nicht selbst (Ben 02.12.)
+    bsend(("B;BEGIN;%s;%s;%d;%s"):format(tour.mode or "turnin", tostring(tour.zoneMap or 0), n, UnitGUID("player") or ""))
     for i, st in ipairs(tour.stops) do
         local head = ("B;S;%d;%s;%d;%.4f;%.4f;%s;"):format(i, clean(st.key), st.map or 0, st.x or 0, st.y or 0, clean(st.who):sub(1, 30))
         local parts = {}
@@ -2154,6 +2155,7 @@ local function onAddon(_, prefix, msg, _, sender)
     if f[1] ~= "B" then return end
     if onDungeonMsg(who, f) then return end
     if f[2] == "BEGIN" then
+        if f[6] and f[6] ~= "" and f[6] == UnitGUID("player") then inbox[who] = nil return end
         inbox[who] = { mode = f[3], zoneMap = tonumber(f[4]) ~= 0 and tonumber(f[4]) or nil, n = tonumber(f[5]) or 0, stops = {} }
     elseif f[2] == "S" then
         local box = inbox[who]

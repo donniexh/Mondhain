@@ -1,5 +1,8 @@
 # How to Quest – Änderungen
 
+## 0.10.1 (Paket v1.44)
+- Plan an Gruppe senden: der Absender bekommt nicht mehr selbst die Frage „übernehmen?“ (Ben 02.12.)
+
 ## 0.10.0 (Paket v1.43)
 - Dungeon vorbereiten in der Gruppe: fragt den Stand der Mitspieler ab (eigene Klasse/Fraktion/Stufe/Questlog) und zeigt im Fenster unter „Gruppe:“ und im Chat, welche Dungeon-Quest wem fehlt und welcher Schritt dafür nötig ist (annehmen/erledigen/abgeben) – nur, was für ihn verfügbar ist; Mitspieler schicken Änderungen nach (Ben 02.12.)
 - Plan an Gruppe senden: kam bei vielen Stopps nicht an (Spiel drosselt Addon-Nachrichten) – jetzt eigene Leitung „HTQB“, Warteschlange im Takt, gedrosselte Nachrichten werden wiederholt; Meldung erst, wenn alles raus ist (Ben 02.12.)

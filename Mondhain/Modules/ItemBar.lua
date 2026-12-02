@@ -12,7 +12,7 @@
 --   Gegenstand aufs [+] ziehen   → hinten anheften
 --   Gegenstand auf ein Fach ziehen → davor bzw. dahinter einfügen (grüne Linie
 --                                  zeigt, wo); schon angeheftet → wird verschoben
--- Höchstens 8 Fächer, 4 je Reihe; das fünfte beginnt unter dem ersten.
+-- Höchstens 12 Fächer, 4 je Reihe; das fünfte beginnt unter dem ersten.
 -- 30.11.: auch Zauber lassen sich anheften (aus dem Zauberbuch ziehen; intern
 -- als negative Nummer gespeichert); Umschalt+Rechtsklick auf ein Fach = Bearbeiten.
 
@@ -21,7 +21,7 @@ local mod = ns.NewModule("ItemBar")
 ns.ItemBar = mod
 
 local SIZE, GAP = 32, 4
-local PER_ROW, MAX_SLOTS = 4, 8
+local PER_ROW, MAX_SLOTS = 4, 12   -- Ben 02.12.: 12 Fächer (war 8), 3 Reihen à 4
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 local db, bar, plus, banner
 local buttons = {}
@@ -564,6 +564,11 @@ end
 
 function mod:OnEnable()
     db = ns.db.itemBar
+    -- Ben 02.12.: alter Standard 8 → neuer Standard 12 (einmalig)
+    if not db.max12 then
+        if (db.max or 8) == 8 then db.max = 12 end
+        db.max12 = true
+    end
     hookTooltipID()
     if not db.enabled then return end
 

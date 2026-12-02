@@ -25,6 +25,12 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
+## Paket v1.44 (Mondhain 0.68.0, How to Quest 0.10.1)
+- Vorratsleiste: bis zu 12 Fächer (3 Reihen à 4, vorher 8); wer den alten Standard 8 hatte, bekommt 12 (Ben 02.12.)
+- Schlafsack-Uhr: Fenster größer, Text mit mehr Abstand (Ben 02.12.)
+- Gruppen-/Schlachtzugsfenster: alle Knöpfe werden vorab angelegt (wie ElvUI) – im Kampf eingeladene Mitspieler erscheinen sofort (Ben 02.12.)
+- Lagerfeuer-Knopf: poppt auf, wenn ein Feuer in Reichweite kommt (neuer „in der Nähe“-Buff), verschwindet nach 90 s ohne Nutzen von selbst; Wegklicken gilt nur für dieses Feuer, am nächsten kommt er wieder; eigenes Feuer stellen zeigt ihn sofort; beim Einloggen/Reload/Zonenwechsel kommt er nicht (Ben 02.12.)
+
 ## Paket v1.43 (Mondhain 0.67.0, How to Quest 0.10.0)
 - Chat: Maus über einen Namen zeigt Stufe und Gilde (aus Gilde, Freunden, Gruppe und gesehenen Spielern, die Mondhain sich merkt) (Ben 02.12.)
 

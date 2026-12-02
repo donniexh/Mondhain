@@ -228,7 +228,7 @@ ns.defaults = {
         enabled = true,
         point = { "BOTTOMLEFT", "UIParent", "BOTTOM", -420, 8 },
         vertical = true,
-        max = 8,
+        max = 12,
         -- Automatisch auffüllen ist aus: die Leiste zeigt, was du selbst einträgst
         cats = { potion = false, stone = false, food = false, bandage = false, quest = false, elixir = false, other = false },
         showID = true, -- Item-ID im Tooltip

@@ -2,9 +2,9 @@
 ## Title: |cffff7c0aMondhain|r
 ## Notes: Leichtes Druiden-Interface für WoW Forever
 ## Author: Ben
-## Version: 0.67.0
+## Version: 0.68.0
 ## IconTexture: Interface\AddOns\Mondhain\media\logo
-## X-Paket: v1.43
+## X-Paket: v1.44
 ## SavedVariables: MondhainDB
 
 Core.lua
