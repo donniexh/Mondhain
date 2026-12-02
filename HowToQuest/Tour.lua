@@ -1247,9 +1247,24 @@ local function buildTracker()
     grip:SetScript("OnMouseUp", function()
         tf:StopMovingOrSizing()
         tf.sizing = false
+        -- Ben 02.12.: gezogene Größe bleibt (sprang vorher auf die Inhaltshöhe zurück)
         db.width, db.maxH = math.floor(tf:GetWidth()), math.floor(tf:GetHeight())
+        db.fixedH = db.maxH
         mod:UpdateTracker()
     end)
+    grip:RegisterForClicks("RightButtonUp")
+    grip:SetScript("OnClick", function()
+        db.fixedH = nil
+        say("Rundreise-Fenster: Höhe passt sich wieder dem Inhalt an.")
+        mod:UpdateTracker()
+    end)
+    grip:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Ziehen: Größe ändern (bleibt so)", 1, 1, 1)
+        GameTooltip:AddLine("Rechtsklick: Höhe wieder automatisch", 0.8, 0.8, 0.8)
+        GameTooltip:Show()
+    end)
+    grip:SetScript("OnLeave", GameTooltip_Hide)
     tf:SetScript("OnSizeChanged", function(self, w)
         if self.content then self.content:SetWidth(w - 2) end
         if self.sizing then mod:UpdateTracker() end
@@ -1527,6 +1542,20 @@ local function hit(i)
                 blizzWaypoint(st)
                 if OpenWorldMap then pcall(OpenWorldMap, st.map) end
             end
+        elseif self.kind == "log" then
+            -- Questlog an der ersten Quest des Stopps öffnen, die du schon hast
+            local st = tour.stops[self.idx]
+            local qid
+            for _, q in ipairs(st and st.quests or {}) do
+                if C_QuestLog.GetLogIndexForQuestID and C_QuestLog.GetLogIndexForQuestID(q.id) then qid = q.id break end
+            end
+            if qid and QuestMapFrame_OpenToQuestDetails then
+                pcall(QuestMapFrame_OpenToQuestDetails, qid)
+            elseif qid and ToggleQuestLog then
+                pcall(ToggleQuestLog)
+            else
+                say("diese Quest hast du noch nicht im Questlog – erst beim NPC annehmen.")
+            end
         elseif self.kind == "group" then
             tour.groupOpen = not tour.groupOpen or nil
             mod:UpdateTracker()
@@ -1542,6 +1571,7 @@ local function hit(i)
             GameTooltip:AddLine("Rechtsklick: aus der Rundreise nehmen", 1, 1, 1)
         elseif self.kind == "next" then GameTooltip:AddLine("Diesen Stopp als Nächstes anfahren", 1, 1, 1)
         elseif self.kind == "map" then GameTooltip:AddLine("Auf der Karte zeigen und Wegpunkt setzen", 1, 1, 1)
+        elseif self.kind == "log" then GameTooltip:AddLine("Quest im Questlog öffnen", 1, 1, 1)
         elseif self.kind == "group" then GameTooltip:AddLine("Klick: ganze Liste der Gruppe auf-/zuklappen", 1, 1, 1)
         else
             GameTooltip:AddLine("Klick: Schritt abhaken", 1, 1, 1)
@@ -1666,12 +1696,32 @@ function mod:UpdateTracker(force)
         end
         b:Show()
     end
+    -- Knöpfe in aufgeklappten Stopps: Als Nächstes · Auf Karte · Im Questlog (Ben 02.12.)
     local function buttons(idx, indent)
+        local labels = {
+            { "|cffff9a3c[ Als Nächstes ]|r", "next" },
+            { "|cffc8b892[ Auf Karte ]|r", "map" },
+            { "|cff9fd3ff[ Im Questlog ]|r", "log" },
+        }
+        if idx == 1 then table.remove(labels, 1) end
+        if not tf.meas then
+            tf.meas = tf.content:CreateFontString(nil, "OVERLAY")
+            tf.meas:Hide()
+        end
+        tf.meas:SetFont(STANDARD_TEXT_FONT, FONT_SIZE - 1, "")
         local top = y
-        local fs = put("|cffff9a3c[ Als Nächstes ]|r    |cffc8b892[ Auf Karte zeigen ]|r", 1, 1, 1, indent, FONT_SIZE - 1)
-        local half = 8 + indent + (fs:GetStringWidth() or 200) * 0.45
-        area("next", idx, top, 8 + indent, half)
-        area("map", idx, top, half + 2, 8 + indent + (fs:GetStringWidth() or 200) + 4)
+        local parts = {}
+        for _, l in ipairs(labels) do parts[#parts + 1] = l[1] end
+        put(table.concat(parts, "   "), 1, 1, 1, indent, FONT_SIZE - 1)
+        tf.meas:SetText("   ")
+        local gap = tf.meas:GetStringWidth() or 8
+        local x = 8 + indent
+        for _, l in ipairs(labels) do
+            tf.meas:SetText(l[1])
+            local w = tf.meas:GetStringWidth() or 80
+            area(l[2], idx, top, x, x + w)
+            x = x + w + gap
+        end
     end
     tf.title:SetText(tour.mode == "zone" and "Levelplan" or tour.mode == "log" and "Meine Quests"
         or tour.mode == "logzone" and "Meine Quests hier" or "Rundreise")
@@ -1798,8 +1848,13 @@ function mod:UpdateTracker(force)
     local natural = 30 + (-y) + 8
     tf.content:SetHeight(-y)
     if not tf.sizing then
-        local maxH = (ns.db.tour and ns.db.tour.maxH) or 460      -- Höchstgröße, darüber scrollen
-        tf:SetHeight(math.max(120, math.min(natural, maxH)))
+        local tdb = ns.db.tour or {}
+        if tdb.fixedH then
+            tf:SetHeight(math.max(120, tdb.fixedH))                -- selbst gezogen: bleibt so, Rest scrollt
+        else
+            local maxH = tdb.maxH or 460                           -- Höchstgröße, darüber scrollen
+            tf:SetHeight(math.max(120, math.min(natural, maxH)))
+        end
     end
     tf:Show()
 end

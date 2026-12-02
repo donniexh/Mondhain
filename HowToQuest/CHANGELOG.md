@@ -1,5 +1,9 @@
 # How to Quest – Änderungen
 
+## 0.11.1 (Paket v1.46)
+- Rundreise-Fenster: selbst gezogene Größe bleibt (sprang vorher auf die Inhaltshöhe zurück); Rechtsklick auf den Ziehgriff = Höhe wieder automatisch (Ben 02.12.)
+- Rundreise: aufgeklappter Stopp hat dritten Knopf „Im Questlog“ (öffnet die Quest im Questlog; noch nicht angenommen → Hinweis) (Ben 02.12.)
+
 ## 0.11.0 (Paket v1.45)
 - Rundreise neu gestaltet (Entwurf 2, Ben 02.12.): Fortschrittsbalken je Stopp, „Jetzt“-Karte mit Quest-Symbol (! annehmen, ? abgeben, Schwert erledigen) und goldenem Rahmen, Wegschritte als Sätze in Du-Form ohne Koordinaten (aktueller Schritt grün), „Danach“ eine Zeile je Stopp – Linksklick klappt Questdetails auf (Ziele mit Fortschritt, Stufe) mit Knöpfen „Als Nächstes“ und „Auf Karte zeigen“; Gruppenzeile zeigt, was gerade wichtig ist (Klick = ganze Liste); EP klein unten
 
