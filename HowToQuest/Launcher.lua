@@ -44,6 +44,8 @@ local function openMenu(owner)
                     if b and b.SetEnabled then pcall(b.SetEnabled, b, false) end
                 end
             end
+            -- Ben 02.12.: Meldungen stehen im Verlauf statt im Chat
+            root:CreateButton("Verlauf der Meldungen", function() if ns.ToggleLog then ns.ToggleLog() end end)
             -- Ben 01.12.: die letzten Reisen wieder aufnehmen
             local hist = t.History and t:History() or {}
             if #hist > 0 then

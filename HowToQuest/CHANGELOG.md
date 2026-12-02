@@ -1,5 +1,11 @@
 # How to Quest – Änderungen
 
+## 0.12.0 (Paket v1.47)
+- Meldungen nicht mehr im Chat: How to Quest und AutoQuest schreiben in einen Verlauf (Knopf mit Zettel am Rundreise-Fenster, Menüpunkt „Verlauf der Meldungen“, /htqlog); neueste Meldung blitzt 4 s unter dem Fenster auf; Antworten auf /htq-Befehle bleiben im Chat; /htqlog chat = zusätzlich im Chat, /htqlog auto = AutoQuest nicht abfangen (Ben 02.12.)
+- Gruppenzeile: der eigene Char taucht nicht mehr auf (Absender wird per Kennung erkannt); Ziel-Stopps: „Lauf zum Zielgebiet“ statt „Lauf zu <Ortsname>“ (Ben 02.12.)
+- Shortest-Path-Reisefenster: wird öfter gesucht und ausgeblendet (tauchte bei Steve immer wieder auf); erkannt am Titel „Reise …“, der goldene Kompass bleibt sichtbar (Ben 02.12.)
+- Rundreise: echte Knöpfe (Als Nächstes / Auf Karte / Im Questlog) statt Text in Klammern; Kopfzeile kürzer („1/4 · 11 min“), überlappt den Titel nicht mehr (Ben 02.12.)
+
 ## 0.11.1 (Paket v1.46)
 - Rundreise-Fenster: selbst gezogene Größe bleibt (sprang vorher auf die Inhaltshöhe zurück); Rechtsklick auf den Ziehgriff = Höhe wieder automatisch (Ben 02.12.)
 - Rundreise: aufgeklappter Stopp hat dritten Knopf „Im Questlog“ (öffnet die Quest im Questlog; noch nicht angenommen → Hinweis) (Ben 02.12.)

@@ -63,9 +63,9 @@ local REBUFF = 30           -- Sekunden Rest, ab dann gilt der Buff als „fäll
 local BUFF_CANDIDATES = {
     "Segen der Macht", "Segen der Weisheit", "Segen der Könige", "Segen des Refugiums",
     "Segen des Lichts", "Segen der Rettung",
-    "Mal der Wildnis", "Dornen",
-    "Machtwort: Seelenstärke", "Göttlicher Willen", "Schattenschutz",
-    "Arkane Intelligenz", "Magie dämpfen", "Magie verstärken",
+    "Mal der Wildnis", "Gabe der Wildnis", "Dornen",
+    "Machtwort: Seelenstärke", "Gebet der Seelenstärke", "Göttlicher Willen", "Schattenschutz",
+    "Arkane Intelligenz", "Arkane Brillanz", "Magie dämpfen", "Magie verstärken",
 }
 local following = false     -- AUTOFOLLOW_BEGIN/END
 local refollowWanted = false -- Ben 30.11.: nach dem Aufsitzen von selbst wieder folgen
@@ -162,8 +162,14 @@ end
 
 -- Taste 4: wer braucht seinen Buff? Fehlend zuerst, sonst der kürzeste Rest.
 local UNITS = { "player", "party1", "party2", "party3", "party4" }
+-- Ben 02.12.: Gruppen-Version zählt auch für den Einzelbuff und umgekehrt
+local SAME = {
+    ["Mal der Wildnis"] = "Gabe der Wildnis", ["Gabe der Wildnis"] = "Mal der Wildnis",
+    ["Machtwort: Seelenstärke"] = "Gebet der Seelenstärke", ["Gebet der Seelenstärke"] = "Machtwort: Seelenstärke",
+    ["Arkane Intelligenz"] = "Arkane Brillanz", ["Arkane Brillanz"] = "Arkane Intelligenz",
+}
 local function auraLeft(unit, spell)
-    for _, n in ipairs({ spell, "Großer " .. spell }) do
+    for _, n in ipairs({ spell, "Großer " .. spell, SAME[spell] or spell }) do
         local exp
         if C_UnitAuras and C_UnitAuras.GetAuraDataBySpellName then
             local ok, a = pcall(C_UnitAuras.GetAuraDataBySpellName, unit, n, "HELPFUL")

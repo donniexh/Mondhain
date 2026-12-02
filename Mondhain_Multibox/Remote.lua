@@ -377,6 +377,41 @@ local function updatePanel()
         or ((p.loot > 0 and bad or ok) .. p.loot .. "|r")) .. lf)
     local miss = missingQuests(p, true)
     line(5):SetText("Fehlende Quests hier: " .. (#miss > 0 and (bad .. #miss .. "|r") or (ok .. "0|r")))
+    -- Ben 02.12.: welche Quests fehlen und warum – Tooltip über der Zeile
+    if not panel.missHover then
+        local hv = CreateFrame("Frame", nil, panel)
+        hv:SetPoint("TOPLEFT", line(5), "TOPLEFT", -2, 2)
+        hv:SetPoint("BOTTOMRIGHT", line(5), "BOTTOMRIGHT", 2, -2)
+        hv:EnableMouse(true)
+        hv:SetScript("OnEnter", function(self)
+            local nm, pp = followerName()
+            if not pp then return end
+            local list = missingQuests(pp, true)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(nm .. " fehlt hier:", 1, 0.82, 0)
+            if #list == 0 then GameTooltip:AddLine("nichts – alles da", 0.5, 1, 0.5) end
+            local u = unitOf(nm)
+            local hisLvl = u and UnitLevel(u) or nil
+            for _, id in ipairs(list) do
+                local title = C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(id) or ("Quest " .. id)
+                local idx = C_QuestLog.GetLogIndexForQuestID and C_QuestLog.GetLogIndexForQuestID(id)
+                local info = idx and C_QuestLog.GetInfo(idx)
+                local qLvl = info and (info.difficultyLevel or info.level)
+                local why
+                if pp.logFree == 0 then why = "sein Questlog ist voll"
+                elseif hisLvl and qLvl and hisLvl > 0 and hisLvl + 5 < qLvl then
+                    why = ("Stufe zu niedrig (Quest %d, er %d)"):format(qLvl, hisLvl)
+                else
+                    why = "noch nicht geteilt – oder Vorquest fehlt / schon erledigt"
+                end
+                GameTooltip:AddDoubleLine(title, why, 1, 1, 1, 0.75, 0.75, 0.75)
+            end
+            GameTooltip:AddLine("„Teilen“ schickt ihm alle teilbaren.", 0.6, 0.6, 0.6)
+            GameTooltip:Show()
+        end)
+        hv:SetScript("OnLeave", GameTooltip_Hide)
+        panel.missHover = hv
+    end
     panel.share:SetEnabled(#miss > 0)
     -- Zauberfolge
     local now = GetTime()

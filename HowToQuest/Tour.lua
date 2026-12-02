@@ -1139,7 +1139,12 @@ local function legText(steps, i, st)
         if nm and GOTO[nm] then
             return verb .. " " .. GOTO[nm] .. (to and (" in " .. to) or "")
         end
-        if not nxt and st then return verb .. " zu " .. st.who end
+        if not nxt and st then
+            local onlyDo = true
+            for _, q in ipairs(st.quests or {}) do if q.act ~= "do" then onlyDo = false end end
+            if onlyDo then return verb .. " zum Zielgebiet" end
+            return verb .. " zu " .. st.who
+        end
         return verb .. (to and (" nach " .. to) or " weiter")
     elseif m == "Flug" then return "Flieg nach " .. (to or "?")
     elseif m == "Ruhestein" then return "Benutze deinen Ruhestein" .. (to and (" (" .. to .. ")") or "")
@@ -1185,7 +1190,22 @@ local function buildTracker()
     tf.title:SetText("How to Quest")
     tf.title:SetFont(STANDARD_TEXT_FONT, FONT_SIZE + 2, "")
     tf.total = tf:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    tf.total:SetPoint("TOPRIGHT", -46, -7)
+    tf.total:SetPoint("TOPRIGHT", -66, -7)
+    -- Ben 02.12.: Meldungen gehen in einen Verlauf statt in den Chat – Knopf dafür
+    local lg = CreateFrame("Button", nil, tf)
+    lg:SetSize(16, 16)
+    lg:SetPoint("TOPRIGHT", -46, -5)
+    lg:SetNormalTexture("Interface\\Icons\\INV_Misc_Note_01")
+    lg:GetNormalTexture():SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    lg:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    lg:SetScript("OnClick", function() if ns.ToggleLog then ns.ToggleLog() end end)
+    lg:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:AddLine("Verlauf der Meldungen", 1, 1, 1)
+        GameTooltip:AddLine("/htqlog chat – zusätzlich im Chat", 0.7, 0.7, 0.7)
+        GameTooltip:Show()
+    end)
+    lg:SetScript("OnLeave", GameTooltip_Hide)
     tf.total:SetFont(STANDARD_TEXT_FONT, FONT_SIZE + 1, "")
     local x = CreateFrame("Button", nil, tf)
     x:SetSize(16, 16)
@@ -1696,32 +1716,61 @@ function mod:UpdateTracker(force)
         end
         b:Show()
     end
-    -- Knöpfe in aufgeklappten Stopps: Als Nächstes · Auf Karte · Im Questlog (Ben 02.12.)
+    -- Knöpfe in aufgeklappten Stopps: Als Nächstes · Auf Karte · Im Questlog
+    -- Ben 02.12.: echte Knöpfe statt Text in Klammern
+    tf.btnPool = tf.btnPool or {}
+    local nb = 0
     local function buttons(idx, indent)
         local labels = {
-            { "|cffff9a3c[ Als Nächstes ]|r", "next" },
-            { "|cffc8b892[ Auf Karte ]|r", "map" },
-            { "|cff9fd3ff[ Im Questlog ]|r", "log" },
+            { "Als Nächstes", "next", 1, 0.6, 0.24 },
+            { "Auf Karte", "map", 0.85, 0.78, 0.6 },
+            { "Im Questlog", "log", 0.62, 0.83, 1 },
         }
         if idx == 1 then table.remove(labels, 1) end
-        if not tf.meas then
-            tf.meas = tf.content:CreateFontString(nil, "OVERLAY")
-            tf.meas:Hide()
-        end
-        tf.meas:SetFont(STANDARD_TEXT_FONT, FONT_SIZE - 1, "")
-        local top = y
-        local parts = {}
-        for _, l in ipairs(labels) do parts[#parts + 1] = l[1] end
-        put(table.concat(parts, "   "), 1, 1, 1, indent, FONT_SIZE - 1)
-        tf.meas:SetText("   ")
-        local gap = tf.meas:GetStringWidth() or 8
+        y = y - 2
         local x = 8 + indent
         for _, l in ipairs(labels) do
-            tf.meas:SetText(l[1])
-            local w = tf.meas:GetStringWidth() or 80
-            area(l[2], idx, top, x, x + w)
-            x = x + w + gap
+            nb = nb + 1
+            local b = tf.btnPool[nb]
+            if not b then
+                b = CreateFrame("Button", nil, tf.content, "BackdropTemplate")
+                b:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+                b.t = b:CreateFontString(nil, "OVERLAY")
+                b.t:SetPoint("CENTER")
+                local hl = b:CreateTexture(nil, "HIGHLIGHT")
+                hl:SetAllPoints(); hl:SetColorTexture(1, 0.85, 0.4, 0.15)
+                b:SetScript("OnClick", function(self)
+                    local f = hits[1] and hits[1]:GetScript("OnClick")
+                    if f then
+                        local fake = { kind = self.kind, idx = self.idx }
+                        f(fake, "LeftButton")
+                    end
+                end)
+                b:SetScript("OnEnter", function(self)
+                    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+                    GameTooltip:AddLine(self.kind == "next" and "Diesen Stopp als Nächstes anfahren"
+                        or self.kind == "map" and "Auf der Karte zeigen und Wegpunkt setzen"
+                        or "Quest im Questlog öffnen", 1, 1, 1)
+                    GameTooltip:Show()
+                end)
+                b:SetScript("OnLeave", GameTooltip_Hide)
+                tf.btnPool[nb] = b
+            end
+            b.kind, b.idx = l[2], idx
+            b.t:SetFont(STANDARD_TEXT_FONT, FONT_SIZE - 2, "")
+            b.t:SetText(l[1])
+            b.t:SetTextColor(l[3], l[4], l[5])
+            b:SetBackdropColor(0.08, 0.06, 0.04, 0.95)
+            b:SetBackdropBorderColor(l[3] * 0.7, l[4] * 0.7, l[5] * 0.7, 1)
+            local w = (b.t:GetStringWidth() or 60) + 16
+            b:SetSize(w, 20)
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", tf.content, "TOPLEFT", x, y)
+            b:SetFrameLevel(tf.content:GetFrameLevel() + 5)
+            b:Show()
+            x = x + w + 6
         end
+        y = y - 24
     end
     tf.title:SetText(tour.mode == "zone" and "Levelplan" or tour.mode == "log" and "Meine Quests"
         or tour.mode == "logzone" and "Meine Quests hier" or "Rundreise")
@@ -1844,7 +1893,9 @@ function mod:UpdateTracker(force)
     end
     for i = n + 1, #rows do rows[i]:Hide() end
     for i = h + 1, #hits do hits[i]:Hide() end
-    tf.total:SetText(("Stopp %d von %d · %s"):format(doneStops + 1, nStops + doneStops, fmtTime(rest)))
+    for i = nb + 1, #tf.btnPool do tf.btnPool[i]:Hide() end
+    tf.total:SetFont(STANDARD_TEXT_FONT, FONT_SIZE - 1, "")
+    tf.total:SetText(("%d/%d · %s"):format(doneStops + 1, nStops + doneStops, fmtTime(rest)))
     local natural = 30 + (-y) + 8
     tf.content:SetHeight(-y)
     if not tf.sizing then
@@ -1870,7 +1921,9 @@ local function looksLikeSPF(f)
     for _, r in ipairs(regions) do
         if r.GetObjectType and r:GetObjectType() == "FontString" then
             local okT, t = pcall(r.GetText, r)
-            if okT and type(t) == "string" and (t:find("Halt %d+ von %d+") or t:find("Stop %d+ of %d+")) then return true end
+            -- Ben 02.12.: nur das Reisefenster („Reise 0:23 · 183 m“), NICHT den
+            -- goldenen Kompass (der zeigt auch „Halt 1 von 4“ und soll bleiben)
+            if okT and type(t) == "string" and (t:find("^Reise %d") or t:find("^Journey %d")) then return true end
         end
     end
     return false
@@ -2072,12 +2125,17 @@ tick:SetScript("OnUpdate", function(_, el)
         pcall(checkDetour)
         pcall(mod.UpdateTracker, mod)
         pcall(mod.UpdateArrow, mod)
-        for top in pairs(spfHidden) do if top:GetAlpha() > 0 then top:SetAlpha(0) end end
+        for top in pairs(spfHidden) do
+            if not top:IsShown() then spfHidden[top] = nil
+            elseif top:GetAlpha() > 0 then top:SetAlpha(0) end
+        end
         -- Ben 01.12.: nach Neustart/Fortsetzen tauchte das Reisefenster wieder auf
         -- (nur die ersten 10 s wurde gesucht). Jetzt: ohne gefundenes Fenster alle
         -- 6 s suchen, sonst alle 30 s (Shortest Path baut Fenster auch später neu)
         scanTick = scanTick + 1
-        if (tour.scans or 0) < 5 or (not next(spfHidden) and scanTick % 3 == 0) or scanTick % 15 == 0 then
+        -- Ben 02.12.: bei Steve tauchte es immer wieder auf (Shortest Path baut das
+        -- Fenster neu) → öfter suchen: ohne Fund alle 2 s, sonst alle 6 s
+        if (tour.scans or 0) < 5 or not next(spfHidden) or scanTick % 3 == 0 then
             tour.scans = (tour.scans or 0) + 1
             pcall(hideSPF)
         end
@@ -2272,11 +2330,12 @@ local function sendDungeonStatus(key, onlyChanged)
         cur = cur == "" and it or (cur .. "~" .. it)
     end
     parts[#parts + 1] = cur
-    for i, p in ipairs(parts) do bsend(("B;DS;%s;%d;%d;%s"):format(clean(key), i, #parts, p)) end
+    local g = UnitGUID("player") or ""
+    for i, p in ipairs(parts) do bsend(("B;DS;%s;%d;%d;%s;%s"):format(clean(key), i, #parts, p, g)) end
 end
 function mod.AskGroupDungeon(key)
     if not IsInGroup() or not key then return end
-    bsend("B;DQ;" .. clean(key))
+    bsend("B;DQ;" .. clean(key) .. ";" .. (UnitGUID("player") or ""))
 end
 local dsBox = {}
 local ACT = { a = "annehmen", d = "erledigen", t = "abgeben" }
@@ -2293,6 +2352,9 @@ function mod.GroupDungeonLines(key)
     return out
 end
 local function onDungeonMsg(who, f)
+    -- Ben 02.12.: eigener Char stand in der Gruppenzeile („Holle Honig: …“)
+    local g = f[2] == "DQ" and f[4] or f[2] == "DS" and f[7] or nil
+    if g and g ~= "" and g == UnitGUID("player") then return true end
     if f[2] == "DQ" then
         askedBy = { who = who, key = f[3], at = GetTime() }
         sendDungeonStatus(f[3])
@@ -2372,7 +2434,7 @@ local function onAddon(_, prefix, msg, _, sender)
     if prefix ~= BPREFIX or type(msg) ~= "string" then return end
     local me = UnitName("player")
     local who = Ambiguate and Ambiguate(sender, "short") or sender
-    if who == me then return end
+    if who == me or (type(who) == "string" and me and who:find("^" .. me .. "[%s%-]")) then return end
     local f = { strsplit(";", msg) }
     if f[1] ~= "B" then return end
     if onDungeonMsg(who, f) then return end
