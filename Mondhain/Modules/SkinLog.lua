@@ -97,8 +97,12 @@ local function skinningButton()
     local p1, p2 = GetProfessions()
     for i, idx in ipairs({ p1 or false, p2 or false }) do
         if idx then
-            local ok, _, _, _, _, _, _, skillLine = pcall(GetProfessionInfo, idx)
-            if ok and skillLine == SKINNING_LINE then return _G["PrimaryProfession" .. i] end
+            local ok, name, _, _, _, _, _, skillLine = pcall(GetProfessionInfo, idx)
+            -- Ben 01.12.: Zeile fehlte – Forever meldet ggf. eine andere Fertigkeits-ID,
+            -- darum auch nach dem Namen gehen
+            if ok and (skillLine == SKINNING_LINE or (type(name) == "string" and isSkinSpell(name))) then
+                return _G["PrimaryProfession" .. i], i
+            end
         end
     end
 end
@@ -126,7 +130,8 @@ end
 
 function mod:Refresh()
     local b = skinningButton()
-    if not b or not b.statusBar then
+    local bar = b and (b.statusBar or b.StatusBar or b.rank)
+    if not b then
         if line then line:Hide(); hover:Hide() end
         return
     end
@@ -138,7 +143,8 @@ function mod:Refresh()
     end
     if line:GetParent() ~= b then line:SetParent(b); hover:SetParent(b) end
     line:ClearAllPoints()
-    line:SetPoint("TOP", b.statusBar, "BOTTOM", 0, -10)
+    if bar then line:SetPoint("TOP", bar, "BOTTOM", 0, -10)
+    else line:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -20, 14) end
     local e = entry()
     local top = sorted(e.items, 3)
     local parts = {}
@@ -159,6 +165,25 @@ local function hookBook()
         hooksecurefunc("ProfessionsBookFrame_Update", function() pcall(mod.Refresh, mod) end)
     end
     _G.ProfessionsBookFrame:HookScript("OnShow", function() pcall(mod.Refresh, mod) end)
+end
+
+-- /mh kürschner: was das Tagebuch sieht
+function mod:Diag()
+    local b, i = skinningButton()
+    local e = entry()
+    ns.Print(("Kürschner-Tagebuch: Beruf gefunden: %s · Fenster: %s · Zeile: %s · gehäutet: %d"):format(
+        b and ("ja (Platz " .. i .. ")") or "|cffff5555nein|r",
+        _G.ProfessionsBookFrame and "da" or "nicht geladen",
+        (line and line:IsShown()) and "sichtbar" or "aus", e.total or 0))
+    if GetProfessions then
+        local p1, p2 = GetProfessions()
+        for _, idx in ipairs({ p1 or false, p2 or false }) do
+            if idx then
+                local ok, name, _, _, _, _, _, sl = pcall(GetProfessionInfo, idx)
+                print("   ", ok and name or "?", "Fertigkeit", ok and sl or "?")
+            end
+        end
+    end
 end
 
 function mod:OnEnable()
@@ -189,4 +214,10 @@ function mod:OnEnable()
         end
     end)
     hookBook()
+    -- falls das Berufefenster anders heißt/später lädt: bis es da ist, nachsehen
+    local tk
+    tk = C_Timer.NewTicker(2, function()
+        hookBook()
+        if mod.hooked and tk then tk:Cancel() end
+    end)
 end

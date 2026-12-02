@@ -2,7 +2,7 @@
 ## Title: Greifzeit
 ## Notes: Zählt Zeit und Gold, die du insgesamt für Flugrouten aufwendest.
 ## Author: Ben
-## Version: 1.21.0
+## Version: 1.22.0
 ## SavedVariables: GreifzeitDB
 
 Greifzeit.lua

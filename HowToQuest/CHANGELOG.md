@@ -1,5 +1,8 @@
 # How to Quest – Änderungen
 
+## 0.9.1 (Paket v1.39)
+- Dungeon vorbereiten: Dungeon-Quest im Log zählt als bereit (auch wenn schon erfüllt, z. B. „In die Tiefen“); Kettenschritte, die im Dungeon abgegeben werden, ebenso; Abgabeorte zusätzlich aus dem Journal (gleicher NPC wie Annahme, feste Abgabeorte); Ziel-Orte aus dem Journal, wenn Questie keine kennt; „alles eingesammelt“ nur noch, wenn wirklich nichts offen ist – sonst Hinweis auf Schritte ohne bekannten Ort (Ben 01.12.)
+
 ## 0.9.0 (Paket v1.38)
 - Neu: Verlauf der letzten 3 Reisen – Menü „Letzte Reisen“ bzw. /htq verlauf (1–3); nimmt die Reise mit gleicher Reihenfolge wieder auf (Erledigtes fällt raus), Dungeon-Vorbereitung wird frisch geplant (Ben 01.12.)
 - Dungeon Journal: Quests, die in der Rundreise stecken, bekommen in der Questliste und in den Kettenschritten ein kleines Kartensymbol (Tooltip „How to Quest: in der Rundreise“) (Ben 01.12.)

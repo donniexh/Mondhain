@@ -547,14 +547,31 @@ local function startSpots(id, f, own)
     end
     return ns.QuestMap.StartSpots and ns.QuestMap.StartSpots(id) or {}
 end
-local function turninSpots(id, f)
+local function turninSpots(id, f, q)
     local det = f.QUEST_PREREQ_DETAILS and f.QUEST_PREREQ_DETAILS[id]
     local m = det and det.turninMap
     if m and m.mapID and m.x then
         return { { map = m.mapID, x = m.x, y = m.y, who = m.targetName or m.label or "?", key = "fdj:" .. (m.targetName or m.label or id) } }
     end
-    return ns.QuestMap.TurnInSpots and ns.QuestMap.TurnInSpots(id) or {}
+    local sp = ns.QuestMap.TurnInSpots and ns.QuestMap.TurnInSpots(id) or {}
+    if #sp > 0 then return sp end
+    -- Abgabe beim selben NPC wie die Annahme → dessen Ort (Dungeon Journal)
+    local pick, turn = (det and det.pickup) or (q and q.pickup), (det and det.turnin) or (q and q.turnin)
+    if pick and turn and pick == turn then return startSpots(id, f) end
+    -- feste Abgabeorte aus dem Journal (Name vorne im Text)
+    local who = type(turn) == "string" and turn:match("^([^,]+)")
+    for _, t in ipairs(f.TURNIN_SPOTS or {}) do
+        if who and t.targetName == who then
+            return { { map = t.mapID, x = t.x, y = t.y, who = who, key = "fdj:" .. who } }
+        end
+    end
+    return {}
 end
+
+-- Ziel-Orte, die weder Questie noch das Journal kennen (Ben trägt nach)
+local OBJECTIVE_FIX = {
+    [1448] = { mapID = 1435, x = 0.69, y = 0.535, label = "Tempel von Atal'Hakkar" },  -- Auf der Suche nach dem Tempel (Ben 01.12.)
+}
 
 -- → Liste wie zoneQuests, dazu Infos { ready = n im Log, total, low = {…}, nopos = {…} }
 local function dungeonQuests(key)
@@ -572,6 +589,18 @@ local function dungeonQuests(key)
         end
     end
     local list, info, seen = {}, { ready = 0, total = 0, low = {}, nopos = {}, inside = {} }, {}
+    local byId = {}
+    for _, q in ipairs(d.quests or {}) do byId[q.id] = q end
+    -- wird im Dungeon selbst abgegeben/erledigt (z. B. „Altar of Hakkar, Sunken Temple“)
+    local loc = type(d.location) == "string" and d.location:lower() or nil
+    local function finishesInside(id)
+        local q = byId[id]
+        local det = f.QUEST_PREREQ_DETAILS and f.QUEST_PREREQ_DETAILS[id]
+        local t = (q and q.turnin) or (det and det.turnin)
+        if type(t) ~= "string" then return false end
+        t = t:lower()
+        return t:find(key:lower(), 1, true) or insideText(t) or false
+    end
     for _, q in ipairs(d.quests or {}) do
         if (q.faction == nil or q.faction == "Both" or q.faction == faction) and forMyClass(q)
             and not q.hideFromMainList and not questDoneEver(q.id) then
@@ -581,8 +610,12 @@ local function dungeonQuests(key)
             steps[#steps + 1] = { id = q.id, name = q.name, final = true, pickup = q.pickup, requires = q.requires,
                 inside = q.startsInDungeon, startMap = q.startMap }
             local step
-            for _, st in ipairs(steps) do
-                if not questDoneEver(st.id) then step = st break end
+            if inLog(q.id) then
+                step = steps[#steps]                     -- Dungeon-Quest schon im Log: Kette ist durch
+            else
+                for _, st in ipairs(steps) do
+                    if not questDoneEver(st.id) then step = st break end
+                end
             end
             if step and not seen[step.id] then
                 seen[step.id] = true
@@ -591,10 +624,12 @@ local function dungeonQuests(key)
                 local det = f.QUEST_PREREQ_DETAILS and f.QUEST_PREREQ_DETAILS[id]
                 local req = tonumber(step.requires or (det and det.requires)) or 0
                 if inLog(id) then
-                    if step.final and not isDone(id) then
-                        info.ready = info.ready + 1                -- Dungeon-Quest da: wird im Dungeon erledigt
+                    if step.final or finishesInside(id) then
+                        -- Ben 01.12.: Dungeon-Quest im Log = bereit, egal ob schon erfüllt;
+                        -- Schritte, die im Dungeon abgegeben werden, ebenso
+                        info.ready = info.ready + 1
                     elseif isDone(id) then
-                        local sp = turninSpots(id, f)
+                        local sp = turninSpots(id, f, byId[id])
                         if #sp > 0 then list[#list + 1] = { id = id, title = title, spots = sp }
                         else info.nopos[#info.nopos + 1] = title end
                     else
@@ -607,6 +642,13 @@ local function dungeonQuests(key)
                                     finNpc = finisherKey(id, sp),
                                     spots = { { map = sp.map, x = sp.x, y = sp.y, who = title, key = sp.key } } }
                             end
+                        end
+                        -- kein Ziel-Ort von Questie → Ort aus dem Journal
+                        local om = (det and det.objectiveMap) or OBJECTIVE_FIX[id]
+                        if not any and om and om.mapID and om.x then
+                            any = true
+                            list[#list + 1] = { id = id, title = title, act = "do", objName = om.label or (det and det.objective),
+                                spots = { { map = om.mapID, x = om.x, y = om.y, who = title, key = "fdjo" .. id } } }
                         end
                         if not any then info.nopos[#info.nopos + 1] = title end
                     end
@@ -789,7 +831,11 @@ plan = function(quiet, mode)
             if #info.nopos > 0 then say("|cff888888ohne bekannten Ort (selbst erledigen):|r " .. table.concat(info.nopos, ", ")) end
         end
         if #quests == 0 then
-            say("|cff33ff33alles eingesammelt – bereit für " .. dn .. ".|r")
+            if #info.nopos > 0 then
+                say("|cffff9933für die übrigen Schritte kenne ich keinen Ort|r – die musst du selbst erledigen (siehe oben).")
+            else
+                say("|cff33ff33alles eingesammelt – bereit für " .. dn .. ".|r")
+            end
             if tour then mod:Stop(true) end
             return
         end

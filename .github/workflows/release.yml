@@ -42,7 +42,7 @@ jobs:
         run: |
           TAG="${{ steps.v.outputs.tag }}"
           zip -qr "Mondhain-Paket-${TAG}.zip" \
-            Greifzeit HowToQuest Mondhain Mondhain_Hexenmeister Mondhain_Krieger \
+            Greifzeit Greifzeit_Raetsel HowToQuest Mondhain Mondhain_Hexenmeister Mondhain_Krieger \
             Mondhain_Multibox Mondhain_Paladin Mondhain_Priester Mondhain_Schamane Mondhain_Schurke \
             -x '*/.*'
           if [ -f "releases/Release-${TAG}.md" ]; then

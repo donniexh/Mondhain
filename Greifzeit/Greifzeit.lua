@@ -197,6 +197,17 @@ local function MusicStop()
 end
 
 local ShowTimer, HideTimer -- unten definiert (Flugtimer, braucht die Fraktions-Stile)
+
+-- Schnittstelle für Zusatz-Addons (01.12.: Greifzeit_Raetsel)
+local listeners = { takeoff = {}, land = {} }
+GreifzeitAPI = {
+  IsFlying = function() return flying end,
+  OnTakeOff = function(fn) listeners.takeoff[#listeners.takeoff + 1] = fn end,
+  OnLand = function(fn) listeners.land[#listeners.land + 1] = fn end,
+  MenuItems = {},   -- { {text, func}, … } – erscheinen im Minimap-Menü
+}
+local function Fire(kind) for _, fn in ipairs(listeners[kind]) do pcall(fn) end end
+
 local function Land()
   if not flying then return end
   Accumulate()
@@ -224,6 +235,7 @@ local function Land()
     Say("Gelandet. Gesamt: |cffffffff" .. Fmt(char.total) .. "|r · " .. Gold(char.gold))
   end
   currentFlight = 0
+  Fire("land")
 end
 
 local function Tick()
@@ -247,6 +259,7 @@ local function TakeOff()
   lastTick = GetTime()
   ticker = C_Timer.NewTicker(1, Tick)
   ShowTimer()
+  Fire("takeoff")
   if db.platsch == true then
     takeoffHandle = Extra("abflug.ogg")   -- Steves Abflug-Lied (34 s)
   else
@@ -1405,6 +1418,13 @@ local function OpenMenu(owner)
     root:CreateButton("Übersicht", Cmd(""))
     root:CreateButton("Alle Charaktere", Cmd("alle"))
     root:CreateButton("Strecken und letzte Flüge", Cmd("historie"))
+    if #GreifzeitAPI.MenuItems > 0 then
+      root:CreateDivider()
+      root:CreateTitle("Rätsel")
+      for _, it in ipairs(GreifzeitAPI.MenuItems) do
+        if it.check then root:CreateCheckbox(it[1], it.check, it[2]) else root:CreateButton(it[1], it[2]) end
+      end
+    end
     root:CreateDivider()
     root:CreateTitle("Klänge")
     root:CreateCheckbox("Ansagen und Klänge", function() return db.voice ~= false end, Cmd("stimme"))
@@ -1487,9 +1507,33 @@ local function BuildMM()
   mmButton:SetShown(not db.mmHide)
 end
 
+-- Ben 01.12.: auch im Addon-Beutel (Blizzards Liste an der Minimap, bei Mondhain
+-- „Hain-Tafel“) – dort landet ein Minimap-Knopf sonst nicht
+local function RegisterCompartment()
+  local ac = _G.AddonCompartmentFrame
+  if not (ac and ac.RegisterAddon) or ac.greifzeitDone then return end
+  ac.greifzeitDone = true
+  pcall(ac.RegisterAddon, ac, {
+    text = "Greifzeit",
+    icon = "Interface\\Icons\\Ability_Mount_Gryphon_01",
+    notCheckable = true,
+    func = function() C_Timer.After(0, function() OpenMenu(ac) end) end,
+    funcOnEnter = function(btn)
+      GameTooltip:SetOwner(btn, "ANCHOR_LEFT")
+      GameTooltip:AddLine("Greifzeit")
+      GameTooltip:AddLine("Klick: Menü mit allen Optionen", 1, 1, 1)
+      GameTooltip:Show()
+    end,
+    funcOnLeave = function() GameTooltip:Hide() end,
+  })
+end
+
 local mmFrame = CreateFrame("Frame")
 mmFrame:RegisterEvent("PLAYER_LOGIN")
-mmFrame:SetScript("OnEvent", function() if db then pcall(BuildMM) end end)
+mmFrame:SetScript("OnEvent", function()
+  if db then pcall(BuildMM) end
+  pcall(RegisterCompartment)
+end)
 
 SlashCmdList.GREIFZEIT = function(msg)
   msg = (msg or ""):lower():match("^%s*(.-)%s*$")
