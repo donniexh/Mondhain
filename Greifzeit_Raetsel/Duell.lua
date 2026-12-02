@@ -197,6 +197,13 @@ end
 ---------------------------------------------------------------------------
 -- Fenster
 ---------------------------------------------------------------------------
+-- Ben 02.12.: Geräusche aus dem Spiel (Karte legen, schnappen, Sieg/Niederlage)
+local function snd(name)
+    if db and db.duellSound == false then return end
+    local id = SOUNDKIT and SOUNDKIT[name]
+    if id then pcall(PlaySound, id, "SFX") end
+end
+
 local refresh, place, newGame
 local mod_toggleColl
 
@@ -292,6 +299,7 @@ local function build()
         hb:SetScript("OnClick", function()
             if not game or game.turn ~= "blue" or game.over then return end
             game.sel = (game.sel == i) and nil or i
+            snd("IG_MAINMENU_OPTION_CHECKBOX_ON")
             refresh()
         end)
         hb:SetScript("OnEnter", function(self)
@@ -512,13 +520,16 @@ local function finish()
         else
             game.say = "SIEG! Der Wirt hatte nichts, was du nicht schon hast."
         end
-        PlaySound(SOUNDKIT and SOUNDKIT.UI_QUEST_ROLLING_FORWARD_01 or 3093)
+        snd("UI_QUEST_ROLLING_FORWARD_01")
+        C_Timer.After(0.4, function() snd(prize and "IG_QUEST_LIST_COMPLETE" or "LOOT_WINDOW_COIN_SOUND") end)
     elseif b < r then
+        snd("IG_QUEST_FAILED")
         db.duellLosses = (db.duellLosses or 0) + 1
         db.duellSkill = math.max(0, (db.duellSkill or 0.3) - 0.1)
         game.say = "Der Wirt gewinnt. „Noch eine Runde? Geht aufs Haus.“"
     else
         game.say = "Unentschieden. Der Wirt poliert verlegen ein Glas."
+        snd("IG_QUEST_LOG_ABANDON_QUEST")
     end
     refresh()
 end
@@ -530,7 +541,9 @@ local function doMove(who, slot, k)
     local caps = captures(game.board, k, id, who)
     for _, n in ipairs(caps) do game.board[n].owner = who end
     local name = CARDS[id][1]
+    snd("IG_ABILITY_ICON_DROP")
     if #caps > 0 then
+        C_Timer.After(0.15, function() snd(who == "blue" and "LOOT_WINDOW_COIN_SOUND" or "IG_PLAYER_INVITE_DECLINE") end)
         game.say = (who == "blue" and "Dein %s schnappt sich %d %s!" or "Der Wirt: %s holt %d %s.")
             :format(name, #caps, #caps == 1 and "Karte" or "Karten")
     else

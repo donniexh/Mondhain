@@ -1089,7 +1089,7 @@ local function onTurnedIn(_, questID)
         for k = #st.quests, 1, -1 do
             if st.quests[k].id == questID and st.quests[k].act ~= "accept" then table.remove(st.quests, k); hit = true end
         end
-        if #st.quests == 0 then table.remove(tour.stops, i) end
+        if #st.quests == 0 then table.remove(tour.stops, i); tour.doneStops = (tour.doneStops or 0) + 1 end
     end
     if not hit then return end
     if replanTimer then replanTimer:Cancel() end
@@ -1124,28 +1124,29 @@ end
 -- Ben 02.12.: Schritte als Anweisung statt „Laufen nach Ironforge“ –
 -- wohin laufen (Flugmeister, Hafen …), wohin fliegen, und am Ende zum NPC
 local GOTO = {
-    Flug = "Zum Flugmeister", Schiff = "Zum Hafen", Zeppelin = "Zum Zeppelinturm",
-    Tiefenbahn = "Zur Tiefenbahn", Portal = "Zum Portal", Aufzug = "Zum Aufzug",
+    Flug = "zum Flugmeister", Schiff = "zum Hafen", Zeppelin = "zum Zeppelinturm",
+    Tiefenbahn = "zur Tiefenbahn", Portal = "zum Portal", Aufzug = "zum Aufzug",
 }
+-- Ben 02.12. (Entwurf 2): klare Sätze in Du-Form, keine Koordinaten – den Weg
+-- zeigt der Pfeil (Shortest Path bzw. Spiel-Wegpunkt)
 local function legText(steps, i, st)
     local leg, nxt = steps[i], steps[i + 1]
     local m = modeText(leg.mode)
     local to = leg.to and tostring(leg.to) or nil
-    local move = (m == "Reiten") and "reiten" or "laufen"
+    local verb = (m == "Reiten") and "Reite" or "Lauf"
     if m == "Laufen" or m == "Reiten" then
         local nm = nxt and modeText(nxt.mode)
         if nm and GOTO[nm] then
-            return GOTO[nm] .. " " .. move .. (to and (" (" .. to .. ")") or "")
+            return verb .. " " .. GOTO[nm] .. (to and (" in " .. to) or "")
         end
-        if not nxt and st then
-            local where = st.x and st.y and ("%d, %d"):format(st.x * 100 + 0.5, st.y * 100 + 0.5) or nil
-            return "Zu " .. st.who .. " " .. move .. ((to or where) and (" (" .. (to and (to .. (where and (" · " .. where) or "")) or where) .. ")") or "")
-        end
-        return (to and ("Nach " .. to .. " ") or "Weiter ") .. move
-    elseif m == "Flug" then return "Fliegen nach " .. (to or "?")
-    elseif m == "Ruhestein" then return "Ruhestein benutzen" .. (to and (" (" .. to .. ")") or "")
-    elseif m == "Schiff" or m == "Zeppelin" or m == "Tiefenbahn" then return m .. " nach " .. (to or "?") .. " nehmen"
-    elseif m == "Portal" or m == "Teleport" then return m .. " nach " .. (to or "?")
+        if not nxt and st then return verb .. " zu " .. st.who end
+        return verb .. (to and (" nach " .. to) or " weiter")
+    elseif m == "Flug" then return "Flieg nach " .. (to or "?")
+    elseif m == "Ruhestein" then return "Benutze deinen Ruhestein" .. (to and (" (" .. to .. ")") or "")
+    elseif m == "Schiff" then return "Nimm das Schiff nach " .. (to or "?")
+    elseif m == "Zeppelin" then return "Nimm den Zeppelin nach " .. (to or "?")
+    elseif m == "Tiefenbahn" then return "Nimm die Tiefenbahn nach " .. (to or "?")
+    elseif m == "Portal" or m == "Teleport" then return "Nimm das " .. m .. " nach " .. (to or "?")
     end
     return m .. (to and (" nach " .. to) or "")
 end
@@ -1511,8 +1512,24 @@ local function hit(i)
     hl:SetAllPoints()
     hl:SetVertexColor(1, 0.85, 0.4, 0.10)
     b:SetScript("OnClick", function(self, button)
+        -- Ben 02.12. (Entwurf 2): Linksklick klappt einen Stopp auf (Questdetails),
+        -- „Als Nächstes“ und „Auf Karte“ sind eigene Knöpfe darin
         if self.kind == "stop" and button == "RightButton" then mod:RemoveStop(self.idx)
-        elseif self.kind == "stop" and button == "LeftButton" and self.idx > 1 then mod:MakeNext(self.idx)
+        elseif self.kind == "stop" then
+            tour.open = tour.open or {}
+            local st = tour.stops[self.idx]
+            if st then tour.open[st] = not tour.open[st] or nil end
+            mod:UpdateTracker()
+        elseif self.kind == "next" then mod:MakeNext(self.idx)
+        elseif self.kind == "map" then
+            local st = tour.stops[self.idx]
+            if st then
+                blizzWaypoint(st)
+                if OpenWorldMap then pcall(OpenWorldMap, st.map) end
+            end
+        elseif self.kind == "group" then
+            tour.groupOpen = not tour.groupOpen or nil
+            mod:UpdateTracker()
         elseif self.kind == "step" then
             legMemo.manual[self.idx] = not legMemo.manual[self.idx] or nil
             mod:UpdateTracker()
@@ -1521,8 +1538,11 @@ local function hit(i)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         if self.kind == "stop" then
-            if self.idx > 1 then GameTooltip:AddLine("Linksklick: als Nächstes anfahren", 1, 1, 1) end
+            GameTooltip:AddLine("Linksklick: Questdetails auf-/zuklappen", 1, 1, 1)
             GameTooltip:AddLine("Rechtsklick: aus der Rundreise nehmen", 1, 1, 1)
+        elseif self.kind == "next" then GameTooltip:AddLine("Diesen Stopp als Nächstes anfahren", 1, 1, 1)
+        elseif self.kind == "map" then GameTooltip:AddLine("Auf der Karte zeigen und Wegpunkt setzen", 1, 1, 1)
+        elseif self.kind == "group" then GameTooltip:AddLine("Klick: ganze Liste der Gruppe auf-/zuklappen", 1, 1, 1)
         else
             GameTooltip:AddLine("Klick: Schritt abhaken", 1, 1, 1)
         end
@@ -1538,6 +1558,76 @@ local function hit(i)
 end
 
 local CHECK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t "
+-- Ben 02.12. (Entwurf 2): Spiel-Optik statt Textliste
+local ICON_ACCEPT = "Interface\\GossipFrame\\AvailableQuestIcon"
+local ICON_TURNIN = "Interface\\GossipFrame\\ActiveQuestIcon"
+local ICON_DO = "Interface\\Icons\\Ability_DualWield"
+local ARROW = "|TInterface\\ChatFrame\\ChatFrameExpandArrow:12:12|t "
+local DOT = "|TInterface\\Common\\Indicator-Gray:10:10|t "
+local OPEN = "|TInterface\\Buttons\\UI-MinusButton-Up:12:12|t "
+local CLOSED = "|TInterface\\Buttons\\UI-PlusButton-Up:12:12|t "
+
+local function stopIcon(st, size)
+    local acc, give, work = false, false, false
+    for _, q in ipairs(st.quests) do
+        if q.act == "accept" then acc = true elseif q.act == "do" then work = true else give = true end
+    end
+    local tex = give and ICON_TURNIN or acc and ICON_ACCEPT or work and ICON_DO or ICON_TURNIN
+    local tc = tex == ICON_DO and ":0:0:64:64:5:59:5:59" or ""
+    return ("|T%s:%d:%d%s|t"):format(tex, size, size, tc)
+end
+
+-- Questdetails eines Stopps: Ziele (mit Fortschritt, wenn im Log), Stufe
+local function stopDetails(st)
+    local out = {}
+    for _, q in ipairs(st.quests) do
+        local verb = q.act == "accept" and "Annehmen" or q.act == "do" and "Erledigen" or "Abgeben"
+        out[#out + 1] = { ("|cffc8b892%s:|r %s%s"):format(verb, q.title or ("Quest " .. q.id),
+            q.level and (" |cff8c7a5c(Stufe " .. q.level .. ")|r") or ""), 0 }
+        local logIdx = C_QuestLog.GetLogIndexForQuestID and C_QuestLog.GetLogIndexForQuestID(q.id)
+        local objs = logIdx and C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(q.id)
+        if objs and #objs > 0 then
+            for _, o in ipairs(objs) do
+                if o.text and o.text ~= "" then
+                    out[#out + 1] = { (o.finished and CHECK or "• ") .. o.text, 10, o.finished }
+                end
+            end
+        elseif q.act == "do" and q.objName then
+            out[#out + 1] = { "• " .. q.objName, 10 }
+        end
+    end
+    return out
+end
+
+-- Gruppenzeile: zeigt, was gerade wichtig ist (Ben 02.12.)
+local ACTW = { a = "auch annehmen", d = "noch nicht fertig", t = "noch abgeben" }
+local function groupLines(st)
+    if not (tour.mode == "dungeon" and tour.dungeon and mod.GroupDungeon) then return nil end
+    local gd = mod.GroupDungeon[tour.dungeon]
+    if not gd then return nil end
+    local here = {}
+    for _, q in ipairs(st.quests) do here[q.id] = true end
+    local short, full = {}, {}
+    for who, e in pairs(gd) do
+        local col = "|cfff58cba" .. who .. "|r"
+        local open, prio, behind = 0, nil, nil
+        for _, it in ipairs(e.list) do
+            if ACTW[it.c] then
+                open = open + 1
+                full[#full + 1] = ("%s: %s » %s %s"):format(col, qTitle(it.q), qTitle(it.s),
+                    it.c == "a" and "annehmen" or it.c == "t" and "abgeben" or "erledigen")
+                if here[it.s] and not prio then prio = ("%s: %s %s"):format(col, qTitle(it.s), ACTW[it.c]) end
+                if it.c == "d" and not behind then behind = ("%s: %s noch nicht fertig"):format(col, qTitle(it.s)) end
+            end
+        end
+        short[#short + 1] = prio or behind
+            or (open > 0 and ("%s: %d %s fehlen"):format(col, open, open == 1 and "Quest" or "Quests"))
+            or (col .. " ist bereit " .. CHECK)
+    end
+    if #short == 0 then return nil end
+    table.sort(short); table.sort(full)
+    return short, full
+end
 
 function mod:UpdateTracker(force)
     if not tour or not tour.stops[1] then
@@ -1546,12 +1636,14 @@ function mod:UpdateTracker(force)
     end
     if not tf then buildTracker() end
     refreshLive(force)
+    tour.open = tour.open or {}
     local W = tf:GetWidth() - 18
     local y = -2
     local n, h = 0, 0
-    local function put(text, r, g, b, indent)
+    local function put(text, r, g, b, indent, size)
         n = n + 1
         local fs = row(n)
+        fs:SetFont(STANDARD_TEXT_FONT, size or FONT_SIZE, "")
         fs:ClearAllPoints()
         fs:SetPoint("TOPLEFT", 8 + (indent or 0), y)
         fs:SetWidth(W - (indent or 0))
@@ -1559,77 +1651,150 @@ function mod:UpdateTracker(force)
         fs:SetTextColor(r or 1, g or 1, b or 1)
         fs:Show()
         y = y - (fs:GetStringHeight() or 12) - 3
+        return fs
     end
-    local function area(kind, idx, top)
+    local function area(kind, idx, top, x1, x2)
         h = h + 1
         local b = hit(h)
         b.kind, b.idx = kind, idx
         b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", tf.content, "TOPLEFT", 4, top + 1)
-        b:SetPoint("BOTTOMRIGHT", tf.content, "TOPRIGHT", -4, y + 2)
+        b:SetPoint("TOPLEFT", tf.content, "TOPLEFT", x1 or 4, top + 1)
+        if x2 then
+            b:SetPoint("BOTTOMRIGHT", tf.content, "TOPLEFT", x2, y + 2)
+        else
+            b:SetPoint("BOTTOMRIGHT", tf.content, "TOPRIGHT", -4, y + 2)
+        end
         b:Show()
+    end
+    local function buttons(idx, indent)
+        local top = y
+        local fs = put("|cffff9a3c[ Als Nächstes ]|r    |cffc8b892[ Auf Karte zeigen ]|r", 1, 1, 1, indent, FONT_SIZE - 1)
+        local half = 8 + indent + (fs:GetStringWidth() or 200) * 0.45
+        area("next", idx, top, 8 + indent, half)
+        area("map", idx, top, half + 2, 8 + indent + (fs:GetStringWidth() or 200) + 4)
     end
     tf.title:SetText(tour.mode == "zone" and "Levelplan" or tour.mode == "log" and "Meine Quests"
         or tour.mode == "logzone" and "Meine Quests hier" or "Rundreise")
+
+    -- Fortschritt: kleine Balken je Stopp (Ben: „Stopp 1 von 4“)
+    tf.pips = tf.pips or {}
+    local nStops = #tour.stops
+    local doneStops = tour.doneStops or 0
+    local totalPips = math.min(12, nStops + doneStops)
+    local pw = (W + 2 - (totalPips - 1) * 3) / math.max(1, totalPips)
+    for i = 1, math.max(totalPips, #tf.pips) do
+        local t = tf.pips[i]
+        if i <= totalPips then
+            if not t then t = tf.content:CreateTexture(nil, "ARTWORK"); tf.pips[i] = t end
+            t:ClearAllPoints()
+            t:SetSize(pw, 4)
+            t:SetPoint("TOPLEFT", tf.content, "TOPLEFT", 8 + (i - 1) * (pw + 3), y)
+            if i <= doneStops then t:SetColorTexture(0.45, 0.8, 0.3, 0.9)
+            elseif i == doneStops + 1 then t:SetColorTexture(1, 0.6, 0.24, 1)
+            else t:SetColorTexture(0.23, 0.18, 0.13, 1) end
+            t:Show()
+        elseif t then t:Hide() end
+    end
+    y = y - 10
+
+    -- Jetzt-Karte
     local st = tour.stops[1]
     local eta = live.eta or st.leg or 0
-    local top = y
     local w1 = stopWork(st)
-    put("|cffffd100Jetzt:|r " .. st.who .. "  |cff9d9d9d(" .. fmtTime(eta)
-        .. (w1 > 0 and (" + " .. fmtTime(w1) .. " Arbeit") or "") .. ")|r")
-    put(questNames(st), 0.85, 0.85, 0.85, 10)
+    local cardTop = y
+    y = y - 6
+    local top = y
+    put(stopIcon(st, 26) .. "  " .. st.who .. "  |cff9d9d9d" .. fmtTime(eta + w1) .. "|r", 1, 1, 1, 6, FONT_SIZE + 3)
+    put(questNames(st), 0.85, 0.78, 0.6, 38)
     area("stop", 1, top)
+    if tour.open[st] then
+        for _, d in ipairs(stopDetails(st)) do put(d[1], d[3] and 0.5 or 0.9, d[3] and 0.8 or 0.9, d[3] and 0.5 or 0.9, 38 + d[2]) end
+        buttons(1, 38)
+    end
+    y = y - 2
     local steps, doneN = stepList(st)
+    local cur = nil
     for i, leg in ipairs(steps) do
         local txt = legText(steps, i, st)
         local done = i <= doneN or legMemo.manual[i]
         top = y
         if done then
-            put(CHECK .. txt, 0.5, 0.5, 0.5, 10)
+            put(CHECK .. txt, 0.5, 0.5, 0.5, 14)
+        elseif not cur then
+            cur = i
+            put(ARROW .. txt .. "  |cff9d9d9d" .. fmtTime((leg.seconds or 0) + (leg.wait or 0)) .. "|r", 0.48, 0.88, 0.29, 14)
         else
-            txt = txt .. "  |cff9d9d9d" .. fmtTime((leg.seconds or 0) + (leg.wait or 0)) .. "|r"
-            if leg.wait and leg.wait > 0 then txt = txt .. " |cff9d9d9d(davon " .. fmtTime(leg.wait) .. " warten)|r" end
-            put("• " .. txt, 0.75, 0.9, 1, 10)
+            put(DOT .. txt .. "  |cff6b5a40" .. fmtTime((leg.seconds or 0) + (leg.wait or 0)) .. "|r", 0.55, 0.48, 0.36, 14)
         end
         area("step", i, top)
     end
+    y = y - 6
+    -- Karte zeichnen (Hintergrund + goldener Rand, unter dem Text)
+    if not tf.card then
+        tf.card = tf.content:CreateTexture(nil, "BACKGROUND")
+        tf.card:SetColorTexture(0.13, 0.10, 0.06, 0.9)
+        tf.cardEdge = {}
+        for k = 1, 4 do
+            local e = tf.content:CreateTexture(nil, "BORDER")
+            e:SetColorTexture(0.79, 0.64, 0.15, 0.9)
+            tf.cardEdge[k] = e
+        end
+    end
+    tf.card:ClearAllPoints()
+    tf.card:SetPoint("TOPLEFT", tf.content, "TOPLEFT", 4, cardTop)
+    tf.card:SetPoint("BOTTOMRIGHT", tf.content, "TOPRIGHT", -4, y)
+    local E = tf.cardEdge
+    E[1]:ClearAllPoints(); E[1]:SetPoint("TOPLEFT", tf.card); E[1]:SetPoint("TOPRIGHT", tf.card); E[1]:SetHeight(1)
+    E[2]:ClearAllPoints(); E[2]:SetPoint("BOTTOMLEFT", tf.card); E[2]:SetPoint("BOTTOMRIGHT", tf.card); E[2]:SetHeight(1)
+    E[3]:ClearAllPoints(); E[3]:SetPoint("TOPLEFT", tf.card); E[3]:SetPoint("BOTTOMLEFT", tf.card); E[3]:SetWidth(1)
+    E[4]:ClearAllPoints(); E[4]:SetPoint("TOPRIGHT", tf.card); E[4]:SetPoint("BOTTOMRIGHT", tf.card); E[4]:SetWidth(1)
+    tf.card:Show(); for k = 1, 4 do E[k]:Show() end
+
+    -- Danach: eine Zeile je Stopp, aufklappbar
     local rest = eta + TALK + w1
     if #tour.stops > 1 then
-        y = y - 4
-        put("|cffffd100Danach:|r")
+        y = y - 6
+        put("Danach", 1, 0.82, 0, 2)
         for i = 2, #tour.stops do
             local s2 = tour.stops[i]
             local w2 = stopWork(s2)
             rest = rest + (s2.leg or 0) + TALK + w2
             top = y
-            put(("%d. %s  |cff9d9d9d(%s%s)|r"):format(i, s2.who, fmtTime(s2.leg),
-                w2 > 0 and (" + " .. fmtTime(w2) .. " Arbeit") or ""), 0.9, 0.9, 0.9, 4)
-            put(questNames(s2), 0.65, 0.65, 0.65, 18)
+            local isOpen = tour.open[s2]
+            put((isOpen and OPEN or CLOSED) .. stopIcon(s2, 16) .. " " .. s2.who .. "  |cff8c7a5c"
+                .. fmtTime((s2.leg or 0) + w2) .. "|r", 0.92, 0.88, 0.8, 4)
             area("stop", i, top)
+            if isOpen then
+                for _, d in ipairs(stopDetails(s2)) do put(d[1], d[3] and 0.5 or 0.85, d[3] and 0.8 or 0.85, d[3] and 0.5 or 0.85, 34 + d[2]) end
+                buttons(i, 34)
+                y = y - 2
+            end
         end
     end
-    -- Ben 02.12.: was den Mitspielern für diesen Dungeon noch fehlt
-    if tour.mode == "dungeon" and tour.dungeon and mod.GroupDungeonLines then
-        local gl = mod.GroupDungeonLines(tour.dungeon)
-        if #gl > 0 then
-            y = y - 4
-            put("|cffffd100Gruppe:|r")
-            for _, l in ipairs(gl) do put(l, 0.85, 0.85, 0.85, 4) end
+
+    -- Gruppe: eine Zeile, die zeigt, was gerade wichtig ist
+    local short, full = groupLines(st)
+    if short then
+        y = y - 6
+        top = y
+        put("|cffffd100Gruppe|r  " .. table.concat(short, "   "), 0.9, 0.9, 0.9, 2)
+        area("group", 0, top)
+        if tour.groupOpen then
+            for _, l in ipairs(full) do put(l, 0.8, 0.8, 0.8, 12, FONT_SIZE - 1) end
         end
     end
-    -- Abschnitt 4: erwartete Erfahrung für den Plan
+
+    -- erwartete Erfahrung, klein unten
     local xp = mod.PlanXP and mod.PlanXP() or 0
     if xp > 0 and rest > 0 then
         y = y - 4
         local function k(v) return v >= 1000 and (("%.1f"):format(v / 1000):gsub("%.", ",") .. " Tsd.") or tostring(math.floor(v)) end
-        put(("|cffffd100Erwartet:|r ≈ %s EP · ≈ %s EP/h%s"):format(k(xp), k(xp / (rest / 3600)),
-            rested() and " · ausgeruht" or ""), 0.8, 0.95, 0.8)
+        put(("≈ %s EP · %s EP/h%s"):format(k(xp), k(xp / (rest / 3600)), rested() and " · ausgeruht" or ""),
+            0.61, 0.42, 0.84, 2, FONT_SIZE - 2)
     end
     for i = n + 1, #rows do rows[i]:Hide() end
     for i = h + 1, #hits do hits[i]:Hide() end
-    local nq = 0
-    for _, s3 in ipairs(tour.stops) do nq = nq + #s3.quests end
-    tf.total:SetText(("%d Quests · ca. %s"):format(nq, fmtTime(rest)))
+    tf.total:SetText(("Stopp %d von %d · %s"):format(doneStops + 1, nStops + doneStops, fmtTime(rest)))
     local natural = 30 + (-y) + 8
     tf.content:SetHeight(-y)
     if not tf.sizing then
@@ -1885,6 +2050,7 @@ local function onAccepted(_, a, b)
         if #st.quests == 0 then
             local nxt = tour.stops[i + 1]
             table.remove(tour.stops, i)
+            tour.doneStops = (tour.doneStops or 0) + 1
             if nxt and i > 1 then nxt.leg = legBetween(tour.stops[i - 1], nxt) end
         end
     end
@@ -1938,6 +2104,7 @@ local function onLogUpdate()
         if #st.quests == 0 then
             local nxt = tour.stops[i + 1]
             table.remove(tour.stops, i)
+            tour.doneStops = (tour.doneStops or 0) + 1
             if nxt and i > 1 then nxt.leg = legBetween(tour.stops[i - 1], nxt) end
         end
     end

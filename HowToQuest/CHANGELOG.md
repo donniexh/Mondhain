@@ -1,5 +1,8 @@
 # How to Quest – Änderungen
 
+## 0.11.0 (Paket v1.45)
+- Rundreise neu gestaltet (Entwurf 2, Ben 02.12.): Fortschrittsbalken je Stopp, „Jetzt“-Karte mit Quest-Symbol (! annehmen, ? abgeben, Schwert erledigen) und goldenem Rahmen, Wegschritte als Sätze in Du-Form ohne Koordinaten (aktueller Schritt grün), „Danach“ eine Zeile je Stopp – Linksklick klappt Questdetails auf (Ziele mit Fortschritt, Stufe) mit Knöpfen „Als Nächstes“ und „Auf Karte zeigen“; Gruppenzeile zeigt, was gerade wichtig ist (Klick = ganze Liste); EP klein unten
+
 ## 0.10.1 (Paket v1.44)
 - Plan an Gruppe senden: der Absender bekommt nicht mehr selbst die Frage „übernehmen?“ (Ben 02.12.)
 

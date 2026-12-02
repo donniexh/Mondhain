@@ -25,6 +25,10 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
+## Paket v1.45 (Mondhain 0.68.1, How to Quest 0.11.0, Greifzeit – Rätsel 0.7.1)
+- Tavernenzauber: Geräusche beim Karte wählen, legen, schnappen, Sieg, Niederlage und Unentschieden (Ben 02.12.)
+- How to Quest: Rundreise im neuen Look (siehe dortiges Änderungsprotokoll)
+
 ## Paket v1.44 (Mondhain 0.68.0, How to Quest 0.10.1)
 - Vorratsleiste: bis zu 12 Fächer (3 Reihen à 4, vorher 8); wer den alten Standard 8 hatte, bekommt 12 (Ben 02.12.)
 - Schlafsack-Uhr: Fenster größer, Text mit mehr Abstand (Ben 02.12.)
