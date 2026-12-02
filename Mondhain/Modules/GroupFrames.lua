@@ -418,6 +418,23 @@ function mod.Missing(b, u)
                     local dd = { key = key, point = d.point, color = d.color }
                     f = indicator(b, dd)
                     f.cd:Hide()
+                    -- Ben 02.12.: fehlende Stärkung als ihr Symbol, rot gerahmt und rot getönt
+                    local icon = C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(d.id)
+                        or (GetSpellTexture and GetSpellTexture(d.id))
+                    local sz = b.big and 16 or 14
+                    f:SetSize(sz, sz)
+                    f:ClearAllPoints()
+                    f:SetPoint(d.point, b.health, d.point, 1, -1)
+                    if icon then
+                        f.tex:SetTexture(icon)
+                        f.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+                        f.tex:SetVertexColor(1, 0.45, 0.45)
+                    else
+                        f.tex:SetColorTexture(0.9, 0.1, 0.1, 1)
+                    end
+                    local edge = f:CreateTexture(nil, "BACKGROUND", nil, 1)
+                    edge:SetPoint("TOPLEFT", -1, 1); edge:SetPoint("BOTTOMRIGHT", 1, -1)
+                    edge:SetColorTexture(0.95, 0.1, 0.1, 1)
                 end
                 f:Show()
             elseif f then

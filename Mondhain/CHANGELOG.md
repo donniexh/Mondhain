@@ -25,6 +25,10 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
+## Paket v1.42 (Mondhain 0.66.0, How to Quest 0.9.2, Greifzeit – Rätsel 0.7.0)
+- Gruppenfenster: fehlendes Mal der Wildnis als Symbol mit rotem Rahmen und roter Tönung statt farbigem Kästchen (Ben 02.12.)
+- Tavernenzauber: Wirt-Hand passend zur eigenen Stärke, Schwierigkeit steigt mit Siegen/sinkt mit Niederlagen, Wirt spielt nicht immer den besten Zug, keine doppelten Karten; Bilder ohne Farbschleier (Ben 02.12.)
+
 ## Paket v1.41 (Mondhain 0.65.0, Greifzeit – Rätsel 0.6.0, Lagerfeuergeschichten 0.1.0 neu)
 - Tavernenzauber: Sammlung mit allen 30 Karten, feste Hand, Porträts für dich und den Wirt (Ben 02.12.)
 - Neues Addon Lagerfeuergeschichten (Ben 02.12.)

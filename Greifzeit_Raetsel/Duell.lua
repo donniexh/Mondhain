@@ -108,7 +108,7 @@ local function boardFull() for k = 1, 9 do if not game.board[k] then return fals
 ---------------------------------------------------------------------------
 local function aiMove(side)
     side = side or "red"
-    local best, bestScore
+    local moves = {}
     for slot, id in pairs(game.hand[side]) do
         for k = 1, 9 do
             if not game.board[k] then
@@ -121,11 +121,18 @@ local function aiMove(side)
                 local power = CARDS[id][3] + CARDS[id][4] + CARDS[id][5] + CARDS[id][6]
                 -- der Wirt ist kein Großmeister: etwas Zufall im Urteil
                 local sc = cap * 100 - exposed - power * 0.5 + rnd(25)
-                if not bestScore or sc > bestScore then best, bestScore = { slot = slot, k = k }, sc end
+                moves[#moves + 1] = { slot = slot, k = k, sc = sc }
             end
         end
     end
-    return best
+    if #moves == 0 then return end
+    table.sort(moves, function(a, b) return a.sc > b.sc end)
+    -- Ben 02.12.: „zu schwer“ – der Wirt spielt nur manchmal den besten Zug.
+    -- Wie oft, hängt von der Schwierigkeit ab (wächst mit Siegen, sinkt mit Niederlagen).
+    local smart = 0.35 + 0.5 * (db.duellSkill or 0.3)
+    if math.random() < smart then return moves[1] end
+    local half = math.max(1, math.ceil(#moves / 2))
+    return moves[rnd(half)]
 end
 
 ---------------------------------------------------------------------------
@@ -134,9 +141,13 @@ end
 local function cardFrame(parent, size)
     local f = CreateFrame("Button", nil, parent, "BackdropTemplate")
     f:SetSize(size, size)
-    f:SetBackdrop({ bgFile = WHITE8, edgeFile = WHITE8, edgeSize = 2 })
+    f:SetBackdrop({ bgFile = WHITE8, edgeFile = WHITE8, edgeSize = 3 })
     f.art = f:CreateTexture(nil, "ARTWORK")
     f.art:SetPoint("TOPLEFT", 3, -3); f.art:SetPoint("BOTTOMRIGHT", -3, 3)
+    -- Ben 02.12.: Bilder ohne blauen/roten Schleier; Besitz zeigt Rahmen + Leiste unten
+    f.strip = f:CreateTexture(nil, "OVERLAY", nil, 2)
+    f.strip:SetPoint("BOTTOMLEFT", 3, 3); f.strip:SetPoint("BOTTOMRIGHT", -3, 3)
+    f.strip:SetHeight(math.max(4, math.floor(size * 0.07)))
     f.art:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     f.tint = f:CreateTexture(nil, "ARTWORK", nil, 2)
     f.tint:SetAllPoints(f.art)
@@ -166,8 +177,10 @@ local function paint(f, id, owner, hidden)
     if not id then f:Hide() return end
     f:Show()
     local col = owner == "blue" and BLUE or RED
-    f:SetBackdropColor(col[1] * 0.25, col[2] * 0.25, col[3] * 0.25, 1)
+    f:SetBackdropColor(0.05, 0.05, 0.05, 1)
     f:SetBackdropBorderColor(col[1], col[2], col[3], 1)
+    f.strip:SetColorTexture(col[1], col[2], col[3], 0.9)
+    f.strip:Show()
     if hidden then
         f.art:SetTexture(I .. "INV_Misc_QuestionMark")
         f.vbg:Hide()
@@ -176,7 +189,7 @@ local function paint(f, id, owner, hidden)
         return
     end
     f.art:SetTexture(CARDS[id][2])
-    f.tint:SetVertexColor(col[1], col[2], col[3], 0.28)
+    f.tint:SetVertexColor(0, 0, 0, 0)
     f.vbg:Show()
     for d = 1, 4 do f.n[d]:SetText(num(CARDS[id][2 + d])); f.n[d]:Show() end
 end
@@ -345,6 +358,7 @@ local function paintColl()
     for id, f in ipairs(c.cards) do
         local t = math.floor((id - 1) / 6) + 1
         local col = TIER_COL[t]
+        f.strip:Hide()
         if have[id] then
             f.art:SetTexture(CARDS[id][2]); f.art:SetDesaturated(false)
             f.vbg:Show()
@@ -487,6 +501,7 @@ local function finish()
     local b, r = score()
     if b > r then
         db.duellWins = (db.duellWins or 0) + 1
+        db.duellSkill = math.min(1, (db.duellSkill or 0.3) + 0.08)
         -- Siegespreis: eine Karte des Wirts, die du noch nicht hast
         local have, prize = {}, nil
         for _, id in ipairs(db.duellDeck) do have[id] = true end
@@ -500,6 +515,7 @@ local function finish()
         PlaySound(SOUNDKIT and SOUNDKIT.UI_QUEST_ROLLING_FORWARD_01 or 3093)
     elseif b < r then
         db.duellLosses = (db.duellLosses or 0) + 1
+        db.duellSkill = math.max(0, (db.duellSkill or 0.3) - 0.1)
         game.say = "Der Wirt gewinnt. „Noch eine Runde? Geht aufs Haus.“"
     else
         game.say = "Unentschieden. Der Wirt poliert verlegen ein Glas."
@@ -551,13 +567,39 @@ newGame = function()
     for _, id in ipairs(db.duellHand or {}) do fixed[id] = true; blue[#blue + 1] = id end
     for _, id in ipairs(db.duellDeck) do if not fixed[id] then pool[#pool + 1] = id end end
     while #blue < 5 and #pool > 0 do blue[#blue + 1] = table.remove(pool, rnd(#pool)) end
-    -- Wirt: passend zu deiner Stärke, mit einer stärkeren Karte als Köder
-    -- Anfang: Stufe 1 (+ ein Köder Stufe 2); alle 3 Siege legt der Wirt eine Stufe zu
-    local maxTier = math.min(5, 1 + math.floor((db.duellWins or 0) / 3))
-    local red = {}
-    for i = 1, 5 do
-        local tier = (i == 1) and math.min(5, maxTier + 1) or math.max(1, maxTier - rnd(2) + 1)
-        red[i] = (tier - 1) * 6 + rnd(6)
+    -- Wirt (Ben 02.12.: „zu unausgewogen“): seine Hand ist ungefähr so stark wie
+    -- deine – etwas schwächer am Anfang, etwas stärker, je mehr du gewinnst.
+    -- Eine Karte ist der Köder aus der nächsthöheren Stufe (die kannst du gewinnen).
+    local function power(id) return CARDS[id][3] + CARDS[id][4] + CARDS[id][5] + CARDS[id][6] end
+    local function tierOf(id) return math.floor((id - 1) / 6) + 1 end
+    local mySum, myTop, have = 0, 1, {}
+    for _, id in ipairs(blue) do mySum = mySum + power(id); myTop = math.max(myTop, tierOf(id)) end
+    for _, id in ipairs(db.duellDeck) do have[id] = true; myTop = math.max(myTop, tierOf(id)) end
+    local skill = db.duellSkill or 0.3                       -- 0 leicht … 1 schwer
+    local target = mySum * (0.86 + 0.18 * skill)
+    local used, red = {}, {}
+    -- Köder: am liebsten eine Karte, die dir noch fehlt
+    local baitTier = math.min(5, myTop + 1)
+    local bait
+    for _, t in ipairs({ baitTier, myTop }) do
+        local c = {}
+        for id = (t - 1) * 6 + 1, t * 6 do if not have[id] then c[#c + 1] = id end end
+        if #c > 0 then bait = c[rnd(#c)] break end
+    end
+    bait = bait or ((baitTier - 1) * 6 + rnd(6))
+    red[1], used[bait] = bait, true
+    local sum = power(bait)
+    for i = 2, 5 do
+        local want = (target - sum) / (6 - i)
+        local bestId, bestD
+        for id = 1, math.min(#CARDS, myTop * 6) do
+            if not used[id] then
+                local d = math.abs(power(id) - want) + math.random() * 3
+                if not bestD or d < bestD then bestId, bestD = id, d end
+            end
+        end
+        red[i], used[bestId] = bestId, true
+        sum = sum + power(bestId)
     end
     local redStart = {}
     for i, v in ipairs(red) do redStart[i] = v end

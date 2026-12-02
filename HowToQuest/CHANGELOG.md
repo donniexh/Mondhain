@@ -1,5 +1,8 @@
 # How to Quest – Änderungen
 
+## 0.9.2 (Paket v1.42)
+- Rundreise: Schritte als Anweisung – „Zum Flugmeister laufen (Ironforge)“, „Fliegen nach Aerie Peak“, zuletzt „Zu <NPC> laufen (Gebiet · Koordinaten)“ (Ben 02.12.)
+
 ## 0.9.1 (Paket v1.39)
 - Dungeon vorbereiten: Dungeon-Quest im Log zählt als bereit (auch wenn schon erfüllt, z. B. „In die Tiefen“); Kettenschritte, die im Dungeon abgegeben werden, ebenso; Abgabeorte zusätzlich aus dem Journal (gleicher NPC wie Annahme, feste Abgabeorte); Ziel-Orte aus dem Journal, wenn Questie keine kennt; „alles eingesammelt“ nur noch, wenn wirklich nichts offen ist – sonst Hinweis auf Schritte ohne bekannten Ort (Ben 01.12.)
 

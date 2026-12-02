@@ -1074,6 +1074,35 @@ local function modeText(m)
     return m ~= "" and m or "Weg"
 end
 
+-- Ben 02.12.: Schritte als Anweisung statt „Laufen nach Ironforge“ –
+-- wohin laufen (Flugmeister, Hafen …), wohin fliegen, und am Ende zum NPC
+local GOTO = {
+    Flug = "Zum Flugmeister", Schiff = "Zum Hafen", Zeppelin = "Zum Zeppelinturm",
+    Tiefenbahn = "Zur Tiefenbahn", Portal = "Zum Portal", Aufzug = "Zum Aufzug",
+}
+local function legText(steps, i, st)
+    local leg, nxt = steps[i], steps[i + 1]
+    local m = modeText(leg.mode)
+    local to = leg.to and tostring(leg.to) or nil
+    local move = (m == "Reiten") and "reiten" or "laufen"
+    if m == "Laufen" or m == "Reiten" then
+        local nm = nxt and modeText(nxt.mode)
+        if nm and GOTO[nm] then
+            return GOTO[nm] .. " " .. move .. (to and (" (" .. to .. ")") or "")
+        end
+        if not nxt and st then
+            local where = st.x and st.y and ("%d, %d"):format(st.x * 100 + 0.5, st.y * 100 + 0.5) or nil
+            return "Zu " .. st.who .. " " .. move .. ((to or where) and (" (" .. (to and (to .. (where and (" · " .. where) or "")) or where) .. ")") or "")
+        end
+        return (to and ("Nach " .. to .. " ") or "Weiter ") .. move
+    elseif m == "Flug" then return "Fliegen nach " .. (to or "?")
+    elseif m == "Ruhestein" then return "Ruhestein benutzen" .. (to and (" (" .. to .. ")") or "")
+    elseif m == "Schiff" or m == "Zeppelin" or m == "Tiefenbahn" then return m .. " nach " .. (to or "?") .. " nehmen"
+    elseif m == "Portal" or m == "Teleport" then return m .. " nach " .. (to or "?")
+    end
+    return m .. (to and (" nach " .. to) or "")
+end
+
 local rows = {}
 
 local function row(i)
@@ -1505,7 +1534,7 @@ function mod:UpdateTracker(force)
     area("stop", 1, top)
     local steps, doneN = stepList(st)
     for i, leg in ipairs(steps) do
-        local txt = modeText(leg.mode) .. (leg.to and (" nach " .. tostring(leg.to)) or "")
+        local txt = legText(steps, i, st)
         local done = i <= doneN or legMemo.manual[i]
         top = y
         if done then
