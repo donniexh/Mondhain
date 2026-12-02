@@ -25,6 +25,14 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
+## Paket v1.40 (Mondhain 0.64.0)
+- Post-Adressbuch: beim Versenden Liste rechts am Postfenster mit Zuletzt/Twinks/Freunden/Gilde + Suchfeld, Klick trägt den Empfänger ein (Ben 02.12.)
+
+## Paket v1.39 (Mondhain 0.63.0, How to Quest 0.9.1, Greifzeit 1.22.0, Greifzeit – Rätsel 0.5.0 neu)
+- Post-Sammler mit Reitern Alle/Leder/Kräuter/Erz/Stoff/Bauteile, Schieberegler, Layout ohne Überstände (Ben 02.12.)
+- Kürschner-Tagebuch: erkennt den Beruf auch am Namen (Ben 01.12.)
+- Flugrätsel als neues Addon Greifzeit_Raetsel; Greifzeit in der Addon-Liste an der Minimap
+
 ## Paket v1.38 (Mondhain 0.62.0, How to Quest 0.9.0, Multibox 0.8.0, Greifzeit 1.21.0)
 - Optionen: Farbstimmung und Mittelstück als Auswahlliste statt Durchklicken; Gewänder unter eigener Überschrift (Ben 01.12.)
 
