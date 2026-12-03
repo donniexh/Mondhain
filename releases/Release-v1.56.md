@@ -22,3 +22,5 @@ Mondhain 0.69.6, How to Quest 0.13.1, Greifzeit – Rätsel 0.12.0
 - **Beute nur im Flug:** Nach einem Sieg ziehst du 1 aus 3 verdeckten Karten. Höchstens 3 neue Karten am Tag, Doppelte geben 4 Splitter. 10 Splitter machen eine Karte zur Holo-Karte (Umschalt-Klick in der Sammlung), 40 schalten eine Legendäre frei.
 - **Kein Durchwürfeln mehr:** 1 Neustart pro Flug, ab 2 Minuten Flug 2. Aufgeben zählt als Niederlage. Nach jedem Duell kommt der nächste Gegner von selbst.
 - Am Boden ist es Übung, ohne Beute.
+- **Neue Grafik:** Kartenrahmen, Tisch, Felder, Schilder, Banner. **Holo-Karten zeigen die Kreatur als 3D-Figur**, die sich bewegt – bisher bei den Dämonen-Dienern und den Legendären. Mit `/tavernenzauber modelle` siehst du alle Figuren auf einen Blick.
+- Neue Bilddateien: **WowUp-Update bei geschlossenem Spiel** machen.

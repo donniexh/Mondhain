@@ -19,6 +19,10 @@ local PINK, CYAN, YELL, GREEN = { 1, 0.18, 0.75 }, { 0.15, 0.95, 1 }, { 1, 0.92,
 local ORANGE = { 1, 0.6, 0.15 }
 
 local W, H = 560, 470
+local MEDIA = "Interface\\AddOns\\Greifzeit_Raetsel\\Media\\Tavernenzauber\\"
+local RAR_FILE = { "Rahmen_grau", "Rahmen_gruen", "Rahmen_blau", "Rahmen_lila", "Rahmen_orange" }
+local FAM_FILE = { wild = "Fam_Wildtiere", drache = "Fam_Drachkin", untot = "Fam_Untote", element = "Fam_Elementare",
+    daemon = "Fam_Daemonen", mechanik = "Fam_Mechanik" }
 
 ---------------------------------------------------------------------------
 -- Karten
@@ -41,9 +45,9 @@ local FAM_NAME = {}
 for _, f in ipairs(FAMILIES) do FAM_NAME[f.key] = f.name end
 
 local ELEM = {
-    feuer = { name = "Feuer", icon = I .. "Spell_Fire_Fire", col = { 1, 0.45, 0.15 } },
-    frost = { name = "Frost", icon = I .. "Spell_Frost_FrostBolt02", col = { 0.45, 0.8, 1 } },
-    natur = { name = "Natur", icon = I .. "Spell_Nature_Thorns", col = { 0.4, 1, 0.35 } },
+    feuer = { name = "Feuer", file = "El_Feuer", field = "Feld_Feuer", col = { 1, 0.45, 0.15 } },
+    frost = { name = "Frost", file = "El_Frost", field = "Feld_Frost", col = { 0.45, 0.8, 1 } },
+    natur = { name = "Natur", file = "El_Natur", field = "Feld_Natur", col = { 0.4, 1, 0.35 } },
 }
 local ELEM_KEYS = { "feuer", "frost", "natur" }
 
@@ -133,6 +137,13 @@ local CARDS = {
 }
 local NORMAL, LEGEND1, VET = 60, 61, 69
 CARDS[VET].special = true
+-- Holo zeigt die Kreatur als 3D-Modell (DisplayID). Ohne Eintrag oder wenn das Modell
+-- nicht lädt, bleibt das Icon. Prüfen im Spiel: /tavernenzauber modelle
+local DISPLAY = {
+    [41] = 4449, [44] = 1132, [45] = 850, [47] = 4162, [48] = 169,          -- Wichtel, Leerwandler, Teufelsjäger, Sukkubus, Höllenbestie
+    [61] = 8570, [62] = 11380, [63] = 11121, [64] = 12029, [65] = 15295, [66] = 11311,
+}
+for id, d in pairs(DISPLAY) do CARDS[id].display = d end
 local FAMILY_ICON = { wild = I .. "Ability_Hunter_Pet_Wolf", drache = I .. "INV_Misc_Head_Dragon_Black",
     untot = I .. "Spell_Shadow_RaiseDead", element = I .. "Spell_Fire_Fire",
     daemon = I .. "Spell_Shadow_SummonImp", mechanik = I .. "Trade_Engineering" }
@@ -503,69 +514,53 @@ local function setIcon(tex, path, fallback)
     if ok == false and fallback then tex:SetTexture(fallback) end
 end
 
-local function cardFrame(parent, size)
+-- Kartenaufbau (Ben 03.12., Grafik aus der Übergabe):
+--   Bild (Icon oder bei Holo die 3D-Figur) · Rahmen je Seltenheit mit vier Werte-Medaillons
+--   (14 % vom Rand) · Ecke links oben Familie, rechts oben Element · Besitzer = farbiger Außenrand
+local MED = { { 0.5, 0.14 }, { 0.86, 0.5 }, { 0.5, 0.86 }, { 0.14, 0.5 } }
+local function at(tex, parent, R, fx, fy, s)
+    tex:SetSize(R * s, R * s)
+    tex:SetPoint("CENTER", parent, "TOPLEFT", R * fx, -R * fy)
+end
+
+-- withModel: Karte bekommt ein 3D-Modell für Holo (nur Brett, Hand, Beute – nicht die Sammlung)
+local function cardFrame(parent, size, withModel)
     local f = CreateFrame("Button", nil, parent, "BackdropTemplate")
     f:SetSize(size, size)
-    f:SetBackdrop({ bgFile = WHITE8, edgeFile = WHITE8, edgeSize = size < 50 and 2 or 3 })
+    local edge = size < 50 and 2 or 3
+    f:SetBackdrop({ bgFile = WHITE8, edgeFile = WHITE8, edgeSize = edge })
+    f:SetBackdropColor(0.05, 0.05, 0.05, 1)
     f:SetClipsChildren(true)
-    local inset = size < 50 and 3 or 4
+    local R = size - 2 * edge
+    local inner = R * 0.07
     f.art = f:CreateTexture(nil, "ARTWORK")
-    f.art:SetPoint("TOPLEFT", inset, -inset); f.art:SetPoint("BOTTOMRIGHT", -inset, inset)
-    f.art:SetTexCoord(0.1, 0.9, 0.1, 0.9)
+    f.art:SetPoint("TOPLEFT", edge + inner, -edge - inner); f.art:SetPoint("BOTTOMRIGHT", -edge - inner, edge + inner)
+    f.art:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     f.tint = f:CreateTexture(nil, "ARTWORK", nil, 2)
     f.tint:SetAllPoints(f.art)
     f.tint:SetTexture(WHITE8)
-    f.gold = {}
-    for k = 1, 4 do
-        local t = f:CreateTexture(nil, "OVERLAY", nil, 0)
-        t:SetColorTexture(0.85, 0.7, 0.3, 0.8)
-        f.gold[k] = t
+    f.tint:SetVertexColor(0, 0, 0, 0)
+    if withModel and CreateFrame then
+        local m = CreateFrame("PlayerModel", nil, f)
+        m:SetAllPoints(f.art)
+        m:SetFrameLevel(f:GetFrameLevel() + 1)
+        m:Hide()
+        f.model = m
     end
-    f.gold[1]:SetPoint("TOPLEFT", f.art); f.gold[1]:SetPoint("TOPRIGHT", f.art); f.gold[1]:SetHeight(1)
-    f.gold[2]:SetPoint("BOTTOMLEFT", f.art); f.gold[2]:SetPoint("BOTTOMRIGHT", f.art); f.gold[2]:SetHeight(1)
-    f.gold[3]:SetPoint("TOPLEFT", f.art); f.gold[3]:SetPoint("BOTTOMLEFT", f.art); f.gold[3]:SetWidth(1)
-    f.gold[4]:SetPoint("TOPRIGHT", f.art); f.gold[4]:SetPoint("BOTTOMRIGHT", f.art); f.gold[4]:SetWidth(1)
-    f.shadeT = f:CreateTexture(nil, "ARTWORK", nil, 3)
-    f.shadeT:SetPoint("TOPLEFT", f.art); f.shadeT:SetPoint("TOPRIGHT", f.art); f.shadeT:SetHeight(size * 0.3)
-    grad(f.shadeT, "VERTICAL", 0, 0, 0, 0, 0, 0, 0, 0.7)
-    f.shadeB = f:CreateTexture(nil, "ARTWORK", nil, 3)
-    f.shadeB:SetPoint("BOTTOMLEFT", f.art); f.shadeB:SetPoint("BOTTOMRIGHT", f.art); f.shadeB:SetHeight(size * 0.45)
-    grad(f.shadeB, "VERTICAL", 0, 0, 0, 0.85, 0, 0, 0, 0)
-    f.strip = f:CreateTexture(nil, "OVERLAY", nil, 1)
-    f.strip:SetPoint("BOTTOMLEFT", inset, inset); f.strip:SetPoint("BOTTOMRIGHT", -inset, inset)
-    f.strip:SetHeight(math.max(3, math.floor(size * 0.08)))
-    local fs = math.max(10, math.floor(size * 0.19))
-    f.n = {}
-    local pos = { { "TOP", 0, -size * 0.15 }, { "RIGHT", -size * 0.1, 0 }, { "BOTTOM", 0, size * 0.25 }, { "LEFT", size * 0.1, 0 } }
-    for d = 1, 4 do
-        local t = txt(f, fs, { 1, 1, 1 }, "THICKOUTLINE")
-        t:SetPoint("CENTER", f, pos[d][1], pos[d][2], pos[d][3])
-        f.n[d] = t
-    end
-    -- Element (oben links) und Paar-Kette (unten links)
-    local bs = math.max(9, math.floor(size * 0.22))
-    f.elem = f:CreateTexture(nil, "OVERLAY", nil, 2)
-    f.elem:SetSize(bs, bs)
-    f.elem:SetPoint("TOPLEFT", inset + 1, -inset - 1)
-    f.elem:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    f.elem:Hide()
-    f.chain = f:CreateTexture(nil, "OVERLAY", nil, 2)
-    f.chain:SetSize(bs, bs)
-    f.chain:SetPoint("BOTTOMLEFT", inset + 1, inset + math.floor(size * 0.1))
-    f.chain:SetTexture(I .. "Spell_Frost_ChainsOfIce")
-    f.chain:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    f.chain:Hide()
+    -- Holo-Schicht: Folie (läuft seitlich durch), Glanzband, Funkeln
     local h = CreateFrame("Frame", nil, f)
-    h:SetPoint("TOPLEFT", inset, -inset); h:SetPoint("BOTTOMRIGHT", -inset, inset)
-    h:SetFrameLevel(f:GetFrameLevel() + 1)
-    h.rainbow = h:CreateTexture(nil, "OVERLAY")
-    h.rainbow:SetAllPoints()
-    h.rainbow:SetTexture(WHITE8)
-    h.rainbow:SetBlendMode("ADD")
+    h:SetAllPoints(f.art)
+    h:SetFrameLevel(f:GetFrameLevel() + 2)
+    h:SetClipsChildren(true)
+    h.folie = h:CreateTexture(nil, "OVERLAY")
+    h.folie:SetAllPoints()
+    h.folie:SetTexture(MEDIA .. "Holo_Folie", "REPEAT", "REPEAT")
+    h.folie:SetBlendMode("ADD")
+    h.folie:SetAlpha(0.5)
     h.band = h:CreateTexture(nil, "OVERLAY", nil, 1)
     h.band:SetSize(size * 0.45, size * 2)
     h.band:SetPoint("CENTER", h, "LEFT", 0, 0)
-    grad(h.band, "HORIZONTAL", 1, 1, 1, 0, 1, 1, 1, 0.55)
+    grad(h.band, "HORIZONTAL", 1, 1, 1, 0, 1, 1, 1, 0.5)
     h.band:SetBlendMode("ADD")
     if h.band.SetRotation then h.band:SetRotation(math.rad(25)) end
     h.ag = h.band:CreateAnimationGroup()
@@ -576,74 +571,184 @@ local function cardFrame(parent, size)
     mv:SetSmoothing("IN_OUT")
     local wait = h.ag:CreateAnimation("Alpha")
     wait:SetFromAlpha(1); wait:SetToAlpha(1); wait:SetDuration(1.2); wait:SetOrder(2)
+    h.spark = h:CreateTexture(nil, "OVERLAY", nil, 2)
+    h.spark:SetTexture(MEDIA .. "Holo_Funkeln")
+    h.spark:SetBlendMode("ADD")
+    h.spark:SetSize(size * 0.28, size * 0.28)
+    h.spark:Hide()
     h:Hide()
     f.holo = h
-    f.tag = txt(f, math.max(8, math.floor(size * 0.13)), { 1, 1, 1 }, "OUTLINE")
-    f.tag:SetPoint("TOPRIGHT", -5, -4)
+    -- Rahmen und alles darauf
+    local top = CreateFrame("Frame", nil, f)
+    top:SetPoint("TOPLEFT", edge, -edge); top:SetPoint("BOTTOMRIGHT", -edge, edge)
+    top:SetFrameLevel(f:GetFrameLevel() + 3)
+    f.top = top
+    f.frame = top:CreateTexture(nil, "ARTWORK")
+    f.frame:SetAllPoints()
+    f.back = top:CreateTexture(nil, "ARTWORK", nil, 1)
+    f.back:SetAllPoints()
+    f.back:SetTexture(MEDIA .. "Rueckseite")
+    f.back:Hide()
+    f.fam = top:CreateTexture(nil, "OVERLAY"); at(f.fam, top, R, 0.12, 0.12, 0.13)
+    f.elem = top:CreateTexture(nil, "OVERLAY"); at(f.elem, top, R, 0.88, 0.12, 0.13)
+    f.chain = top:CreateTexture(nil, "OVERLAY"); at(f.chain, top, R, 0.30, 0.87, 0.14)
+    f.chain:SetTexture(MEDIA .. "Sym_Kette")
+    f.seal = top:CreateTexture(nil, "OVERLAY", nil, 1); at(f.seal, top, R, 0.72, 0.70, 0.34)
+    f.seal:SetTexture(MEDIA .. "Siegel_Veteran")
+    f.lock = top:CreateTexture(nil, "OVERLAY", nil, 1); at(f.lock, top, R, 0.5, 0.5, 0.34)
+    f.lock:SetTexture(MEDIA .. "Sym_Schloss")
+    f.lock:Hide()
+    f.n = {}
+    local fs = math.max(9, math.floor(R * 0.16))
+    for d = 1, 4 do
+        local t = txt(top, fs, { 1, 1, 1 }, "THICKOUTLINE")
+        t:SetPoint("CENTER", top, "TOPLEFT", R * MED[d][1], -R * MED[d][2])
+        f.n[d] = t
+    end
+    f.tag = txt(top, math.max(7, math.floor(size * 0.11)), { 1, 1, 1 }, "OUTLINE")
+    f.tag:SetPoint("TOP", top, "TOP", 0, -R * 0.27)
     f.tag:SetText("HOLO")
     f.tag:Hide()
-    f.sel = f:CreateTexture(nil, "OVERLAY", nil, 3)
+    f.sel = top:CreateTexture(nil, "OVERLAY", nil, 3)
     f.sel:SetPoint("TOPLEFT", -3, 3); f.sel:SetPoint("BOTTOMRIGHT", 3, -3)
-    f.sel:SetColorTexture(1, 0.92, 0.15, 0.35)
+    f.sel:SetColorTexture(1, 0.92, 0.15, 0.3)
     f.sel:Hide()
     return f
 end
 
-local function setHolo(f, on)
+---------------------------------------------------------------------------
+-- Holo = lebendes 3D-Modell (dreht sich langsam, ab und zu eine Zusatzanimation)
+---------------------------------------------------------------------------
+local ANIM_STAND, ANIM_ATTACK, ANIM_HIT = 0, 16, 9
+local ANIM_EXTRA = { 53, 60, 64, 66, 69 }       -- Brüllen/Emotes, falls das Modell sie hat
+local liveModels = {}
+
+local function hasAnim(m, a) return not m.HasAnimation or m:HasAnimation(a) end
+local function playAnim(f, a, back)
+    local m = f and f.model
+    if not (m and m:IsShown() and m.SetAnimation) or not hasAnim(m, a) then return end
+    m:SetAnimation(a)
+    m.animUntil = GetTime() + (back or 1.6)
+end
+
+local function setModel(f, id, on)
+    local m = f.model
+    if not m then return false end
+    local disp = on and CARDS[id].display
+    if not disp or CARDS[id].noModel then
+        m:Hide(); liveModels[m] = nil
+        return false
+    end
+    if m.id ~= id then
+        m.id = id
+        if m.ClearModel then m:ClearModel() end
+        m:SetDisplayInfo(disp)
+        if m.SetPortraitZoom then m:SetPortraitZoom(0) end
+        if m.SetCamDistanceScale then m:SetCamDistanceScale(1.4) end
+        m.facing = 0.5
+        m:SetFacing(m.facing)
+        m.nextExtra = GetTime() + 8 + math.random() * 4
+        -- kein Modell geladen → Icon bleibt (und für diese Karte nicht mehr versuchen)
+        C_Timer.After(0.5, function()
+            if m.id == id and m.GetModelFileID and not m:GetModelFileID() then
+                CARDS[id].noModel = true
+                m:Hide(); liveModels[m] = nil
+            end
+        end)
+    end
+    m:Show()
+    liveModels[m] = true
+    return true
+end
+
+local function setHolo(f, on, id)
+    local hasModel = setModel(f, id, on)
     if on then
         if not f.holo:IsShown() then f.holo:Show(); f.holo.ag:Play() end
         f.tag:Show()
+        f.art:SetAlpha(hasModel and 0.25 or 1)
+        f.holo.folie:SetAlpha(hasModel and 0.3 or 0.5)
         holoCards[f] = true
     else
         if f.holo:IsShown() then f.holo.ag:Stop(); f.holo:Hide() end
         f.tag:Hide()
+        f.art:SetAlpha(1)
         holoCards[f] = nil
     end
 end
 
-local hue = 0
+local hue, scroll = 0, 0
 local holoTick = CreateFrame("Frame")
 holoTick:SetScript("OnUpdate", function(_, el)
-    if not next(holoCards) then return end
+    if not next(holoCards) and not next(liveModels) then return end
+    local now = GetTime()
     hue = (hue + el * 0.12) % 1
+    scroll = (scroll + el * 0.06) % 1
     local function c(o) return 0.5 + 0.5 * math.sin((hue + o) * 2 * math.pi) end
     local r, g, b = c(0), c(1 / 3), c(2 / 3)
     for f in pairs(holoCards) do
         if f:IsVisible() then
-            f.holo.rainbow:SetVertexColor(r, g, b, 0.18)
+            local h = f.holo
+            h.folie:SetTexCoord(scroll, scroll + 1, 0, 1)
+            h.folie:SetVertexColor(0.6 + 0.4 * r, 0.6 + 0.4 * g, 0.6 + 0.4 * b)
             f.tag:SetTextColor(r, g, b)
+            -- Funkeln: höchstens eins alle paar Sekunden (Flipbook 4×4)
+            if not h.sparkAt or now > h.sparkAt + 0.8 then
+                h.spark:Hide()
+                if not h.sparkNext then h.sparkNext = now + 2 + math.random() * 4 end
+                if now >= h.sparkNext then
+                    h.sparkAt, h.sparkNext = now, nil
+                    local w, hh = h:GetWidth() or 40, h:GetHeight() or 40
+                    h.spark:ClearAllPoints()
+                    h.spark:SetPoint("CENTER", h, "TOPLEFT", w * (0.2 + 0.6 * math.random()), -hh * (0.2 + 0.6 * math.random()))
+                    h.spark:Show()
+                end
+            end
+            if h.spark:IsShown() then
+                local fr = math.min(15, math.floor((now - h.sparkAt) / 0.8 * 16))
+                local cx, cy = fr % 4, math.floor(fr / 4)
+                h.spark:SetTexCoord(cx / 4, (cx + 1) / 4, cy / 4, (cy + 1) / 4)
+            end
+        end
+    end
+    for m in pairs(liveModels) do
+        if m:IsVisible() then
+            m.facing = (m.facing or 0) + el * 0.35
+            m:SetFacing(m.facing)
+            if m.animUntil and now > m.animUntil then
+                m.animUntil = nil
+                if m.SetAnimation then m:SetAnimation(ANIM_STAND) end
+            elseif not m.animUntil and m.nextExtra and now > m.nextExtra then
+                m.nextExtra = now + 8 + math.random() * 4
+                local a = ANIM_EXTRA[math.random(#ANIM_EXTRA)]
+                if m.SetAnimation and hasAnim(m, a) then m:SetAnimation(a); m.animUntil = now + 2.5 end
+            end
         end
     end
 end)
 
 -- eff: wirksame Werte {oben, rechts, unten, links} (Brett) – grün höher, rot niedriger
 local function paint(f, id, owner, hidden, holo, eff)
-    if not id then f:Hide(); setHolo(f, false) return end
+    if not id then f:Hide(); setHolo(f, false, nil) return end
     f:Show()
     local card = CARDS[id]
     local col = owner == "blue" and BLUE or RED
-    local tc = RAR_COL[card.rarity]
     f:SetBackdropColor(0.05, 0.05, 0.05, 1)
-    if owner then
-        f.strip:SetColorTexture(col[1], col[2], col[3], 0.95)
-        f.strip:Show()
-    else
-        f.strip:Hide()
-    end
+    if owner then f:SetBackdropBorderColor(col[1], col[2], col[3], 1)
+    else f:SetBackdropBorderColor(0.1, 0.08, 0.06, 1) end
+    f.lock:Hide()
     if hidden then
-        f:SetBackdropBorderColor(col[1] * 0.6, col[2] * 0.6, col[3] * 0.6, 1)
-        f.art:SetTexture(I .. "INV_Misc_QuestionMark")
-        f.art:SetDesaturated(false)
+        f.back:Show(); f.frame:Hide()
         for d = 1, 4 do f.n[d]:Hide() end
-        f.tint:SetVertexColor(col[1], col[2], col[3], 0.35)
-        f.elem:Hide(); f.chain:Hide()
-        setHolo(f, false)
+        f.fam:Hide(); f.elem:Hide(); f.chain:Hide(); f.seal:Hide()
+        setHolo(f, false, id)
         return
     end
-    f:SetBackdropBorderColor(tc[1], tc[2], tc[3], 1)
+    f.back:Hide(); f.frame:Show()
+    f.frame:SetTexture(MEDIA .. RAR_FILE[card.rarity])
     setIcon(f.art, card[2], FAMILY_ICON[card.family])
     f.art:SetDesaturated(false)
-    f.tint:SetVertexColor(0, 0, 0, 0)
+    if owner then f.tint:SetVertexColor(col[1], col[2], col[3], 0.18) else f.tint:SetVertexColor(0, 0, 0, 0) end
     for d = 1, 4 do
         local base, v = card[2 + d], eff and eff[d] or card[2 + d]
         f.n[d]:SetText(num(v))
@@ -652,13 +757,11 @@ local function paint(f, id, owner, hidden, holo, eff)
         else f.n[d]:SetTextColor(1, 1, 1) end
         f.n[d]:Show()
     end
-    if card.element then
-        f.elem:SetTexture(ELEM[card.element].icon); f.elem:Show()
-    else
-        f.elem:Hide()
-    end
+    f.fam:SetTexture(MEDIA .. FAM_FILE[card.family]); f.fam:Show()
+    if card.element then f.elem:SetTexture(MEDIA .. ELEM[card.element].file); f.elem:Show() else f.elem:Hide() end
     f.chain:SetShown(PAIR_OF[id] ~= nil)
-    setHolo(f, holo and true or false)
+    f.seal:SetShown(card.special and true or false)
+    setHolo(f, holo and true or false, id)
 end
 
 local function cardTooltip(id, extra)
@@ -718,17 +821,15 @@ local function build()
     win:SetBackdrop({ bgFile = WHITE8, edgeFile = WHITE8, edgeSize = 3 })
     win:SetBackdropColor(0.05, 0.03, 0.02, 0.97)
     win:SetBackdropBorderColor(YELL[1], YELL[2], YELL[3], 1)
-    local wood = win:CreateTexture(nil, "BACKGROUND", nil, 1)
-    wood:SetPoint("TOPLEFT", 3, -3); wood:SetPoint("BOTTOMRIGHT", -3, 3)
-    wood:SetTexture("Interface\\AddOns\\Mondhain\\media\\stamm_mahagoni", "REPEAT", "REPEAT")
-    wood:SetHorizTile(true); wood:SetVertTile(true)
-    wood:SetVertexColor(0.35, 0.26, 0.2)
-    for y = 0, H, 3 do
-        local ln = win:CreateTexture(nil, "BACKGROUND", nil, 3)
-        ln:SetColorTexture(0, 0, 0, 0.15)
-        ln:SetHeight(1)
-        ln:SetPoint("TOPLEFT", 0, -y); ln:SetPoint("TOPRIGHT", 0, -y)
-    end
+    -- Tisch (Beschlagrahmen = Spielfläche), auf das Fensterformat zugeschnitten
+    local table_ = win:CreateTexture(nil, "BACKGROUND", nil, 1)
+    table_:SetPoint("TOPLEFT", 3, -3); table_:SetPoint("BOTTOMRIGHT", -3, 3)
+    table_:SetTexture(MEDIA .. "Tisch")
+    local cut = (1 - (H - 6) / (W - 6)) / 2
+    table_:SetTexCoord(0, 1, cut, 1 - cut)
+    local dim = win:CreateTexture(nil, "BACKGROUND", nil, 2)
+    dim:SetAllPoints(table_)
+    dim:SetColorTexture(0, 0, 0, 0.25)
 
     win.title = txt(win, 22, YELL, "THICKOUTLINE")
     win.title:SetPoint("TOP", 0, -12)
@@ -745,21 +846,35 @@ local function build()
     local close = CreateFrame("Button", nil, win, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -4, -4)
 
+    -- Porträts im Ring (Portraitrahmen: Ring oben, Namensschild unten)
     local function portrait(anchor, x, col)
-        local f = CreateFrame("Frame", nil, win, "BackdropTemplate")
-        f:SetSize(30, 30)
-        f:SetPoint(anchor, x, -30)
-        f:SetBackdrop({ bgFile = WHITE8, edgeFile = WHITE8, edgeSize = 2 })
-        f:SetBackdropColor(0, 0, 0, 1)
-        f:SetBackdropBorderColor(col[1], col[2], col[3], 1)
+        local f = CreateFrame("Frame", nil, win)
+        f:SetSize(46, 46)
+        f:SetPoint(anchor, x, -8)
+        f:SetFrameLevel(win:GetFrameLevel() + 14)
         f.tex = f:CreateTexture(nil, "ARTWORK")
-        f.tex:SetPoint("TOPLEFT", 2, -2); f.tex:SetPoint("BOTTOMRIGHT", -2, 2)
+        f.tex:SetSize(46 * 0.7, 46 * 0.7)
+        f.tex:SetPoint("CENTER", f, "TOP", 0, -46 * 0.41)
+        if f.tex.SetMask then f.tex:SetMask("Interface\\CHARACTERFRAME\\TempPortraitAlphaMask") end
+        f.ring = f:CreateTexture(nil, "OVERLAY")
+        f.ring:SetAllPoints()
+        f.ring:SetTexture(MEDIA .. "Portraitrahmen")
+        f.ring:SetVertexColor(0.6 + 0.4 * col[1], 0.6 + 0.4 * col[2], 0.6 + 0.4 * col[3])
         return f
     end
-    win.pBlue = portrait("TOPLEFT", 18, BLUE)
-    win.pRed = portrait("TOPRIGHT", -40, RED)
-    win.nBlue = txt(win, 13, BLUE, "THICKOUTLINE"); win.nBlue:SetPoint("LEFT", win.pBlue, "RIGHT", 6, 0)
-    win.nRed = txt(win, 13, RED, "THICKOUTLINE"); win.nRed:SetPoint("RIGHT", win.pRed, "LEFT", -6, 0)
+    win.pBlue = portrait("TOPLEFT", 14, BLUE)
+    win.pRed = portrait("TOPRIGHT", -38, RED)
+    win.nBlue = txt(win, 13, BLUE, "THICKOUTLINE"); win.nBlue:SetPoint("LEFT", win.pBlue, "RIGHT", 4, 4)
+    win.nRed = txt(win, 13, RED, "THICKOUTLINE"); win.nRed:SetPoint("RIGHT", win.pRed, "LEFT", -4, 4)
+
+    -- Hausregel-Schild links neben dem Titel
+    win.shield = win:CreateTexture(nil, "ARTWORK")
+    win.shield:SetSize(44, 44)
+    win.shield:SetPoint("RIGHT", win.title, "LEFT", -10, -8)
+    win.shieldLock = win:CreateTexture(nil, "OVERLAY")
+    win.shieldLock:SetSize(20, 20)
+    win.shieldLock:SetPoint("CENTER", win.shield, "CENTER", 0, -2)
+    win.shieldLock:SetTexture(MEDIA .. "Sym_Schloss")
 
     -- Brett 3 × 3
     local S, G = 84, 6
@@ -770,28 +885,24 @@ local function build()
         local slot = CreateFrame("Button", nil, win, "BackdropTemplate")
         slot:SetSize(S, S)
         slot:SetPoint("TOPLEFT", bx + c * (S + G), -70 - r * (S + G))
-        slot:SetBackdrop({ bgFile = WHITE8, edgeFile = WHITE8, edgeSize = 1 })
-        slot:SetBackdropColor(0, 0, 0, 0.45)
-        slot:SetBackdropBorderColor(YELL[1] * 0.5, YELL[2] * 0.5, YELL[3] * 0.3, 1)
+        slot.bg = slot:CreateTexture(nil, "BACKGROUND")
+        slot.bg:SetAllPoints()
+        slot.bg:SetTexture(MEDIA .. "Feld_Zelle")
         slot:SetHighlightTexture(WHITE8)
-        slot:GetHighlightTexture():SetVertexColor(1, 0.92, 0.15, 0.15)
+        slot:GetHighlightTexture():SetVertexColor(1, 0.92, 0.15, 0.12)
         slot:SetScript("OnClick", function() place(k) end)
-        -- Elementfeld: Symbol groß im leeren Feld, klein über der Karte
+        -- Elementfeld: eigenes Feldbild, über der Karte das Element klein in der Ecke
         slot.elemBig = slot:CreateTexture(nil, "ARTWORK")
-        slot.elemBig:SetSize(S * 0.5, S * 0.5)
-        slot.elemBig:SetPoint("CENTER")
-        slot.elemBig:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        slot.elemBig:SetAlpha(0.45)
-        slot.card = cardFrame(slot, S)
+        slot.elemBig:SetAllPoints()
+        slot.card = cardFrame(slot, S, true)
         slot.card:SetAllPoints()
         slot.card:EnableMouse(false)
         local top = CreateFrame("Frame", nil, slot)
         top:SetAllPoints()
-        top:SetFrameLevel(slot.card:GetFrameLevel() + 5)
+        top:SetFrameLevel(slot.card:GetFrameLevel() + 6)
         slot.elemSmall = top:CreateTexture(nil, "OVERLAY")
-        slot.elemSmall:SetSize(18, 18)
-        slot.elemSmall:SetPoint("TOPRIGHT", 6, 6)
-        slot.elemSmall:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        slot.elemSmall:SetSize(22, 22)
+        slot.elemSmall:SetPoint("TOPRIGHT", 7, 7)
         slot:SetScript("OnEnter", function(self)
             local e = game and game.elem[k]
             local c = game and game.board[k]
@@ -822,10 +933,21 @@ local function build()
     local a3 = win.fxAg:CreateAnimation("Alpha"); a3:SetFromAlpha(1); a3:SetToAlpha(0); a3:SetDuration(0.6); a3:SetOrder(3)
     win.fxAg:SetScript("OnFinished", function() win.fx:SetAlpha(0) end)
 
+    -- Banner Sieg/Niederlage über dem Feld
+    win.banner = fxHolder:CreateTexture(nil, "ARTWORK")
+    win.banner:SetSize(320, 160)
+    win.banner:SetPoint("CENTER", win, "TOP", 0, -70 - (3 * S + 2 * G) / 2)
+    win.banner:Hide()
+    win.bannerAg = win.banner:CreateAnimationGroup()
+    local b1 = win.bannerAg:CreateAnimation("Alpha"); b1:SetFromAlpha(0); b1:SetToAlpha(1); b1:SetDuration(0.25)
+    local b2 = win.bannerAg:CreateAnimation("Alpha"); b2:SetFromAlpha(1); b2:SetToAlpha(1); b2:SetDuration(1.6); b2:SetOrder(2)
+    local b3 = win.bannerAg:CreateAnimation("Alpha"); b3:SetFromAlpha(1); b3:SetToAlpha(0); b3:SetDuration(0.5); b3:SetOrder(3)
+    win.bannerAg:SetScript("OnFinished", function() win.banner:Hide() end)
+
     -- Hände: links du, rechts der Wirt
     win.hand = { blue = {}, red = {} }
     for i = 1, 5 do
-        local hb = cardFrame(win, 62)
+        local hb = cardFrame(win, 62, true)
         hb:SetPoint("TOPLEFT", 18 + ((i % 2 == 0) and 12 or 0), -58 - (i - 1) * 64)
         hb:SetFrameLevel(win:GetFrameLevel() + i * 2)
         hb:SetScript("OnClick", function()
@@ -843,7 +965,7 @@ local function build()
         end)
         hb:SetScript("OnLeave", GameTooltip_Hide)
         win.hand.blue[i] = hb
-        local hr = cardFrame(win, 62)
+        local hr = cardFrame(win, 62, true)
         hr:SetPoint("TOPRIGHT", -18 - ((i % 2 == 0) and 12 or 0), -58 - (i - 1) * 64)
         hr:SetFrameLevel(win:GetFrameLevel() + i * 2)
         hr:SetScript("OnEnter", function(self)
@@ -904,7 +1026,7 @@ local function build()
     rw.sub = txt(rw, 11, CYAN); rw.sub:SetPoint("TOP", rw.head, "BOTTOM", 0, -4)
     rw.cards = {}
     for i = 1, 3 do
-        local f = cardFrame(rw, 80)
+        local f = cardFrame(rw, 80, true)
         f:SetPoint("CENTER", rw, "CENTER", (i - 2) * 92, 6)
         f:SetScript("OnClick", function() if rw.pick then rw.pick(i) end end)
         rw.cards[i] = f
@@ -931,13 +1053,14 @@ local function paintColl()
     local wins = db.duellWins or 0
     local cap = math.min(4, 2 + math.floor(wins / 5))
     local nextIn = 5 - wins % 5
-    c.info:SetText(("Splitter: |cffffd100%d|r · Heute %d / 3 neue Karten · Siege %d · Wirt spielt bis |cff%s%s|r%s")
+    c.info:SetText(("|T" .. MEDIA .. "Sym_Splitter:14|t |cffffd100%d|r Splitter · Heute %d / 3 neue Karten · Siege %d · Wirt spielt bis |cff%s%s|r%s")
         :format(tz.splinters, tz.dayNew or 0, wins, RAR_HEX[cap], RAR_NAME[cap],
             cap < 4 and (" (nächste Stufe in " .. nextIn .. ")") or ""))
     for id, f in ipairs(c.cards) do
         local card = CARDS[id]
         local have = tz.cards[id]
         paint(f, id, nil, false, have and tz.holo[id])
+        f.back:SetDesaturated(false); f.back:SetAlpha(1)
         if have then
             f.art:SetDesaturated(false)
             f.tint:SetVertexColor(0, 0, 0, 0)
@@ -946,14 +1069,17 @@ local function paintColl()
             f.sel:SetShown(h ~= nil)
             f.sel:SetColorTexture(BLUE[1], BLUE[2], BLUE[3], 0.25)
         else
-            if card.rarity < 5 then f.art:SetTexture(I .. "INV_Misc_QuestionMark") end
-            f.art:SetDesaturated(true)
-            for d = 1, 4 do f.n[d]:SetShown(card.rarity == 5) end
-            f.tint:SetVertexColor(0, 0, 0, card.rarity == 5 and 0.35 or 0.55)
-            f:SetBackdropColor(0.03, 0.03, 0.03, 1)
-            local col = RAR_COL[card.rarity]
-            f:SetBackdropBorderColor(col[1] * 0.4, col[2] * 0.4, col[3] * 0.4, 1)
-            f.elem:Hide()
+            -- fehlt: Normale als Rückseite, Legendäre sichtbar, aber verschlossen
+            if card.rarity < 5 then
+                f.back:Show(); f.frame:Hide()
+                for d = 1, 4 do f.n[d]:Hide() end
+                f.fam:Hide(); f.elem:Hide(); f.chain:Hide()
+                f.back:SetDesaturated(true); f.back:SetAlpha(0.55)
+            else
+                f.art:SetDesaturated(true)
+                f.tint:SetVertexColor(0, 0, 0, 0.4)
+                f.lock:Show()
+            end
             f.sel:Hide()
             if card.special then f:Hide() end
         end
@@ -1164,8 +1290,8 @@ refresh = function()
         local e = game.elem[k]
         if c then paint(slot.card, c.id, c.owner, nil, c.holo, effOf(game, k)) else paint(slot.card, nil) end
         if e then
-            slot.elemBig:SetTexture(ELEM[e].icon); slot.elemBig:SetShown(not c)
-            slot.elemSmall:SetTexture(ELEM[e].icon); slot.elemSmall:SetShown(c and true or false)
+            slot.elemBig:SetTexture(MEDIA .. ELEM[e].field); slot.elemBig:Show()
+            slot.elemSmall:SetTexture(MEDIA .. ELEM[e].file); slot.elemSmall:SetShown(c and true or false)
         else
             slot.elemBig:Hide(); slot.elemSmall:Hide()
         end
@@ -1181,6 +1307,12 @@ refresh = function()
     local ri = RULES_INFO[game.rule]
     local mode = game.ranked and "|cff7fff7fIM FLUG – mit Beute|r" or "|cffff9933ÜBUNG (am Boden) – keine Beute|r"
     win.rule:SetText(("Hausregel: |cffffffff%s|r · %s · %s"):format(ri[1], WIRTE[game.wirtKey].theme, mode))
+    -- Schild der Hausregel (Verdeckt = Schild „Offen“ abgedunkelt mit Schloss)
+    local sh = game.rule == "verdeckt" and "offen" or game.rule
+    win.shield:SetTexture(MEDIA .. "Schild_" .. sh:sub(1, 1):upper() .. sh:sub(2))
+    win.shield:SetVertexColor(game.rule == "verdeckt" and 0.45 or 1, game.rule == "verdeckt" and 0.45 or 1,
+        game.rule == "verdeckt" and 0.45 or 1)
+    win.shieldLock:SetShown(game.rule == "verdeckt")
     win.msg:SetText(game.say or "")
     if game.over then
         win.newBtn.label:SetText("WEITER")
@@ -1272,6 +1404,13 @@ local function showReward(g)
     rw:Show()
 end
 
+local function banner(file)
+    if not (win and win.banner) then return end
+    win.banner:SetTexture(MEDIA .. file)
+    win.banner:Show()
+    win.bannerAg:Stop(); win.bannerAg:Play()
+end
+
 local function finish(g)
     g.over = true
     local b, r = score(g)
@@ -1281,17 +1420,21 @@ local function finish(g)
             db.duellWins = (db.duellWins or 0) + 1
             db.duellSkill = math.min(1, (db.duellSkill or 0.3) + 0.08)
             g.say = "SIEG! Wähle eine der drei verdeckten Karten."
+            g.picking = true
             refresh()
-            showReward(g)
+            banner("Banner_Sieg")
+            C_Timer.After(1.8, function() if game == g then showReward(g) end end)
             return
         end
         g.say = "Sieg! (Übung – Beute gibt es nur im Flug.)"
+        banner("Banner_Sieg")
     elseif b < r then
         snd("IG_QUEST_FAILED")
         if g.ranked then
             db.duellLosses = (db.duellLosses or 0) + 1
             db.duellSkill = math.max(0, (db.duellSkill or 0.3) - 0.1)
         end
+        banner("Banner_Niederlage")
         g.say = "Der Wirt gewinnt. „Noch eine Runde? Geht aufs Haus.“"
     else
         g.say = "Unentschieden. Der Wirt poliert verlegen ein Glas."
@@ -1319,6 +1462,12 @@ local function doMove(who, slot, k)
         g.say = (who == "blue" and "Du legst %s." or "Der Wirt legt %s."):format(name)
     end
     eventText(info, who)
+    -- Holo-Figuren: Angriff beim Legen, Treffer bei den Umgedrehten
+    C_Timer.After(0.05, function()
+        if game ~= g or not win then return end
+        playAnim(win.cells[k].card, ANIM_ATTACK, 1.4)
+        for _, q in ipairs(info.flips) do playAnim(win.cells[q].card, ANIM_HIT, 1.0) end
+    end)
     if boardFull(g) then finish(g) return end
     g.turn = (who == "blue") and "red" or "blue"
     refresh()
@@ -1491,8 +1640,48 @@ local function open()
     end
 end
 
+-- Prüfansicht für die 3D-Figuren der Holo-Karten: /tavernenzauber modelle
+local modelWin
+local function showModels()
+    if modelWin then modelWin:SetShown(not modelWin:IsShown()) return end
+    local ids = {}
+    for id, c in ipairs(CARDS) do if c.display then ids[#ids + 1] = id end end
+    local COLS, S = 6, 100
+    local rows = math.ceil(#ids / COLS)
+    local f = CreateFrame("Frame", "GreifzeitDuellModelle", UIParent, "BackdropTemplate")
+    f:SetSize(COLS * (S + 8) + 16, rows * (S + 22) + 44)
+    f:SetPoint("CENTER")
+    f:SetFrameStrata("DIALOG")
+    f:SetBackdrop({ bgFile = WHITE8, edgeFile = WHITE8, edgeSize = 2 })
+    f:SetBackdropColor(0.05, 0.03, 0.02, 0.97)
+    f:SetBackdropBorderColor(YELL[1], YELL[2], YELL[3], 1)
+    f:EnableMouse(true); f:SetMovable(true); f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving); f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    local head = txt(f, 14, YELL, "THICKOUTLINE"); head:SetPoint("TOP", 0, -10)
+    head:SetText("Holo-Figuren prüfen – passt jede zur Karte?")
+    local close = CreateFrame("Button", nil, f, "UIPanelCloseButton"); close:SetPoint("TOPRIGHT", -2, -2)
+    for i, id in ipairs(ids) do
+        local r, c = math.floor((i - 1) / COLS), (i - 1) % COLS
+        local m = CreateFrame("PlayerModel", nil, f)
+        m:SetSize(S, S)
+        m:SetPoint("TOPLEFT", 12 + c * (S + 8), -36 - r * (S + 22))
+        m:SetDisplayInfo(CARDS[id].display)
+        m:SetFacing(0.5)
+        local t = txt(f, 10, { 1, 1, 1 })
+        t:SetPoint("TOP", m, "BOTTOM", 0, -2)
+        t:SetText(("%s (%d)"):format(CARDS[id][1], CARDS[id].display))
+    end
+    f:Show()
+    modelWin = f
+end
+
 GreifzeitRaetsel = GreifzeitRaetsel or { open = {} }
 GreifzeitRaetsel.open.duell = open
+SLASH_TAVERNENZAUBER1 = "/tavernenzauber"
+SlashCmdList = SlashCmdList or {}
+SlashCmdList.TAVERNENZAUBER = function(msg)
+    if (msg or ""):lower():find("modell") then showModels() else open() end
+end
 -- für die Tests
 GreifzeitRaetsel.duellTest = {
     CARDS = CARDS, PAIRS = PAIRS, WIRTE = WIRTE, START = START, resolve = resolve, effValue = effValue,

@@ -52,7 +52,7 @@ Ben (Projektleiter) entwickelt mit Claude (Fachmann) WoW-Addons für **WoW Forev
 ## Offene Punkte
 
 - **Tavernenzauber 2.0** – Spezifikation: `docs/Tavernenzauber-2.0.md`.
-- **Noch nicht veröffentlicht (Datei liegt der Übergabe bei: `HowToQuest/Tour.lua` + CHANGELOG):** How to Quest – Navi-Fenster
+- **Noch nicht veröffentlicht (steckt schon in `HowToQuest/Tour.lua` + CHANGELOG dieser Übergabe):** How to Quest – Navi-Fenster
   verschwand beim Größe-Ziehen; Breite begrenzt; Rechtsklick auf den Ziehgriff setzt
   die Größe zurück. Beim nächsten Release mitnehmen.
 - Lagerfeuer-Knopf (Mondhain/Modules/CampSit.lua) beobachten: Protokoll per

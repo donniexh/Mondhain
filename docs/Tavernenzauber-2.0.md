@@ -98,6 +98,23 @@ die Nachbarkarte. Gegner = Wirt (NPC-Ziel oder berühmter Wirt).
 In der Sammlung: **Kettensymbol** an gepaarten Karten, Tooltip nennt Partner + Effekt.
 Effekte beim Auslösen kurz anzeigen (Schriftzug über dem Feld + Sound).
 
+## 8. Grafik
+
+- Kartenrahmen je Seltenheit: `Rahmen_<grau|gruen|blau|lila|orange>.tga` (256×256, Mitte
+  transparent). Werte-Medaillons sitzen bei 14 % vom Rand (oben/rechts/unten/links),
+  Ecke links oben = Familie, rechts oben = Element, untere Ecken = Seltenheitssteine.
+  Die Zahlen setzt der Code mittig auf die Medaillons.
+- **Holo = animiertes Bild:** Statt des Icons zeigt die Holo-Karte die Kreatur als
+  **3D-Modell** (`PlayerModel`/`ModelScene` im Bildfenster, `SetDisplayInfo(displayID)`,
+  Stand-Animation, langsames Drehen). Die Figur lebt: alle 8–12 s eine zufällige
+  Zusatzanimation (Brüllen/Emote, per `SetAnimation`), beim Legen eine Angriffsanimation,
+  beim Umdrehen durch den Gegner eine Treffer-Animation. Animations-IDs je Modell im
+  Spiel prüfen; fehlt eine, bleibt die Stand-Animation. Jede Karte bekommt dafür ein Feld `display`
+  (DisplayID); ohne passendes Modell bleibt das Icon.
+- Darüber: `Holo_Folie.tga` (kachelbar, Blend ADD, per `SetTexCoord` seitlich
+  durchlaufen lassen), Glanzband (vorhanden) und `Holo_Funkeln.tga`
+  (Flipbook 4×4 à 64 px, dezent: höchstens 1 kleines Funkeln alle paar Sekunden).
+
 ## Umfang
 
 **Erstes Paket:** Punkte 1–4, Hausregeln, Elementfelder, Paare.
@@ -126,3 +143,16 @@ Effekte beim Auslösen kurz anzeigen (Schriftzug über dem Feld + Sound).
 - [ ] Jedes Paar einzeln auslösen; Kettensymbol + Tooltip in der Sammlung.
 - [ ] KI spielt sinnvoll mit allen Regeln.
 - [ ] Skill steigt erst nach 5 Siegen.
+
+## Grafikdateien
+
+Alle fertig (TGA, Zweierpotenzen), liegen bereits in
+`Greifzeit_Raetsel/Media/Tavernenzauber/`. Pfad im Code:
+`Interface\AddOns\Greifzeit_Raetsel\Media\Tavernenzauber\<Name>`.
+
+- `Rahmen_grau|gruen|blau|lila|orange` 256² · `Holo_Folie` 256² · `Holo_Funkeln` 256² (4×4)
+- `Tisch` 1024² (Beschlagrahmen = Spielfläche) · `Feld_Zelle`, `Feld_Feuer|Frost|Natur` 128²
+- `Rueckseite` 256² · `Banner_Sieg|Niederlage` 512×256 · `Siegel_Veteran` 128²
+- `Schild_Gleich|Kette|Offen|Sturz` 128² (Hausregeln) · `Portraitrahmen` 256² (Ring + Namensschild)
+- Symbole 64²: `Fam_Wildtiere|Drachkin|Untote|Elementare|Daemonen|Mechanik`,
+  `El_Feuer|Frost|Natur`, `Sym_Kette|Splitter|Schloss`
