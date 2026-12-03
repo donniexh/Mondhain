@@ -9,6 +9,7 @@
 Kit.lua
 Runenschloss.lua
 Duell.lua
+DuellTutorial.lua
 Guessr.lua
 Murloc.lua
 Garten.lua

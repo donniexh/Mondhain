@@ -18,20 +18,22 @@ local BLUE, RED = { 0.2, 0.55, 1 }, { 1, 0.25, 0.25 }
 local PINK, CYAN, YELL, GREEN = { 1, 0.18, 0.75 }, { 0.15, 0.95, 1 }, { 1, 0.92, 0.15 }, { 0.3, 1, 0.4 }
 local ORANGE = { 1, 0.6, 0.15 }
 
-local W, H = 560, 470
+local W, H = 640, 480                         -- Paket 2: Platz für 7 Handkarten als Fächer
+local HAND = 7
 local MEDIA = "Interface\\AddOns\\Greifzeit_Raetsel\\Media\\Tavernenzauber\\"
-local RAR_FILE = { "Rahmen_grau", "Rahmen_gruen", "Rahmen_blau", "Rahmen_lila", "Rahmen_orange" }
+local RAR_FILE = { "Rahmen_grau", "Rahmen_gruen", "Rahmen_blau", "Rahmen_lila", "Rahmen_orange", "Rahmen_uralt" }
 local FAM_FILE = { wild = "Fam_Wildtiere", drache = "Fam_Drachkin", untot = "Fam_Untote", element = "Fam_Elementare",
-    daemon = "Fam_Daemonen", mechanik = "Fam_Mechanik" }
+    daemon = "Fam_Daemonen", mechanik = "Fam_Mechanik", qiraji = "Fam_Qiraji" }
 
 ---------------------------------------------------------------------------
 -- Karten
 ---------------------------------------------------------------------------
--- Seltenheit: 1 grau, 2 grün, 3 blau, 4 lila, 5 legendär
+-- Seltenheit: 1 grau, 2 grün, 3 blau, 4 lila, 5 legendär, 6 uralt (nur C'Thun)
 -- Wertebudget (Summe der Kanten): grau 8–12, grün 12–16, blau 16–20, lila 20–24, legendär 25–28
-local RAR_COL = { { 0.62, 0.62, 0.62 }, { 0.25, 0.85, 0.35 }, { 0.2, 0.55, 1 }, { 0.72, 0.38, 1 }, { 1, 0.55, 0.1 } }
-local RAR_NAME = { "grau", "grün", "blau", "lila", "legendär" }
-local RAR_HEX = { "9e9e9e", "40d959", "338cff", "b861ff", "ff8c1a" }
+local RAR_COL = { { 0.62, 0.62, 0.62 }, { 0.25, 0.85, 0.35 }, { 0.2, 0.55, 1 }, { 0.72, 0.38, 1 }, { 1, 0.55, 0.1 },
+    { 0.8, 0.15, 0.3 } }
+local RAR_NAME = { "grau", "grün", "blau", "lila", "legendär", "uralt" }
+local RAR_HEX = { "9e9e9e", "40d959", "338cff", "b861ff", "ff8c1a", "cc264d" }
 
 local FAMILIES = {
     { key = "wild", name = "Wildtiere" },
@@ -40,6 +42,7 @@ local FAMILIES = {
     { key = "element", name = "Elementare" },
     { key = "daemon", name = "Dämonen/Götzen" },
     { key = "mechanik", name = "Mechanik" },
+    { key = "qiraji", name = "Ahn'Qiraj" },
 }
 local FAM_NAME = {}
 for _, f in ipairs(FAMILIES) do FAM_NAME[f.key] = f.name end
@@ -58,7 +61,7 @@ end
 -- id = { Name, Bild, oben, rechts, unten, links, rarity, family, element }
 local CARDS = {
     -- Wildtiere (1–10)
-    C("Krabbe", "Ability_Hunter_Pet_Crab", 4, 2, 1, 3, 1, "wild", "frost"),
+    C("Prophet Skeram", "Spell_Shadow_MindSteal", 4, 3, 5, 2, 2, "qiraji"),          -- Paket 2: Ahn'Qiraj
     C("Eber", "Ability_Hunter_Pet_Boar", 2, 3, 4, 1, 1, "wild"),
     C("Fledermaus", "Ability_Hunter_Pet_Bat", 5, 1, 1, 4, 1, "wild"),
     C("Wolf", "Ability_Hunter_Pet_Wolf", 3, 5, 2, 4, 2, "wild"),
@@ -82,7 +85,7 @@ local CARDS = {
     -- Untote (21–30)
     C("Skelett", "Spell_Shadow_RaiseDead", 1, 4, 3, 3, 1, "untot"),
     C("Ghul", "Spell_Shadow_AnimateDead", 4, 3, 1, 3, 1, "untot"),
-    C("Seuchenratte", "Ability_Creature_Disease_02", 3, 1, 3, 4, 1, "untot", "natur"),
+    C("Schlachtwache Sartura", "Ability_Whirlwind", 5, 4, 2, 4, 2, "qiraji"),
     C("Geist", "Spell_Shadow_GhostKey", 5, 3, 2, 4, 2, "untot", "frost"),
     C("Banshee", "Spell_Shadow_PsychicScream", 2, 5, 4, 3, 2, "untot"),
     C("Todeswache", "INV_Misc_Bone_HumanSkull_01", 4, 2, 4, 4, 2, "untot"),
@@ -91,7 +94,7 @@ local CARDS = {
     C("Lich", "Spell_Frost_FrostArmor02", 7, 5, 4, 6, 4, "untot", "frost"),
     C("Frostwyrm", "Spell_Frost_ChainsOfIce", 5, 6, 6, 5, 4, "untot", "frost"),
     -- Elementare (31–40)
-    C("Funke", "Spell_Fire_FlameBolt", 3, 3, 1, 3, 1, "element", "feuer"),
+    C("Fankriss der Unnachgiebige", "Ability_Hunter_Pet_Scorpid", 6, 3, 5, 4, 3, "qiraji"),
     C("Wasserblase", "Spell_Frost_FrostBolt02", 2, 3, 4, 2, 1, "element", "frost"),
     C("Staubteufel", "Spell_Nature_EarthBindTotem", 4, 1, 3, 3, 1, "element", "natur"),
     C("Feuerelementar", "Spell_Fire_Fire", 5, 4, 3, 2, 2, "element", "feuer"),
@@ -100,17 +103,17 @@ local CARDS = {
     C("Magmawüter", "Spell_Fire_Volcano", 6, 5, 2, 5, 3, "element", "feuer"),
     C("Eisgolem", "Spell_Frost_IceStorm", 4, 4, 6, 4, 3, "element", "frost"),
     C("Erdelementar", "Spell_Nature_EarthElemental_Totem", 6, 6, 6, 4, 4, "element", "natur"),
-    C("Sturmkrähe", "Spell_Nature_RavenForm", 4, 7, 4, 6, 4, "element", "natur"),
+    C("Viscidus", "Spell_Nature_Acid_01", 3, 6, 4, 6, 3, "qiraji", "natur"),
     -- Dämonen/Götzen (41–50)
     C("Wichtel", "Spell_Shadow_SummonImp", 2, 4, 1, 4, 1, "daemon", "feuer"),
     C("Satyr", "Spell_Shadow_UnholyFrenzy", 3, 2, 4, 2, 1, "daemon"),
-    C("Holzgötze", "INV_Misc_Idol_03", 1, 3, 4, 3, 1, "daemon", "natur"),
+    C("Prinzessin Huhuran", "Spell_Nature_InsectSwarm", 5, 5, 3, 5, 3, "qiraji", "natur"),
     C("Leerwandler", "Spell_Shadow_SummonVoidWalker", 5, 2, 4, 3, 2, "daemon"),
     C("Teufelsjäger", "Spell_Shadow_SummonFelHunter", 3, 5, 2, 5, 2, "daemon"),
-    C("Blutgötze", "Spell_Shadow_LifeDrain02", 4, 3, 5, 2, 2, "daemon"),
+    C("Ouro", "Spell_Nature_Earthquake", 7, 4, 7, 3, 4, "qiraji"),
     C("Sukkubus", "Spell_Shadow_SummonSuccubus", 6, 3, 6, 3, 3, "daemon"),
     C("Höllenbestie", "Spell_Shadow_SummonInfernal", 4, 6, 3, 5, 3, "daemon", "feuer"),
-    C("Schattenpirscher", "Ability_Stealth", 7, 6, 3, 6, 4, "daemon"),
+    C("Imperator Vek'lor", "Spell_Arcane_StarFire", 6, 7, 2, 7, 4, "qiraji"),
     C("Grimmtotem-Schamane", "INV_Misc_Head_Tauren_01", 5, 6, 5, 5, 4, "daemon", "natur"),
     -- Mechanik (51–60)
     C("Aufziehhörnchen", "INV_Misc_Gear_01", 3, 1, 4, 2, 1, "mechanik"),
@@ -122,7 +125,7 @@ local CARDS = {
     C("Kriegsgolem", "INV_Misc_Gear_08", 5, 5, 4, 4, 3, "mechanik"),
     C("Arkaner Golem", "INV_Misc_Gear_03", 4, 6, 4, 4, 3, "mechanik", "frost"),
     C("Dampfpanzer", "Ability_Repair", 6, 5, 5, 6, 4, "mechanik", "feuer"),
-    C("Flugmaschine", "INV_Gizmo_05", 7, 4, 4, 7, 4, "mechanik"),
+    C("Imperator Vek'nilash", "Ability_Warrior_Sunder", 7, 2, 7, 6, 4, "qiraji"),
     -- Legendäre (61–68)
     C("Onyxia", "INV_Misc_Head_Dragon_01", 9, 6, 5, 7, 5, "drache", "feuer"),
     C("Nefarian", "INV_Misc_Head_Dragon_Black", 7, 9, 6, 5, 5, "drache", "feuer"),
@@ -132,11 +135,12 @@ local CARDS = {
     C("Jin'do", "Spell_Shadow_ShadowWordDominate", 6, 5, 8, 6, 5, "daemon"),
     C("König Mosh", "Ability_Druid_ChallangingRoar", 10, 6, 5, 6, 5, "wild", "natur"),
     C("Tyrannischer Teufelssaurier", "Ability_Druid_DemoralizingRoar", 7, 8, 6, 7, 5, "wild", "natur"),
-    -- Sonderkarte (69): für alle, die vor 2.0 schon Karten hatten – immer Holo
-    C("Greifenveteran", "Ability_Mount_Gryphon_01", 5, 5, 5, 4, 3, "wild"),
+    -- 69: Auge von C'Thun (früher Greifenveteran – Veteranen behalten die Nummer, als Holo)
+    C("Auge von C'Thun", "Spell_Shadow_EvilEye", 6, 6, 6, 5, 4, "qiraji"),
+    -- 70: C'Thun – uralt, A/A/A/A, nur durch Beschwörung (Paket 2)
+    C("C'Thun", "Spell_Shadow_EvilEye", 10, 10, 10, 10, 6, "qiraji"),
 }
-local NORMAL, LEGEND1, VET = 60, 61, 69
-CARDS[VET].special = true
+local VET, CTHUN = 69, 70
 -- Holo zeigt die Kreatur als 3D-Modell (DisplayID). Ohne Eintrag oder wenn das Modell
 -- nicht lädt, bleibt das Icon. Prüfen im Spiel: /tavernenzauber modelle
 local DISPLAY = {
@@ -155,6 +159,9 @@ local NPC = {
     [42] = 11490, [50] = 4046,
     [51] = 2671, [53] = 2673, [54] = 6235, [55] = 642, [56] = 3391, [57] = 6229, [58] = 7228, [59] = 7800,
     [67] = 6584, [68] = 6498,             -- König Mosh, Teufelssaurier
+    -- Ahn'Qiraj (Paket 2)
+    [1] = 15263, [23] = 15516, [31] = 15510, [40] = 15299, [43] = 15509, [46] = 15517, [49] = 15276, [60] = 15275,
+    [69] = 15589, [70] = 15727,
 }
 for id, n in pairs(NPC) do CARDS[id].npc = n end
 local function hasFigure(c) return c.display or c.npc end
@@ -166,10 +173,14 @@ local function loadFigure(m, c)
 end
 local FAMILY_ICON = { wild = I .. "Ability_Hunter_Pet_Wolf", drache = I .. "INV_Misc_Head_Dragon_Black",
     untot = I .. "Spell_Shadow_RaiseDead", element = I .. "Spell_Fire_Fire",
-    daemon = I .. "Spell_Shadow_SummonImp", mechanik = I .. "Trade_Engineering" }
+    daemon = I .. "Spell_Shadow_SummonImp", mechanik = I .. "Trade_Engineering", qiraji = MEDIA .. "Fam_Qiraji" }
+local QIRAJI = { 1, 23, 31, 40, 43, 46, 49, 60, 69 }
+local IS_QIRAJI = {}
+for _, id in ipairs(QIRAJI) do IS_QIRAJI[id] = true end
+IS_QIRAJI[CTHUN] = true
 
 -- 10 Starterkarten: grau/grün, gemischte Familien
-local START = { 1, 11, 21, 31, 41, 51, 4, 24, 35, 54 }
+local START = { 2, 11, 21, 32, 41, 51, 4, 24, 35, 54 }
 
 -- Paare: wirken, wenn beide Karten besessen und beide für dieselbe Seite auf dem Feld liegen
 local PAIRS = {
@@ -181,9 +192,8 @@ local PAIRS = {
       effect = "+1 auf alle Kanten. Gedrehte Karten bekommen −1." },
     { a = 67, b = 68, legend = true, kind = "diag", name = "Mosh & Teufelssaurier",
       effect = "+1 auf alle Kanten. Drehen auch diagonal (beide Kanten zur Ecke höher)." },
-    { a = 49, b = 9, kind = "plus", name = "Schattenpirscher & Schreckenswolf", effect = "+1 auf alle Kanten." },
-    { a = 40, b = 10, kind = "zap", name = "Sturmkrähe & Donnerechse",
-      effect = "Beim Legen: eine zufällige angrenzende Gegnerkarte −1." },
+    { a = 49, b = 60, kind = "twins", name = "Zwillingsimperatoren",
+      effect = "+1 auf alle Kanten. Wird einer umgedreht, dreht der andere (wenn benachbart) mit." },
     { a = 50, b = 39, kind = "bond", name = "Grimmtotem & Erdelementar",
       effect = "Können nicht zurückgedreht werden, solange sie nebeneinander liegen." },
 }
@@ -212,7 +222,7 @@ local WIRTE = {
     belm = { name = "Wirt Belm", icon = "INV_Misc_Head_Dwarf_01", theme = "Drachkin", rule = "gleich",
         deck = { 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 31, 34, 37, 41, 48 } },
     saelienne = { name = "Wirtin Saelienne", icon = "INV_Misc_Head_Elf_02", theme = "Elementare", rule = "kette",
-        deck = { 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 1, 15, 18, 24, 29 } },
+        deck = { 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 69, 15, 18, 24, 29 } },
 }
 local WIRT_KEYS = { "farley", "gryshka", "skindle", "kultist", "belm", "saelienne" }
 
@@ -252,7 +262,9 @@ local function TZ()
             db.tz.cards[VET] = true
             db.tz.holo[VET] = true
             db.tz.veteranNew = true
+            db.tz.veteran = true
         end
+        db.tzQiraji = true
         db.duellDeck, db.duellHand, db.duellHolo = nil, nil, nil
         db.duellWins, db.duellLosses, db.duellSkill = 0, 0, 0.3
         db.duellRulesSeen = nil
@@ -260,6 +272,13 @@ local function TZ()
     end
     tz = db.tz
     db.tzModels = db.tzModels or {}
+    if not db.tzQiraji then
+        -- Paket 2: neun Nummern sind jetzt Ahn'Qiraj. Besitz bleibt (gleiche Nummer); im Spiel
+        -- übernommene Figuren der alten Karten passen nicht mehr. Nr. 69 als Holo = Veteranengeschenk.
+        for _, id in ipairs(QIRAJI) do db.tzModels[id] = nil end
+        if tz.holo and tz.holo[VET] and tz.cards and tz.cards[VET] then tz.veteran = true end
+        db.tzQiraji = true
+    end
     for id, v in pairs(db.tzModels) do
         local c = CARDS[id]
         if c and type(v) == "table" and not c.userModel then
@@ -271,6 +290,12 @@ local function TZ()
     tz.splinters = tz.splinters or 0
     local today = Kit.today()
     if tz.day ~= today then tz.day, tz.dayNew = today, 0 end
+    -- C'Thun kommt von selbst, sobald alle 9 Ahn'Qiraj-Karten da sind
+    if not tz.cards[CTHUN] then
+        local all = true
+        for _, id in ipairs(QIRAJI) do if not tz.cards[id] then all = false end end
+        if all then tz.cards[CTHUN] = true; tz.whisper = true end
+    end
     return tz
 end
 
@@ -344,7 +369,7 @@ local function effValue(g, board, k, d)
     local e = g.elem and g.elem[k]
     if e then v = v + ((card.element == e) and 1 or -1) end
     local p = cellPair(board, k)
-    if p and (p.legend or p.kind == "plus") then v = v + 1 end
+    if p and (p.legend or p.kind == "plus" or p.kind == "twins") then v = v + 1 end
     if card.rarity == 3 then                 -- Rudel/Sippe: gleiche Familie angrenzend
         local n = neighbor(k, d)
         local o = n and board[n]
@@ -394,10 +419,18 @@ local function resolve(g, board, k, side, pick)
     local done = {}
     local function flip(n)
         if done[n] or board[n].owner == side or bonded(board, n) then return false end
+        -- Zwillingsimperatoren: wird einer umgedreht, dreht der benachbarte Zwilling mit
+        local twin
+        local tp = PAIR_OF[board[n].id]
+        if tp and tp.kind == "twins" then
+            local on, ka, kb = pairActive(board, board[n].owner, tp)
+            if on and adjacent(ka, kb) then twin = (ka == n) and kb or ka end
+        end
         board[n].owner = side
         done[n] = true
         info.flips[#info.flips + 1] = n
         if curse then board[n].mod = (board[n].mod or 0) - 1; info.cursed = true end
+        if twin and flip(twin) then info.pair = tp end
         return true
     end
     local first = {}
@@ -486,6 +519,54 @@ local function copyBoard(board)
     return o
 end
 
+-- C'Thun: Felder mit eigenen Ahn'Qiraj-Karten (Beschwörung braucht 3, einmal pro Spiel)
+local function summonCells(g, side)
+    local list = {}
+    if g.summoned and g.summoned[side] then return list end
+    for k = 1, 9 do
+        local c = g.board[k]
+        if c and c.owner == side and IS_QIRAJI[c.id] and c.id ~= CTHUN then list[#list + 1] = k end
+    end
+    return list
+end
+local function canSummon(g, side) return #summonCells(g, side) >= 3 end
+local function hasCThun(g, side)
+    for _, id in pairs(g.hand[side]) do if id == CTHUN then return true end end
+    return false
+end
+-- kann side noch etwas tun? (normale Karte + freies Feld, oder C'Thun beschwören)
+local function canMove(g, side)
+    local free = not boardFull(g)
+    for _, id in pairs(g.hand[side]) do
+        if id == CTHUN then
+            if canSummon(g, side) then return true end
+        elseif free then
+            return true
+        end
+    end
+    return false
+end
+-- Beschwörung: k = angeklicktes Ahn'Qiraj-Feld; die zwei schwächsten anderen verschwinden
+local function summonApply(board, k, side)
+    local others = {}
+    for q = 1, 9 do
+        local c = board[q]
+        if q ~= k and c and c.owner == side and IS_QIRAJI[c.id] and c.id ~= CTHUN then others[#others + 1] = q end
+    end
+    table.sort(others, function(a, b)
+        local pa, pb = power(board[a].id), power(board[b].id)
+        if pa ~= pb then return pa < pb end
+        return a < b
+    end)
+    local gone = { k }
+    for i = 1, 2 do
+        local q = others[i]
+        if q then gone[#gone + 1] = q; board[q] = nil end
+    end
+    board[k] = { id = CTHUN, owner = side, holo = true, mod = 0 }
+    return gone
+end
+
 ---------------------------------------------------------------------------
 -- Gegner: der Wirt rechnet jeden Zug mit allen Regeln durch
 ---------------------------------------------------------------------------
@@ -494,9 +575,17 @@ local function aiMove(g, side)
     local moves = {}
     local before = 0
     for k = 1, 9 do if g.board[k] and g.board[k].owner == side then before = before + 1 end end
+    -- Beschwörung verhindern: hat der Gegner C'Thun in der Hand und schon 2+ Ahn'Qiraj liegen,
+    -- sind seine Ahn'Qiraj-Karten besonders lohnende Ziele
+    local foe = (side == "red") and "blue" or "red"
+    local foeQ = {}
+    if hasCThun(g, foe) and not (g.summoned and g.summoned[foe]) then
+        local cells = summonCells(g, foe)
+        if #cells >= 2 then for _, k in ipairs(cells) do foeQ[k] = true end end
+    end
     for slot, id in pairs(g.hand[side]) do
         for k = 1, 9 do
-            if not g.board[k] then
+            if not g.board[k] and id ~= CTHUN then
                 local b2 = copyBoard(g.board)
                 b2[k] = { id = id, owner = side, mod = 0 }
                 resolve(g, b2, k, side, function() return 1 end)
@@ -510,6 +599,7 @@ local function aiMove(g, side)
                 end
                 -- der Wirt ist kein Großmeister: etwas Zufall im Urteil
                 local sc = gain * 100 - exposed - power(id) * 0.5 + rnd(25)
+                for q in pairs(foeQ) do if b2[q] and b2[q].owner == side then sc = sc + 60 end end
                 moves[#moves + 1] = { slot = slot, k = k, sc = sc }
             end
         end
@@ -746,6 +836,9 @@ holoTick:SetScript("OnUpdate", function(_, el)
         if m:IsVisible() then
             m.facing = (m.facing or 0) + el * 0.35
             m:SetFacing(m.facing)
+            if m.id == CTHUN and m.SetModelScale then      -- C'Thun pulsiert langsam
+                m:SetModelScale(1 + 0.07 * math.sin(now * 2.2))
+            end
             if m.animUntil and now > m.animUntil then
                 m.animUntil = nil
                 if m.SetAnimation then m:SetAnimation(ANIM_STAND) end
@@ -791,7 +884,7 @@ local function paint(f, id, owner, hidden, holo, eff)
     f.fam:SetTexture(MEDIA .. FAM_FILE[card.family]); f.fam:Show()
     if card.element then f.elem:SetTexture(MEDIA .. ELEM[card.element].file); f.elem:Show() else f.elem:Hide() end
     f.chain:SetShown(PAIR_OF[id] ~= nil)
-    f.seal:SetShown(card.special and true or false)
+    f.seal:SetShown(id == VET and tz and tz.veteran and true or false)
     setHolo(f, holo and true or false, id)
 end
 
@@ -822,7 +915,7 @@ local function snd(name)
 end
 
 local refresh, place, newGame, onNewButton
-local mod_toggleColl, mod_toggleRules
+local mod_toggleColl, mod_toggleRules, pvpChallenge
 
 -- großer Schriftzug über dem Feld (Effekte)
 local function flash(text, col)
@@ -975,38 +1068,104 @@ local function build()
     local b3 = win.bannerAg:CreateAnimation("Alpha"); b3:SetFromAlpha(1); b3:SetToAlpha(0); b3:SetDuration(0.5); b3:SetOrder(3)
     win.bannerAg:SetScript("OnFinished", function() win.banner:Hide() end)
 
-    -- Hände: links du, rechts der Wirt
+    -- C'Thun: Felder zum Beschwören leuchten rot
+    for k = 1, 9 do
+        local slot = win.cells[k]
+        local gl = CreateFrame("Frame", nil, slot)
+        gl:SetAllPoints()
+        gl:SetFrameLevel(slot.card:GetFrameLevel() + 7)
+        gl.t = gl:CreateTexture(nil, "OVERLAY")
+        gl.t:SetPoint("TOPLEFT", -4, 4); gl.t:SetPoint("BOTTOMRIGHT", 4, -4)
+        gl.t:SetColorTexture(0.9, 0.1, 0.25, 0.35)
+        gl.t:SetBlendMode("ADD")
+        local ag = gl:CreateAnimationGroup(); ag:SetLooping("BOUNCE")
+        local a = ag:CreateAnimation("Alpha"); a:SetFromAlpha(0.35); a:SetToAlpha(1); a:SetDuration(0.6)
+        gl.ag = ag
+        gl:Hide()
+        slot.glow = gl
+    end
+
+    -- C'Thun erscheint: Fenster kurz dunkel, rotes Auge
+    local dark = CreateFrame("Frame", nil, win)
+    dark:SetAllPoints()
+    dark:SetFrameLevel(win:GetFrameLevel() + 70)
+    dark.bg = dark:CreateTexture(nil, "BACKGROUND"); dark.bg:SetAllPoints(); dark.bg:SetColorTexture(0, 0, 0, 0.85)
+    dark.eye = dark:CreateTexture(nil, "ARTWORK")
+    dark.eye:SetSize(150, 150)
+    dark.eye:SetPoint("CENTER", win, "TOP", 0, -70 - (3 * S + 2 * G) / 2)
+    dark.eye:SetTexture(I .. "Spell_Shadow_EvilEye")
+    dark.eye:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    dark.eye:SetVertexColor(1, 0.2, 0.2)
+    if dark.eye.SetMask then dark.eye:SetMask("Interface\\CHARACTERFRAME\\TempPortraitAlphaMask") end
+    dark.glowEye = dark:CreateTexture(nil, "OVERLAY")
+    dark.glowEye:SetAllPoints(dark.eye)
+    dark.glowEye:SetTexture(MEDIA .. "Holo_Funkeln")
+    dark.glowEye:SetTexCoord(0, 0.25, 0, 0.25)
+    dark.glowEye:SetBlendMode("ADD"); dark.glowEye:SetVertexColor(1, 0.1, 0.1)
+    dark.word = txt(dark, 20, { 1, 0.25, 0.3 }, "THICKOUTLINE")
+    dark.word:SetPoint("TOP", dark.eye, "BOTTOM", 0, -6)
+    dark.word:SetText("C'THUN ERWACHT")
+    dark:SetAlpha(0)
+    dark:EnableMouse(false)
+    local dag = dark:CreateAnimationGroup()
+    local d1 = dag:CreateAnimation("Alpha"); d1:SetFromAlpha(0); d1:SetToAlpha(1); d1:SetDuration(0.35)
+    local d2 = dag:CreateAnimation("Alpha"); d2:SetFromAlpha(1); d2:SetToAlpha(1); d2:SetDuration(1.1); d2:SetOrder(2)
+    local d3 = dag:CreateAnimation("Alpha"); d3:SetFromAlpha(1); d3:SetToAlpha(0); d3:SetDuration(0.7); d3:SetOrder(3)
+    dag:SetScript("OnPlay", function() dark:Show() end)
+    dag:SetScript("OnFinished", function() dark:SetAlpha(0); dark:Hide() end)
+    dark:Hide()
+    win.dark, win.darkAg = dark, dag
+
+    -- Hände als Fächer: links du, rechts der Gegner. 7 Karten, sichtbarer Streifen 38 px;
+    -- die Karte unter der Maus und die gewählte rücken 14 px zum Brett und liegen oben.
+    local STRIP, HY = 38, -62
+    local base = win:GetFrameLevel() + 2
+    local function setLevel(f, L)
+        f:SetFrameLevel(L)
+        if f.model then f.model:SetFrameLevel(L + 1) end
+        f.holo:SetFrameLevel(L + 2)
+        f.top:SetFrameLevel(L + 3)
+    end
+    local function lay(f)
+        local up = f.hover or f.chosen
+        local dx = (f.side == "blue" and 1 or -1) * ((up and 14 or 0) + ((f.i % 2 == 0) and 8 or 0))
+        f:ClearAllPoints()
+        f:SetPoint(f.side == "blue" and "TOPLEFT" or "TOPRIGHT", (f.side == "blue" and 16 or -16) + dx,
+            HY - (f.i - 1) * STRIP)
+        setLevel(f, base + f.i * 5 + (up and 60 or 0))
+    end
+    win.layHand = lay
     win.hand = { blue = {}, red = {} }
-    for i = 1, 5 do
+    for i = 1, HAND do
         local hb = cardFrame(win, 62, true)
-        hb:SetPoint("TOPLEFT", 18 + ((i % 2 == 0) and 12 or 0), -58 - (i - 1) * 64)
-        hb:SetFrameLevel(win:GetFrameLevel() + i * 2)
-        hb:SetScript("OnClick", function()
-            if not game or game.turn ~= "blue" or game.over then return end
-            game.sel = (game.sel == i) and nil or i
-            snd("IG_MAINMENU_OPTION_CHECKBOX_ON")
-            refresh()
+        hb.side, hb.i = "blue", i
+        lay(hb)
+        hb:SetScript("OnClick", function(self)
+            if self.slot and win.onHandClick then win.onHandClick(self.slot) end
         end)
         hb:SetScript("OnEnter", function(self)
-            local id = game and game.hand.blue[i]
+            local id = self.slot and game and game.hand.blue[self.slot]
             if not id then return end
+            self.hover = true; lay(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            cardTooltip(id)
+            cardTooltip(id, id == CTHUN and { "Beschwörung: 3 eigene Ahn'Qiraj-Karten auf dem Feld, C'Thun wählen, "
+                .. "dann eine davon anklicken. Einmal pro Spiel.", 1, 0.3, 0.35 } or nil)
             GameTooltip:Show()
         end)
-        hb:SetScript("OnLeave", GameTooltip_Hide)
+        hb:SetScript("OnLeave", function(self) self.hover = nil; lay(self); GameTooltip:Hide() end)
         win.hand.blue[i] = hb
         local hr = cardFrame(win, 62, true)
-        hr:SetPoint("TOPRIGHT", -18 - ((i % 2 == 0) and 12 or 0), -58 - (i - 1) * 64)
-        hr:SetFrameLevel(win:GetFrameLevel() + i * 2)
+        hr.side, hr.i = "red", i
+        lay(hr)
         hr:SetScript("OnEnter", function(self)
-            local id = game and game.hand.red[i]
+            local id = self.slot and game and game.hand.red[self.slot]
             if not id or not game.open then return end
+            self.hover = true; lay(self)
             GameTooltip:SetOwner(self, "ANCHOR_LEFT")
             cardTooltip(id)
             GameTooltip:Show()
         end)
-        hr:SetScript("OnLeave", GameTooltip_Hide)
+        hr:SetScript("OnLeave", function(self) self.hover = nil; lay(self); GameTooltip:Hide() end)
         win.hand.red[i] = hr
     end
 
@@ -1023,7 +1182,7 @@ local function build()
         bt:SetScript("OnClick", fn)
         return bt
     end
-    win.newBtn = btn("NEUES DUELL", -150, 130, GREEN, function() onNewButton() end)
+    win.newBtn = btn("NEUES DUELL", -248, 112, GREEN, function() onNewButton() end)
     win.newBtn:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         if game and not game.over and game.ranked then
@@ -1040,8 +1199,20 @@ local function build()
         GameTooltip:Show()
     end)
     win.newBtn:SetScript("OnLeave", GameTooltip_Hide)
-    win.rulesBtn = btn("REGELN", 0, 130, YELL, function() mod_toggleRules() end)
-    win.collBtn = btn("SAMMLUNG", 150, 130, PINK, function() mod_toggleColl() end)
+    win.rulesBtn = btn("REGELN", -124, 112, YELL, function() mod_toggleRules() end)
+    win.collBtn = btn("SAMMLUNG", 0, 112, PINK, function() mod_toggleColl() end)
+    win.tutBtn = btn("ANLEITUNG", 124, 112, CYAN, function()
+        if GreifzeitRaetsel.duellTutorial then GreifzeitRaetsel.duellTutorial() end
+    end)
+    win.pvpBtn = btn("HERAUSFORDERN", 248, 112, ORANGE, function() if pvpChallenge then pvpChallenge() end end)
+    win.pvpBtn:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Duell gegen einen Spieler")
+        GameTooltip:AddLine("Spieler ins Ziel nehmen und klicken (oder /tavernenzauber duell <Name>). "
+            .. "Beide brauchen Greifzeit – Rätsel. Ihr spielt mit euren eigenen Sammlungen, ohne Beute.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    win.pvpBtn:SetScript("OnLeave", GameTooltip_Hide)
 
     -- Beute: 1 aus 3 verdeckten Karten
     local rw = CreateFrame("Frame", nil, win, "BackdropTemplate")
@@ -1076,11 +1247,15 @@ end
 
 local function paintColl()
     local c = win.coll
-    local normal, legend = 0, 0
-    for id in pairs(tz.cards) do
-        if id <= NORMAL then normal = normal + 1 elseif id < VET then legend = legend + 1 end
+    local normal, legend, nNormal = 0, 0, 0
+    for id, card in ipairs(CARDS) do
+        if card.rarity <= 4 then nNormal = nNormal + 1 end
+        if tz.cards[id] then
+            if card.rarity <= 4 then normal = normal + 1 elseif card.rarity == 5 then legend = legend + 1 end
+        end
     end
-    c.head:SetText(("SAMMLUNG  %d / %d  ·  LEGENDÄR %d / 8"):format(normal, NORMAL, legend))
+    c.head:SetText(("SAMMLUNG  %d / %d  ·  LEGENDÄR %d / 8%s"):format(normal, nNormal, legend,
+        tz.cards[CTHUN] and "  ·  |cffcc264dC'THUN|r" or ""))
     local wins = db.duellWins or 0
     local cap = math.min(4, 2 + math.floor(wins / 5))
     local nextIn = 5 - wins % 5
@@ -1112,41 +1287,56 @@ local function paintColl()
                 f.lock:Show()
             end
             f.sel:Hide()
-            if card.special then f:Hide() end
         end
     end
     c.hand:SetText(#tz.hand > 0
-        and ("Feste Hand: %d / 5 (Rest wird gelost) – Rechtsklick: alle raus"):format(#tz.hand)
-        or "Klick auf eine Karte: in deine feste Hand (bis 5). Sonst wird gelost.")
+        and ("Feste Hand: %d / " .. HAND .. " (Rest wird gelost) – Rechtsklick: alle raus"):format(#tz.hand)
+        or "Klick auf eine Karte: in deine feste Hand (bis " .. HAND .. "). Sonst wird gelost.")
 end
 
 local function buildColl()
     local c = CreateFrame("Frame", nil, win, "BackdropTemplate")
     c:SetPoint("TOPLEFT", 3, -3); c:SetPoint("BOTTOMRIGHT", -3, 44)
-    c:SetFrameLevel(win:GetFrameLevel() + 30)
+    c:SetFrameLevel(win:GetFrameLevel() + 110)
     c:SetBackdrop({ bgFile = WHITE8 })
     c:SetBackdropColor(0.05, 0.03, 0.02, 0.98)
     c:EnableMouse(true)
     c.head = txt(c, 18, PINK, "THICKOUTLINE"); c.head:SetPoint("TOP", 0, -10)
     c.info = txt(c, 11, CYAN); c.info:SetPoint("TOP", c.head, "BOTTOM", 0, -4)
-    local S, G = 40, 5
-    local x0 = 104
-    local y0 = -52
+    -- je Familie eine Reihe (nach Seltenheit), unten die Legendären und C'Thun
+    local S, G = 36, 4
+    local x0 = 150
+    local y0 = -50
+    local pos = {}
     for r, fam in ipairs(FAMILIES) do
         local lab = txt(c, 11, { 0.9, 0.85, 0.7 }, "OUTLINE")
         lab:SetPoint("RIGHT", c, "TOPLEFT", x0 - 8, y0 - (r - 1) * (S + G) - S / 2)
         lab:SetText(fam.name)
+        local ids = {}
+        for id, card in ipairs(CARDS) do
+            if card.family == fam.key and card.rarity <= 4 then ids[#ids + 1] = id end
+        end
+        table.sort(ids, function(a, b)
+            local ra, rb = CARDS[a].rarity, CARDS[b].rarity
+            if ra ~= rb then return ra < rb end
+            return a < b
+        end)
+        for col, id in ipairs(ids) do pos[id] = { r - 1, col - 1 } end
     end
+    local LR = #FAMILIES
     local lab = txt(c, 11, RAR_COL[5], "OUTLINE")
-    lab:SetPoint("RIGHT", c, "TOPLEFT", x0 - 8, y0 - 6 * (S + G) - S / 2)
+    lab:SetPoint("RIGHT", c, "TOPLEFT", x0 - 8, y0 - LR * (S + G) - S / 2)
     lab:SetText("Legendär")
+    local col = 0
+    for id, card in ipairs(CARDS) do
+        if card.rarity == 5 then pos[id] = { LR, col }; col = col + 1 end
+    end
+    pos[CTHUN] = { LR, col + 1 }
     c.cards = {}
     for id = 1, #CARDS do
-        local r, col
-        if id <= NORMAL then r, col = math.floor((id - 1) / 10), (id - 1) % 10
-        else r, col = 6, id - LEGEND1 + (id == VET and 1 or 0) end
+        local r, cx = pos[id][1], pos[id][2]
         local f = cardFrame(c, S)
-        f:SetPoint("TOPLEFT", x0 + col * (S + G), y0 - r * (S + G))
+        f:SetPoint("TOPLEFT", x0 + cx * (S + G), y0 - r * (S + G))
         f:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         f:SetScript("OnClick", function(_, b)
             local card = CARDS[id]
@@ -1167,7 +1357,7 @@ local function buildColl()
             else
                 local h = inHand(id)
                 if h then table.remove(tz.hand, h)
-                elseif #tz.hand < 5 then tz.hand[#tz.hand + 1] = id end
+                elseif #tz.hand < HAND then tz.hand[#tz.hand + 1] = id end
             end
             paintColl()
         end)
@@ -1181,6 +1371,12 @@ local function buildColl()
                     GameTooltip:AddLine(("Umschalt-Klick: zur Holo-Karte aufwerten (10 Splitter, du hast %d)")
                         :format(tz.splinters), 1, 0.82, 0.3, true)
                 end
+            elseif id == CTHUN then
+                cardTooltip(id)
+                local have = 0
+                for _, q in ipairs(QIRAJI) do if tz.cards[q] then have = have + 1 end end
+                GameTooltip:AddLine(("Besitze alle 9 Ahn'Qiraj-Karten (%d / 9) – dann beginnt das Flüstern …"):format(have),
+                    1, 0.3, 0.35, true)
             elseif card.rarity == 5 then
                 cardTooltip(id)
                 GameTooltip:AddLine(("Freischalten: Klick für 40 Splitter (du hast %d)"):format(tz.splinters), 1, 0.82, 0.3, true)
@@ -1207,8 +1403,10 @@ end
 ---------------------------------------------------------------------------
 local RULES = {
     "|cffffd100So geht's|r",
-    "Abwechselnd eine Karte aufs 3×3-Feld. Ist deine Zahl an der gemeinsamen Kante |cff7fff7fhöher|r,",
-    "wird die Nachbarkarte deine. Feld voll: Karten auf dem Feld + in der Hand zählen.",
+    "Jeder hat 7 Karten. Abwechselnd eine aufs 3×3-Feld. Ist deine Zahl an der gemeinsamen Kante",
+    "|cff7fff7fhöher|r, wird die Nachbarkarte deine. Feld voll: Karten auf dem Feld + in der Hand zählen.",
+    "|cffcc264dC'Thun|r (alle 9 Ahn'Qiraj-Karten gesammelt): liegen 3 deiner Ahn'Qiraj-Karten, C'Thun wählen",
+    "und eine davon anklicken – sie opfern sich, C'Thun (A/A/A/A) erscheint. Einmal pro Spiel.",
     " ",
     "|cffffd100Hausregeln|r – jeder Wirt hat eine, sie steht unter dem Feld:",
     "•  |cffffffffGleich|r: Zwei oder mehr Kanten genau gleich wie die Nachbarn → diese drehen.",
@@ -1225,14 +1423,14 @@ local RULES = {
     "•  Neustarts pro Flug: 1, ab 2 Minuten Flugzeit 2. Aufgeben zählt als Niederlage.",
     "•  Nach jedem Duell kommt von selbst der nächste Gegner – passend zur Zone unter dir.",
     " ",
-    "|cffffd100Stufen|r  |cff9e9e9egrau|r · |cff40d959grün|r · |cff338cffblau|r · |cffb861fflila|r · |cffff8c1alegendär|r",
+    "|cffffd100Stufen|r  |cff9e9e9egrau|r · |cff40d959grün|r · |cff338cffblau|r · |cffb861fflila|r · |cffff8c1alegendär|r · |cffcc264duralt|r",
     "Alle 5 Siege spielt der Wirt eine Stufe höher.",
 }
 
 local function buildRules()
     local r = CreateFrame("Frame", nil, win, "BackdropTemplate")
     r:SetPoint("TOPLEFT", 3, -3); r:SetPoint("BOTTOMRIGHT", -3, 44)
-    r:SetFrameLevel(win:GetFrameLevel() + 32)
+    r:SetFrameLevel(win:GetFrameLevel() + 115)
     r:SetBackdrop({ bgFile = WHITE8 })
     r:SetBackdropColor(0.05, 0.03, 0.02, 0.98)
     r:EnableMouse(true)
@@ -1327,17 +1525,51 @@ refresh = function()
             slot.elemBig:Hide(); slot.elemSmall:Hide()
         end
     end
-    for i = 1, 5 do
+    -- Hand zusammengeschoben anzeigen (gelegte Karten hinterlassen keine Lücke)
+    local function slots(h)
+        local s = {}
+        for i = 1, HAND do if h[i] then s[#s + 1] = i end end
+        return s
+    end
+    local sb, sr = slots(game.hand.blue), slots(game.hand.red)
+    local blueHolo = game.blueHolo or tz.holo
+    for i = 1, HAND do
         local hb = win.hand.blue[i]
-        local id = game.hand.blue[i]
-        paint(hb, id, "blue", nil, id and tz.holo[id])
-        hb.sel:SetShown(game.sel == i)
-        local rid = game.hand.red[i]
-        paint(win.hand.red[i], rid, "red", not game.open, rid and game.redHolo[rid])
+        local slot = sb[i]
+        local id = slot and game.hand.blue[slot]
+        hb.slot = slot
+        paint(hb, id, "blue", nil, id and blueHolo[id])
+        hb.chosen = slot ~= nil and game.sel == slot
+        hb.sel:SetShown(hb.chosen)
+        if not id then hb.hover = nil end
+        win.layHand(hb)
+        local hr = win.hand.red[i]
+        local rslot = sr[i]
+        local rid = rslot and game.hand.red[rslot]
+        hr.slot = rslot
+        paint(hr, rid, "red", not game.open, rid and game.redHolo[rid])
+        if not rid then hr.hover = nil end
+        win.layHand(hr)
+    end
+    -- Beschwörungsfelder
+    local glow = {}
+    if game.sel and game.hand.blue[game.sel] == CTHUN and game.turn == "blue" and not game.over then
+        for _, k in ipairs(summonCells(game, "blue")) do glow[k] = true end
+    end
+    for k = 1, 9 do
+        local gl = win.cells[k].glow
+        if glow[k] then if not gl:IsShown() then gl:Show(); gl.ag:Play() end
+        elseif gl:IsShown() then gl.ag:Stop(); gl:Hide() end
     end
     local ri = RULES_INFO[game.rule]
     local mode = game.ranked and "|cff7fff7fIM FLUG – mit Beute|r" or "|cffff9933ÜBUNG (am Boden) – keine Beute|r"
-    win.rule:SetText(("Hausregel: |cffffffff%s|r · %s · %s"):format(ri[1], WIRTE[game.wirtKey].theme, mode))
+    local theme = WIRTE[game.wirtKey].theme
+    if game.pvp then
+        mode = "|cffffd100SPIELER-DUELL – ohne Beute|r"
+        theme = (game.turn == "blue" and not game.over) and "|cff7fff7fdu bist dran|r"
+            or (not game.over and ("|cffff6060" .. game.wirt .. " ist dran|r") or "vorbei")
+    end
+    win.rule:SetText(("Hausregel: |cffffffff%s|r · %s · %s"):format(ri[1], theme, mode))
     -- Schild der Hausregel (Verdeckt = Schild „Offen“ abgedunkelt mit Schloss)
     local sh = game.rule == "verdeckt" and "offen" or game.rule
     win.shield:SetTexture(MEDIA .. "Schild_" .. sh:sub(1, 1):upper() .. sh:sub(2))
@@ -1346,7 +1578,9 @@ refresh = function()
     win.shieldLock:SetShown(game.rule == "verdeckt")
     win.msg:SetText(game.say or "")
     if game.over then
-        win.newBtn.label:SetText("WEITER")
+        win.newBtn.label:SetText(game.pvp and "ZUM WIRT" or "WEITER")
+    elseif game.pvp then
+        win.newBtn.label:SetText("AUFGEBEN")
     elseif game.ranked then
         local fr = flightRec()
         local left = fr and (restartsAllowed(fr) - fr.r) or 0
@@ -1409,6 +1643,7 @@ local function showReward(g)
         local id = three[i]
         local holo = g.redHolo[id]
         local res = grant(id, holo)
+        TZ()                                  -- C'Thun-Prüfung (alle 9 Ahn'Qiraj?)
         for j = 1, 3 do
             paint(rw.cards[j], three[j], nil, false, g.redHolo[three[j]])
             rw.cards[j]:SetAlpha(j == i and 1 or 0.4)
@@ -1445,6 +1680,26 @@ end
 local function finish(g)
     g.over = true
     local b, r = score(g)
+    if g.pvp then
+        -- Spieler-Duell: eigene Bilanz, keine Beute, kein automatischer nächster Gegner
+        db.tzPvp = db.tzPvp or { w = 0, l = 0, d = 0 }
+        local res = g.pvp.result or (b > r and "w" or (b < r and "l" or "d"))
+        db.tzPvp[res] = (db.tzPvp[res] or 0) + 1
+        if res == "w" then
+            snd("UI_QUEST_ROLLING_FORWARD_01"); banner("Banner_Sieg")
+            g.say = g.pvp.result and (g.wirt .. " gibt auf. Sieg!")
+                or ("Sieg gegen %s, %d : %d!"):format(g.wirt, b, r)
+        elseif res == "l" then
+            snd("IG_QUEST_FAILED"); banner("Banner_Niederlage")
+            g.say = g.pvp.result and "Du gibst auf." or ("%s gewinnt %d : %d. Revanche?"):format(g.wirt, r, b)
+        else
+            snd("IG_QUEST_LOG_ABANDON_QUEST")
+            g.say = ("Unentschieden gegen %s."):format(g.wirt)
+        end
+        g.say = g.say .. (" |cffaaaaaa(Spieler-Duelle: %d Siege, %d Niederlagen)|r"):format(db.tzPvp.w, db.tzPvp.l)
+        refresh()
+        return
+    end
     if b > r then
         snd("UI_QUEST_ROLLING_FORWARD_01")
         if g.ranked then
@@ -1475,34 +1730,18 @@ local function finish(g)
     scheduleNext(g, 4)
 end
 
-local function doMove(who, slot, k)
-    local g = game
-    local id = g.hand[who][slot]
-    g.hand[who][slot] = nil
-    local isHolo = (who == "blue" and tz.holo[id]) or (who == "red" and g.redHolo[id]) or nil
-    g.board[k] = { id = id, owner = who, holo = isHolo, mod = 0 }
-    local info = resolve(g, g.board, k, who)
-    local n = #info.flips
-    local name = CARDS[id][1]
-    snd("IG_ABILITY_ICON_DROP")
-    if n > 0 then
-        C_Timer.After(0.15, function() snd(who == "blue" and "LOOT_WINDOW_COIN_SOUND" or "IG_PLAYER_INVITE_DECLINE") end)
-        g.say = (who == "blue" and "Dein %s schnappt sich %d %s!" or "Der Wirt: %s holt %d %s.")
-            :format(name, n, n == 1 and "Karte" or "Karten")
-    else
-        g.say = (who == "blue" and "Du legst %s." or "Der Wirt legt %s."):format(name)
-    end
-    eventText(info, who)
-    -- Holo-Figuren: Angriff beim Legen, Treffer bei den Umgedrehten
-    C_Timer.After(0.05, function()
-        if game ~= g or not win then return end
-        playAnim(win.cells[k].card, ANIM_ATTACK, 1.4)
-        for _, q in ipairs(info.flips) do playAnim(win.cells[q].card, ANIM_HIT, 1.0) end
-    end)
+local doMove
+
+-- Wer ist dran? Normal abwechselnd; kann eine Seite nichts tun, zieht die andere weiter.
+-- Feld voll oder keiner kann mehr → Ende.
+local function nextTurn(g, who)
     if boardFull(g) then finish(g) return end
-    g.turn = (who == "blue") and "red" or "blue"
+    local other = (who == "blue") and "red" or "blue"
+    if canMove(g, other) then g.turn = other
+    elseif canMove(g, who) then g.turn = who
+    else finish(g) return end
     refresh()
-    if g.turn == "red" then
+    if g.turn == "red" and not g.pvp then
         C_Timer.After(0.8, function()
             if game ~= g or g.over or g.turn ~= "red" then return end
             local m = aiMove(g)
@@ -1511,14 +1750,97 @@ local function doMove(who, slot, k)
     end
 end
 
+local function summonFx()
+    if not win then return end
+    win.darkAg:Stop(); win.darkAg:Play()
+    snd("RAID_BOSS_EMOTE_WARNING")
+    snd("UI_RAID_BOSS_WHISPER_WARNING")
+end
+
+doMove = function(who, slot, k)
+    local g = game
+    local id = g.hand[who][slot]
+    if not id then return end
+    g.hand[who][slot] = nil
+    if g.pvp and who == "blue" and g.pvp.send then g.pvp.send(slot, k) end
+    local foeName = g.pvp and g.wirt or "Der Wirt"
+    local info
+    if id == CTHUN then
+        g.summoned = g.summoned or {}
+        g.summoned[who] = true
+        summonApply(g.board, k, who)
+        info = resolve(g, g.board, k, who)
+        summonFx()
+        local n = #info.flips
+        g.say = ("%s C'THUN! Drei Ahn'Qiraj-Karten opfern sich%s"):format(
+            who == "blue" and "Du beschwörst" or (foeName .. " beschwört"),
+            n > 0 and (" – " .. n .. " " .. (n == 1 and "Karte" or "Karten") .. " fallen ihm zu.") or ".")
+    else
+        local isHolo = (who == "blue" and (g.blueHolo or tz.holo)[id]) or (who == "red" and g.redHolo[id]) or nil
+        g.board[k] = { id = id, owner = who, holo = isHolo, mod = 0 }
+        info = resolve(g, g.board, k, who)
+        local n = #info.flips
+        local name = CARDS[id][1]
+        snd("IG_ABILITY_ICON_DROP")
+        if n > 0 then
+            C_Timer.After(0.15, function() snd(who == "blue" and "LOOT_WINDOW_COIN_SOUND" or "IG_PLAYER_INVITE_DECLINE") end)
+            g.say = (who == "blue" and "Dein %s schnappt sich %d %s!" or (foeName .. ": %s holt %d %s."))
+                :format(name, n, n == 1 and "Karte" or "Karten")
+        else
+            g.say = (who == "blue" and "Du legst %s." or (foeName .. " legt %s.")):format(name)
+        end
+    end
+    eventText(info, who)
+    -- Holo-Figuren: Angriff beim Legen, Treffer bei den Umgedrehten
+    C_Timer.After(0.05, function()
+        if game ~= g or not win then return end
+        playAnim(win.cells[k].card, ANIM_ATTACK, 1.4)
+        for _, q in ipairs(info.flips) do playAnim(win.cells[q].card, ANIM_HIT, 1.0) end
+    end)
+    nextTurn(g, who)
+end
+
+-- Klick auf eine eigene Handkarte
+local function handClick(slot)
+    local g = game
+    if not g or g.turn ~= "blue" or g.over then return end
+    local id = g.hand.blue[slot]
+    if not id then return end
+    if id == CTHUN and g.sel ~= slot then
+        local have = #summonCells(g, "blue")
+        if have < 3 then
+            g.say = ("C'Thun braucht 3 eigene Ahn'Qiraj-Karten auf dem Feld (du hast %d)."):format(have)
+            refresh()
+            return
+        end
+        g.say = "C'Thun: Klick auf eine deiner leuchtenden Ahn'Qiraj-Karten."
+    end
+    g.sel = (g.sel == slot) and nil or slot
+    snd("IG_MAINMENU_OPTION_CHECKBOX_ON")
+    refresh()
+end
+
 place = function(k)
-    if not game or game.over or game.turn ~= "blue" or game.board[k] then return end
-    if not game.sel or not game.hand.blue[game.sel] then
+    if not game or game.over or game.turn ~= "blue" then return end
+    local s = game.sel
+    if s and game.hand.blue[s] == CTHUN then
+        local ok = false
+        for _, q in ipairs(summonCells(game, "blue")) do if q == k then ok = true end end
+        if not ok or not canSummon(game, "blue") then
+            game.say = "C'Thun: Klick auf eine deiner leuchtenden Ahn'Qiraj-Karten."
+            refresh()
+            return
+        end
+        game.sel = nil
+        doMove("blue", s, k)
+        return
+    end
+    if game.board[k] then return end
+    if not s or not game.hand.blue[s] then
         game.say = "Erst links eine Karte wählen, dann ein Feld."
         refresh()
         return
     end
-    local s = game.sel
     game.sel = nil
     doMove("blue", s, k)
 end
@@ -1526,18 +1848,18 @@ end
 ---------------------------------------------------------------------------
 -- Neues Spiel
 ---------------------------------------------------------------------------
--- Hand des Wirts: 5 aus seinem Themendeck, etwa so stark wie deine Hand,
+-- Hand des Wirts: 7 aus seinem Themendeck, etwa so stark wie deine Hand,
 -- begrenzt auf die Stufe (alle 5 Siege eine höher). Ein Köder, den du noch nicht hast.
 local function wirtHand(w, blue)
     local wins = db.duellWins or 0
     local cap = math.min(4, 2 + math.floor(wins / 5))
     local mySum = 0
-    for _, id in ipairs(blue) do mySum = mySum + power(id) end
+    for _, id in ipairs(blue) do mySum = mySum + (id == CTHUN and 20 or power(id)) end
     local skill = db.duellSkill or 0.3
     local target = mySum * (0.86 + 0.18 * skill)
     local pool = {}
     for _, id in ipairs(w.deck) do if CARDS[id].rarity <= cap then pool[#pool + 1] = id end end
-    if #pool < 5 then pool = {} for _, id in ipairs(w.deck) do pool[#pool + 1] = id end end
+    if #pool < HAND then pool = {} for _, id in ipairs(w.deck) do pool[#pool + 1] = id end end
     local used, red = {}, {}
     local bait
     local miss = {}
@@ -1553,8 +1875,8 @@ local function wirtHand(w, blue)
     end
     red[1], used[bait] = bait, true
     local sum = power(bait)
-    for i = 2, 5 do
-        local want = (target - sum) / (6 - i)
+    for i = 2, HAND do
+        local want = (target - sum) / (HAND + 1 - i)
         local bestId, bestD
         for _, id in ipairs(pool) do
             if not used[id] then
@@ -1575,7 +1897,7 @@ local function playerHand()
     end
     for id in pairs(tz.cards) do if not fixed[id] then pool[#pool + 1] = id end end
     table.sort(pool)
-    while #blue < 5 and #pool > 0 do blue[#blue + 1] = table.remove(pool, rnd(#pool)) end
+    while #blue < HAND and #pool > 0 do blue[#blue + 1] = table.remove(pool, rnd(#pool)) end
     return blue
 end
 
@@ -1607,6 +1929,7 @@ newGame = function()
         .. (" Hausregel |cffffffff%s|r: %s"):format(ri[1], ri[2])
     if next(redHolo) and g.open then g.say = g.say .. " |cffffd100Holo-Karte dabei!|r" end
     if not win then build() end
+    win.onHandClick = handClick
     win:Show()
     win.reward:Hide()
     for j = 1, 3 do win.reward.cards[j]:SetAlpha(1) end
@@ -1615,15 +1938,26 @@ newGame = function()
     setFaces(g)
     refresh()
     flash(ri[1]:upper(), YELL)
-    -- nach dem Umbau einmal die Regeln zeigen
-    if not db.duellRulesSeen then
+    -- einmal die Comic-Anleitung (statt der Regeln), sonst nach dem Umbau einmal die Regeln
+    if not db.tzTutorialSeen and GreifzeitRaetsel.duellTutorial then
+        db.duellRulesSeen = true
+        GreifzeitRaetsel.duellTutorial()
+    elseif not db.duellRulesSeen then
         db.duellRulesSeen = true
         mod_toggleRules()
+    end
+    do
         if tz.veteranNew then
             tz.veteranNew = nil
-            g.say = "Tavernenzauber 2.0: Alle fangen neu an. Für deine alte Sammlung: der HOLO-„Greifenveteran“!"
+            g.say = "Tavernenzauber 2.0: Alle fangen neu an. Für deine alte Sammlung: das HOLO-„Auge von C'Thun“ mit Veteranensiegel!"
             refresh()
         end
+    end
+    if tz.whisper then
+        tz.whisper = nil
+        g.say = "|cffcc264dDas Flüstern beginnt …|r Alle 9 Ahn'Qiraj-Karten sind dein – C'Thun ist in deiner Sammlung."
+        summonFx()
+        refresh()
     end
     if g.turn == "red" then
         C_Timer.After(0.9, function()
@@ -1640,6 +1974,13 @@ onNewButton = function()
     if not g or g.over then
         if g and g.picking then return end
         newGame()
+        return
+    end
+    if g.pvp then
+        -- Spieler-Duell aufgeben
+        g.pvp.result = "l"
+        if g.pvp.resign then g.pvp.resign() end
+        finish(g)
         return
     end
     if g.ranked then
@@ -1662,13 +2003,243 @@ end
 local function open()
     TZ()
     db.last = "duell"
-    if not win or not game or game.over then
+    if win and game and game.pvp then
+        win:Show(); refresh()          -- Spieler-Duell (auch beendet) stehen lassen
+    elseif not win or not game or game.over then
         newGame()
     elseif not game.ranked and flying() then
         newGame()                     -- Übungsrunde vom Boden: im Flug frisch mit Beute
     else
         win:Show(); refresh()
     end
+end
+
+---------------------------------------------------------------------------
+-- Spieler-Duell: zwei Spieler mit dem Addon, Nachrichten per Addon-Flüstern
+--   INV;ver;nonce  →  ACC;nonce;hand  (oder DEC;nonce;grund)
+--   GO;nonce;handHerausforderer;handGast;regel;elemente;wer   →  beide spielen
+--   MV;nonce;nr;platz;feld · RES;nonce (aufgegeben)
+-- Jede Seite sieht sich selbst blau. Platz = Nummer in der Hand des Absenders.
+---------------------------------------------------------------------------
+local function say(m) print("|cffffd100Tavernenzauber:|r " .. m) end
+local PREFIX, PVER = "TZDuell", 1
+local pv = {}                                 -- pv.out = offene Herausforderung, pv.inc = erhaltene
+local PVP_RULES = { "offen", "gleich", "kette", "sturz", "verdeckt" }
+
+local function plain(name)
+    if not name or (issecretvalue and issecretvalue(name)) then return nil end
+    return Ambiguate and Ambiguate(name, "none") or name
+end
+local function sendTo(to, ...)
+    if not (C_ChatInfo and C_ChatInfo.SendAddonMessage) then return end
+    C_ChatInfo.SendAddonMessage(PREFIX, table.concat({ ... }, ";"), "WHISPER", to)
+end
+local function encHand(ids, holo)
+    local t = {}
+    for i = 1, HAND do
+        local id = ids[i]
+        if id then t[#t + 1] = id .. ((holo and holo[id]) and "h" or "") end
+    end
+    return table.concat(t, ",")
+end
+local function decHand(s)
+    local ids, holo = {}, {}
+    for part in (s or ""):gmatch("[^,]+") do
+        local id, h = part:match("^(%d+)(h?)$")
+        id = tonumber(id)
+        if not id or not CARDS[id] or #ids >= HAND then return nil end
+        ids[#ids + 1] = id
+        if h == "h" then holo[id] = true end
+    end
+    if #ids == 0 then return nil end
+    return ids, holo
+end
+local function encElem(elem)
+    local t = {}
+    for k = 1, 9 do if elem[k] then t[#t + 1] = k .. elem[k]:sub(1, 2) end end
+    return table.concat(t, ",")
+end
+local function decElem(s)
+    local e, map = {}, { fe = "feuer", fr = "frost", na = "natur" }
+    for k, el in (s or ""):gmatch("(%d)(%a%a)") do
+        k = tonumber(k)
+        if k and k >= 1 and k <= 9 and map[el] then e[k] = map[el] end
+    end
+    return e
+end
+local function pvpSay(text)
+    if game and win and win:IsShown() then game.say = text; refresh() end
+    say(text)
+end
+
+-- Spiel aufbauen (beide Seiten gleich, nur blau/rot getauscht)
+local function startPvp(o)
+    TZ()
+    local g = { board = {}, hand = { blue = o.mine, red = o.theirs }, redStart = {}, redHolo = o.theirHolo,
+        blueHolo = o.myHolo, wirtKey = "farley", rule = o.rule, open = o.rule ~= "verdeckt", elem = o.elem,
+        ranked = false, turn = o.iStart and "blue" or "red", wirt = o.foeShort }
+    local nr = 0
+    g.pvp = {
+        foe = o.foe, nonce = o.nonce,
+        send = function(slot, k) nr = nr + 1; sendTo(o.foe, "MV", o.nonce, nr, slot, k) end,
+        resign = function() sendTo(o.foe, "RES", o.nonce) end,
+    }
+    game = g
+    if not win then build() end
+    win.onHandClick = handClick
+    win:Show()
+    win.reward:Hide()
+    if win.coll and win.coll:IsShown() then mod_toggleColl() end
+    if win.rules and win.rules:IsShown() then mod_toggleRules() end
+    -- Gesichter
+    SetPortraitTexture(win.pBlue.tex, "player")
+    win.nBlue:SetText("DU")
+    local tn = UnitExists("target") and UnitIsPlayer("target") and plain(GetUnitName and GetUnitName("target", true) or UnitName("target"))
+    if tn and tn == o.foeShort then
+        SetPortraitTexture(win.pRed.tex, "target"); win.pRed.tex:SetTexCoord(0, 1, 0, 1)
+    else
+        win.pRed.tex:SetTexture(I .. "Achievement_PVP_A_01"); win.pRed.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    end
+    win.nRed:SetText(o.foeShort:upper())
+    local ri = RULES_INFO[g.rule]
+    g.say = (g.turn == "blue" and "Spieler-Duell gegen %s – du fängst an." or "Spieler-Duell gegen %s – %s fängt an.")
+        :format(o.foeShort, o.foeShort) .. (" Hausregel |cffffffff%s|r: %s"):format(ri[1], ri[2])
+    refresh()
+    flash("DUELL!", ORANGE)
+    snd("READY_CHECK")
+end
+
+pvpChallenge = function(name)
+    TZ()
+    if game and game.pvp and not game.over then pvpSay("Erst das laufende Spieler-Duell beenden.") return end
+    if not name or name == "" then
+        if UnitExists("target") and UnitIsPlayer("target") and not UnitIsUnit("target", "player") then
+            name = GetUnitName and GetUnitName("target", true) or UnitName("target")
+        end
+    end
+    name = plain(name)
+    if not name or name == "" then
+        pvpSay("Nimm einen Spieler ins Ziel (oder /tavernenzauber duell <Name>).")
+        return
+    end
+    local nonce = tostring(math.random(100000, 999999))
+    pv.out = { to = name, nonce = nonce }
+    sendTo(name, "INV", PVER, nonce)
+    pvpSay(("Herausforderung an %s geschickt … (beide brauchen Greifzeit – Rätsel)"):format(name))
+    C_Timer.After(45, function()
+        if pv.out and pv.out.nonce == nonce then
+            pv.out = nil
+            pvpSay(("%s antwortet nicht – vielleicht fehlt das Addon oder es ist zu alt."):format(name))
+        end
+    end)
+end
+
+local function acceptInvite()
+    local inc = pv.inc
+    if not inc then return end
+    TZ()
+    local mine = playerHand()
+    inc.hand = mine
+    sendTo(inc.from, "ACC", inc.nonce, encHand(mine, tz.holo))
+    C_Timer.After(30, function() if pv.inc == inc then pv.inc = nil end end)
+    say("Angenommen – warte auf " .. inc.short .. " …")
+end
+local function declineInvite(why)
+    local inc = pv.inc
+    if not inc then return end
+    pv.inc = nil
+    sendTo(inc.from, "DEC", inc.nonce, why or "nein")
+end
+if StaticPopupDialogs then
+    StaticPopupDialogs.TAVERNENZAUBER_DUELL = {
+        text = "|cffffd100Tavernenzauber|r\n\n%s fordert dich zum Kartenduell heraus!",
+        button1 = "Annehmen", button2 = "Ablehnen",
+        OnAccept = function() acceptInvite() end,
+        OnCancel = function(_, _, reason) declineInvite(reason == "timeout" and "zeit" or "nein") end,
+        timeout = 40, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+    }
+end
+
+local function onAddonMsg(text, from)
+    local short = plain(from)
+    if not short then return end
+    local f = {}
+    for part in (text .. ";"):gmatch("([^;]*);") do f[#f + 1] = part end
+    local cmd, nonce = f[1], f[3]
+    if cmd == "INV" then
+        nonce = f[3]
+        if tonumber(f[2]) ~= PVER then sendTo(from, "DEC", nonce, "version") return end
+        if (game and game.pvp and not game.over) or pv.inc then sendTo(from, "DEC", nonce, "besetzt") return end
+        pv.inc = { from = from, short = short, nonce = nonce }
+        if StaticPopup_Show then StaticPopup_Show("TAVERNENZAUBER_DUELL", short)
+        else acceptInvite() end
+        snd("READY_CHECK")
+        return
+    end
+    nonce = f[2]
+    if cmd == "ACC" and pv.out and pv.out.nonce == nonce and pv.out.to == short then
+        pv.out = nil
+        local theirs, theirHolo = decHand(f[3])
+        if not theirs then return end
+        TZ()
+        local mine = playerHand()
+        local rule = PVP_RULES[rnd(#PVP_RULES)]
+        local elem, free = {}, { 1, 2, 3, 4, 5, 6, 7, 8, 9 }
+        for _ = 1, rnd(2) do elem[table.remove(free, rnd(#free))] = ELEM_KEYS[rnd(#ELEM_KEYS)] end
+        local iStart = rnd(2) == 1
+        sendTo(from, "GO", nonce, encHand(mine, tz.holo), f[3], rule, encElem(elem), iStart and "h" or "g")
+        local myHolo = {}
+        for _, id in ipairs(mine) do if tz.holo[id] then myHolo[id] = true end end
+        startPvp({ foe = from, foeShort = short, nonce = nonce, mine = mine, myHolo = myHolo,
+            theirs = theirs, theirHolo = theirHolo, rule = rule, elem = elem, iStart = iStart })
+    elseif cmd == "DEC" and pv.out and pv.out.nonce == nonce then
+        pv.out = nil
+        local why = ({ version = "hat eine andere Addon-Version", besetzt = "spielt gerade schon",
+            zeit = "hat nicht reagiert" })[f[3]] or "lehnt ab"
+        pvpSay(("%s %s."):format(short, why))
+    elseif cmd == "GO" and pv.inc and pv.inc.nonce == nonce and pv.inc.short == short then
+        local inc = pv.inc
+        pv.inc = nil
+        local theirs, theirHolo = decHand(f[3])
+        local mine, myHolo = decHand(f[4])
+        if not (theirs and mine) or not RULES_INFO[f[5]] then return end
+        startPvp({ foe = from, foeShort = short, nonce = nonce, mine = mine, myHolo = myHolo,
+            theirs = theirs, theirHolo = theirHolo, rule = f[5], elem = decElem(f[6]), iStart = f[7] == "g" })
+    elseif (cmd == "MV" or cmd == "RES") and game and game.pvp and not game.over
+        and game.pvp.nonce == nonce and plain(game.pvp.foe) == short then
+        local g = game
+        if cmd == "RES" then
+            g.pvp.result = "w"
+            finish(g)
+            return
+        end
+        local slot, k = tonumber(f[4]), tonumber(f[5])
+        local id = slot and g.hand.red[slot]
+        local ok = g.turn == "red" and id and k and k >= 1 and k <= 9
+        if ok and id == CTHUN then
+            ok = false
+            for _, q in ipairs(summonCells(g, "red")) do if q == k then ok = true end end
+            ok = ok and canSummon(g, "red")
+        elseif ok then
+            ok = not g.board[k]
+        end
+        if not ok then
+            g.pvp.result = "d"
+            g.over = true
+            pvpSay("Die Züge passen nicht mehr zusammen – Duell abgebrochen (zählt nicht).")
+            return
+        end
+        doMove("red", slot, k)
+    end
+end
+
+do
+    if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then C_ChatInfo.RegisterAddonMessagePrefix(PREFIX) end
+    local ev = CreateFrame("Frame")
+    ev:RegisterEvent("CHAT_MSG_ADDON")
+    ev:SetScript("OnEvent", function(_, _, prefix, text, _, from)
+        if prefix == PREFIX and type(text) == "string" then onAddonMsg(text, from) end
+    end)
 end
 
 -- Prüfansicht für die 3D-Figuren der Holo-Karten: /tavernenzauber modelle
@@ -1710,7 +2281,6 @@ GreifzeitRaetsel = GreifzeitRaetsel or { open = {} }
 GreifzeitRaetsel.open.duell = open
 SLASH_TAVERNENZAUBER1 = "/tavernenzauber"
 SlashCmdList = SlashCmdList or {}
-local function say(m) print("|cffffd100Tavernenzauber:|r " .. m) end
 
 -- Karte zu einem Namen (genau, sonst eindeutiger Teil des Namens)
 local function findCard(name)
@@ -1801,9 +2371,13 @@ SlashCmdList.TAVERNENZAUBER = function(msg)
     if low:find("^%s*modelle") then showModels()
     elseif low:find("^%s*modell%s+") then capture(msg:match("^%s*%S+%s+(.+)$"))
     elseif low:find("^%s*ohne") then listMissing()
+    elseif low:find("^%s*duell") then pvpChallenge(msg:match("^%s*%S+%s+(%S+)"))
+    elseif low:find("^%s*tutorial") or low:find("^%s*anleitung") then
+        if GreifzeitRaetsel.duellTutorial then GreifzeitRaetsel.duellTutorial() end
     elseif low:find("^%s*hilfe") then
         say("/tavernenzauber – Spiel · modelle – Figuren prüfen · modell <Karte> – Figur vom Ziel übernehmen"
-            .. " (modell <Karte> - = entfernen) · ohne – Karten ohne Figur")
+            .. " (modell <Karte> - = entfernen) · ohne – Karten ohne Figur · duell <Name> – Spieler herausfordern"
+            .. " · anleitung – Comic-Anleitung")
     else open() end
 end
 -- für die Tests
@@ -1812,5 +2386,14 @@ GreifzeitRaetsel.duellTest = {
     aiMove = aiMove, TZ = TZ, grant = grant, wirtHand = wirtHand, flightRec = flightRec,
     restartsAllowed = restartsAllowed, onNewButton = onNewButton,
     game = function() return game end, finish = finish, place = function(k) place(k) end,
+    doMove = function(...) return doMove(...) end, handClick = handClick, summonCells = summonCells,
+    canMove = canMove, HAND = HAND, CTHUN = CTHUN, QIRAJI = QIRAJI, PAIR_OF = PAIR_OF,
     win = function() return win end,
+}
+-- für die Comic-Anleitung (DuellTutorial.lua)
+GreifzeitRaetsel.duellCore = {
+    cardFrame = cardFrame, paint = paint, txt = txt, snd = snd, CARDS = CARDS, MEDIA = MEDIA,
+    CTHUN = CTHUN, BLUE = BLUE, RED = RED, YELL = YELL, CYAN = CYAN, PINK = PINK, ORANGE = ORANGE,
+    win = function() return win end, db = function() TZ(); return db end,
+    open = function() open() end,
 }
