@@ -574,6 +574,31 @@ local OBJECTIVE_FIX = {
 }
 
 -- → Liste wie zoneQuests, dazu Infos { ready = n im Log, total, low = {…}, nopos = {…} }
+-- Ben 03.12.: „Kostprobe der Flamme“ annehmen, obwohl sie längst im Log war –
+-- dreimal umsonst hingeflogen. Ursache: frühere Kettenschritte sind nicht immer
+-- als erledigt markiert, und manche Schritte heißen gleich, haben aber andere IDs.
+-- Jetzt: von hinten suchen – der späteste Schritt, der im Log ist (auch gleicher
+-- Name), oder der erste nach dem spätesten erledigten.
+local function logTitles()
+    local t = {}
+    local n = C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetNumQuestLogEntries() or 0
+    for i = 1, n do
+        local info = C_QuestLog.GetInfo(i)
+        if info and not info.isHeader and info.title then t[info.title] = info.questID or true end
+    end
+    return t
+end
+local function pickStep(steps, titles)
+    for i = #steps, 1, -1 do
+        local st = steps[i]
+        if inLog(st.id) then return st, false end
+        local nm = qTitle(st.id, st.name)
+        if nm and titles[nm] then return st, true end          -- gleicher Name im Log (andere ID)
+        if questDoneEver(st.id) then return steps[i + 1], false end
+    end
+    return steps[1], false
+end
+
 local function dungeonQuests(key)
     local f = FDJ()
     local d = f and f.DB and f.DB[key]
@@ -589,6 +614,7 @@ local function dungeonQuests(key)
         end
     end
     local list, info, seen = {}, { ready = 0, total = 0, low = {}, nopos = {}, inside = {} }, {}
+    local titles = logTitles()
     local byId = {}
     for _, q in ipairs(d.quests or {}) do byId[q.id] = q end
     -- wird im Dungeon selbst abgegeben/erledigt (z. B. „Altar of Hakkar, Sunken Temple“)
@@ -609,13 +635,16 @@ local function dungeonQuests(key)
             for _, c in ipairs((f.QUEST_PREREQ_CHAINS and f.QUEST_PREREQ_CHAINS[q.id]) or {}) do steps[#steps + 1] = c end
             steps[#steps + 1] = { id = q.id, name = q.name, final = true, pickup = q.pickup, requires = q.requires,
                 inside = q.startsInDungeon, startMap = q.startMap }
-            local step
+            local step, sameName
             if inLog(q.id) then
                 step = steps[#steps]                     -- Dungeon-Quest schon im Log: Kette ist durch
             else
-                for _, st in ipairs(steps) do
-                    if not questDoneEver(st.id) then step = st break end
-                end
+                step, sameName = pickStep(steps, titles)
+            end
+            if sameName and step then
+                -- gleiche Quest unter anderer ID im Log: nichts zu holen
+                if step.final then info.ready = info.ready + 1 end
+                step = nil
             end
             if step and not seen[step.id] then
                 seen[step.id] = true
@@ -694,8 +723,10 @@ local function memberStatus(key)
                 local steps = {}
                 for _, c in ipairs((f.QUEST_PREREQ_CHAINS and f.QUEST_PREREQ_CHAINS[q.id]) or {}) do steps[#steps + 1] = c end
                 steps[#steps + 1] = { id = q.id, final = true, pickup = q.pickup, requires = q.requires, inside = q.startsInDungeon }
-                for _, st in ipairs(steps) do
-                    if not questDoneEver(st.id) then
+                local pick, same = pickStep(steps, logTitles())
+                if same and pick then code = pick.final and "R" or nil; pick = nil end
+                for _, st in ipairs(pick and { pick } or {}) do
+                    do
                         stepId = st.id
                         local det = f.QUEST_PREREQ_DETAILS and f.QUEST_PREREQ_DETAILS[st.id]
                         local req = tonumber(st.requires or (det and det.requires)) or 0
@@ -1804,7 +1835,7 @@ function mod:UpdateTracker(force)
     y = y - 6
     local top = y
     put(stopIcon(st, 26) .. "  " .. st.who .. "  |cff9d9d9d" .. fmtTime(eta + w1) .. "|r", 1, 1, 1, 6, FONT_SIZE + 3)
-    put(questNames(st), 0.85, 0.78, 0.6, 38)
+    if not tour.open[st] then put(questNames(st), 0.85, 0.78, 0.6, 38) end   -- aufgeklappt steht es in den Details
     area("stop", 1, top)
     if tour.open[st] then
         for _, d in ipairs(stopDetails(st)) do put(d[1], d[3] and 0.5 or 0.9, d[3] and 0.8 or 0.9, d[3] and 0.5 or 0.9, 38 + d[2]) end
@@ -1923,7 +1954,11 @@ local function looksLikeSPF(f)
             local okT, t = pcall(r.GetText, r)
             -- Ben 02.12.: nur das Reisefenster („Reise 0:23 · 183 m“), NICHT den
             -- goldenen Kompass (der zeigt auch „Halt 1 von 4“ und soll bleiben)
-            if okT and type(t) == "string" and (t:find("^Reise %d") or t:find("^Journey %d")) then return true end
+            -- Ben 03.12.: Titel kann eingefärbt sein („|cff…Reise|r 0:23“) → Farbcodes weg
+            if okT and type(t) == "string" and not (issecretvalue and issecretvalue(t)) then
+                local plain = t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("^%s+", "")
+                if plain:find("^Reise%s+%d") or plain:find("^Journey%s+%d") then return true end
+            end
         end
     end
     return false

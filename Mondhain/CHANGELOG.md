@@ -25,6 +25,9 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
+## Paket v1.49 (How to Quest 0.12.1, Greifzeit – Rätsel 0.8.1, Mondhain 0.68.4)
+- Tavernenzauber: Handkarten überlappen nicht mehr (untere Zahl war verdeckt), Zahlen sitzen nicht mehr auf Rahmen/Band (Ben 03.12.)
+
 ## Paket v1.48 (Greifzeit – Rätsel 0.8.0, Mondhain 0.68.3)
 - Tavernenzauber: neues Kartendesign (Rahmen in Stufenfarbe, Goldrand, Werte an den vier Rändern, Besitzerband), Hologrammkarten (wandernder Lichtstreif + Regenbogen; Wirt spielt manchmal Holo, Sieg bringt Holo), Regelwerk-Seite (Knopf REGELN) mit Beispiel, Kurzregel beim ersten Spiel, Holo-Zähler in der Sammlung (Ben 02.12.)
 

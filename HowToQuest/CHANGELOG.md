@@ -1,5 +1,9 @@
 # How to Quest – Änderungen
 
+## 0.12.1 (Paket v1.49)
+- Dungeon vorbereiten: schickte zum Annehmen einer Quest, die schon im Log war (frühere Kettenschritte nicht als erledigt markiert / gleiche Quest unter anderer ID). Jetzt wird die Kette von hinten gelesen: spätester Schritt im Log (auch gleicher Name) oder der erste nach dem spätesten erledigten (Ben 03.12.)
+- Shortest-Path-Reisefenster wird auch mit eingefärbtem Titel erkannt und ausgeblendet; Jetzt-Karte zeigt aufgeklappt die Quest nicht mehr doppelt (Ben 03.12.)
+
 ## 0.12.0 (Paket v1.47)
 - Meldungen nicht mehr im Chat: How to Quest und AutoQuest schreiben in einen Verlauf (Knopf mit Zettel am Rundreise-Fenster, Menüpunkt „Verlauf der Meldungen“, /htqlog); neueste Meldung blitzt 4 s unter dem Fenster auf; Antworten auf /htq-Befehle bleiben im Chat; /htqlog chat = zusätzlich im Chat, /htqlog auto = AutoQuest nicht abfangen (Ben 02.12.)
 - Gruppenzeile: der eigene Char taucht nicht mehr auf (Absender wird per Kennung erkannt); Ziel-Stopps: „Lauf zum Zielgebiet“ statt „Lauf zu <Ortsname>“ (Ben 02.12.)

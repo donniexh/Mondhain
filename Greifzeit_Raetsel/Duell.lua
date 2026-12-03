@@ -192,8 +192,8 @@ local function cardFrame(parent, size)
     -- Werte an den Rändern
     local fs = math.max(11, math.floor(size * 0.19))
     f.n = {}
-    local inset = size * 0.15
-    local pos = { { "TOP", 0, -inset * 0.55 }, { "RIGHT", -inset * 0.5, 0 }, { "BOTTOM", 0, inset * 0.75 }, { "LEFT", inset * 0.5, 0 } }
+    -- Ben 03.12.: obere Zahl saß auf dem Rahmen, untere unter dem Band
+    local pos = { { "TOP", 0, -size * 0.15 }, { "RIGHT", -size * 0.1, 0 }, { "BOTTOM", 0, size * 0.25 }, { "LEFT", size * 0.1, 0 } }
     for d = 1, 4 do
         local t = txt(f, fs, { 1, 1, 1 }, "THICKOUTLINE")
         t:SetPoint("CENTER", f, pos[d][1], pos[d][2], pos[d][3])
@@ -387,8 +387,8 @@ local function build()
     -- Hände: links du, rechts der Wirt (5 Karten, versetzt gestapelt)
     win.hand = { blue = {}, red = {} }
     for i = 1, 5 do
-        local hb = cardFrame(win, 70)
-        hb:SetPoint("TOPLEFT", 18 + ((i % 2 == 0) and 14 or 0), -60 - (i - 1) * 60)
+        local hb = cardFrame(win, 62)
+        hb:SetPoint("TOPLEFT", 18 + ((i % 2 == 0) and 12 or 0), -58 - (i - 1) * 64)
         hb:SetFrameLevel(win:GetFrameLevel() + i * 2)
         hb:SetScript("OnClick", function()
             if not game or game.turn ~= "blue" or game.over then return end
@@ -407,8 +407,8 @@ local function build()
         end)
         hb:SetScript("OnLeave", GameTooltip_Hide)
         win.hand.blue[i] = hb
-        local hr = cardFrame(win, 70)
-        hr:SetPoint("TOPRIGHT", -18 - ((i % 2 == 0) and 14 or 0), -60 - (i - 1) * 60)
+        local hr = cardFrame(win, 62)
+        hr:SetPoint("TOPRIGHT", -18 - ((i % 2 == 0) and 12 or 0), -58 - (i - 1) * 64)
         hr:SetFrameLevel(win:GetFrameLevel() + i * 2)
         hr:EnableMouse(false)
         win.hand.red[i] = hr
