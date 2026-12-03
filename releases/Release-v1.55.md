@@ -1,6 +1,6 @@
 # Mondhain-Paket v1.55
 
-Saurier-Alarm 0.4.0, Mondhain 0.69.5 (nur Änderungsprotokoll)
+Saurier-Alarm 0.4.0, Greifzeit – Rätsel 0.11.0, Mondhain 0.69.5 (nur Änderungsprotokoll)
 (sonst unverändert)
 
 ## Saurier-Alarm – Trockenroute
@@ -9,3 +9,9 @@ Saurier-Alarm 0.4.0, Mondhain 0.69.5 (nur Änderungsprotokoll)
 - Die Route startet am nächsten Gebiet und führt einmal ganz herum; eben geleerte Gebiete bleiben drin und sind markiert.
 - Die Weltkarte zeigt den neuen Weg.
 - Die alte, schnellere Route gibt es weiter: **Umschalt-Klick** auf Route oder `/saurier route schnell`.
+
+## Greifzeit – Rätsel: Wo ist das?
+- **Größere Karte:** Fenster und Kontinentkarte deutlich größer.
+- **Zoomen:** Mausrad (zur Maus hin, bis 8-fach) oder die Knöpfe **+ / - / 1×** oben rechts auf der Karte.
+- **Verschieben:** Karte mit gedrückter Maustaste ziehen. Ein kurzer Klick gibt den Tipp ab.
+- Jede Runde beginnt wieder mit der ganzen Karte.

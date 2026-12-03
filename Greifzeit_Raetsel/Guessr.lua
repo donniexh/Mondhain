@@ -5,14 +5,18 @@
 -- Danach: Linie zum richtigen Ort, Entfernung, Punkte (max. 5000 je Runde).
 -- 5 Runden. Tagesrätsel für alle gleich. Kein Zeitdruck.
 -- „Nur bekannte Zonen“: nur Gebiete, die du schon erkundet hast.
+-- Kontinentkarte (Ben 03.12.): groß, mit dem Mausrad zoombar (zur Maus hin),
+-- mit gedrückter Maustaste verschiebbar; kurzer Klick = Tipp abgeben.
 
 local K = GreifzeitRaetselKit
 local db, win, game
 local CONTINENTS = { 1414, 1415 }        -- Kalimdor, Östliche Königreiche
 local ROUNDS = 5
-local VW, VH = 300, 170                  -- Ausschnitt
-local MW, MH = 300, 200                  -- Kontinentkarte
-local ZOOM = 0.22                        -- Anteil der Zonenbreite im Ausschnitt
+local VW, VH = 520, 170                  -- Ausschnitt
+local MW, MH = 520, 330                  -- Kontinentkarte
+local ZOOM = 0.35                        -- Anteil der Zonenbreite im Ausschnitt
+local MAXZOOM = 8                        -- Kontinentkarte bis 8-fach
+local DRAG = 5                           -- ab so vielen Pixeln Bewegung ist es Ziehen, kein Klick
 
 local refresh, nextRound, mod_newGame
 
@@ -105,9 +109,44 @@ local function guess(u, v)
     refresh()
 end
 
+---------------------------------------------------------------------------
+-- Zoom und Verschieben der Kontinentkarte
+---------------------------------------------------------------------------
+-- Mausposition im Kartenrahmen (Pixel ab oben links)
+local function cursorIn(frame)
+    local cx, cy = GetCursorPosition()
+    local s = frame:GetEffectiveScale()
+    return cx / s - frame:GetLeft(), frame:GetTop() - cy / s
+end
+
+-- Karte so legen, dass sie den Rahmen füllt bzw. mittig sitzt
+local function clampMap(m)
+    local cw, ch = m.lw * m.base * m.zoom, m.lh * m.base * m.zoom
+    if cw <= MW then m.ox = (MW - cw) / 2 else m.ox = math.min(0, math.max(MW - cw, m.ox)) end
+    if ch <= MH then m.oy = (MH - ch) / 2 else m.oy = math.min(0, math.max(MH - ch, m.oy)) end
+    m.canvas:ClearAllPoints()
+    m.canvas:SetPoint("TOPLEFT", m, "TOPLEFT", m.ox, -m.oy)
+end
+
+-- neue Zoomstufe; (fx, fy) bleibt unter der Maus stehen
+local function setZoom(m, z, fx, fy)
+    z = math.max(1, math.min(MAXZOOM, z))
+    local cw, ch = m.lw * m.base * m.zoom, m.lh * m.base * m.zoom
+    fx, fy = fx or MW / 2, fy or MH / 2
+    local u, v = (fx - m.ox) / cw, (fy - m.oy) / ch
+    m.zoom = z
+    drawMap(m.canvas, m.cont, m.base * z)
+    m.ox = fx - u * m.lw * m.base * z
+    m.oy = fy - v * m.lh * m.base * z
+    clampMap(m)
+    if win.zoomText then win.zoomText:SetText(z > 1.01 and ("%.1f×"):format(z) or "") end
+    refresh()
+end
+
 local function build()
-    win = K.window({ name = "GreifzeitGuessr", w = 330, h = 540, title = "WO IST DAS?",
+    win = K.window({ name = "GreifzeitGuessr", w = 550, h = 700, title = "WO IST DAS?",
         c1 = K.CYAN, c2 = K.ORANGE, bg1 = { 0.02, 0.03, 0.06 }, bg2 = { 0.12, 0.08, 0.04 }, pointKey = "guessrPoint" })
+    win:SetClampedToScreen(true)
     -- Ausschnitt
     local clip = CreateFrame("Frame", nil, win, "BackdropTemplate")
     clip:SetSize(VW, VH)
@@ -133,14 +172,63 @@ local function build()
     mf.canvas:SetPoint("TOPLEFT")
     mf.canvas:SetFrameLevel(mf:GetFrameLevel() + 1)
     mf.canvas:EnableMouse(false)
-    mf:SetScript("OnClick", function(self)
-        local cx, cy = GetCursorPosition()
-        local s = self.canvas:GetEffectiveScale()
-        local u = (cx / s - self.canvas:GetLeft()) / self.canvas:GetWidth()
-        local v = (self.canvas:GetTop() - cy / s) / self.canvas:GetHeight()
+    mf.zoom, mf.base, mf.ox, mf.oy, mf.lw, mf.lh = 1, 1, 0, 0, MW, MH
+    -- kurzer Klick = Tipp, Ziehen = verschieben
+    mf:RegisterForClicks()
+    mf:SetScript("OnMouseDown", function(self, b)
+        if b ~= "LeftButton" and b ~= "RightButton" then return end
+        local x, y = cursorIn(self)
+        self.press = { x = x, y = y, ox = self.ox, oy = self.oy, moved = false, b = b }
+    end)
+    mf:SetScript("OnUpdate", function(self)
+        local p = self.press
+        if not p then return end
+        local x, y = cursorIn(self)
+        if not p.moved and (math.abs(x - p.x) > DRAG or math.abs(y - p.y) > DRAG) then p.moved = true end
+        if p.moved then
+            self.ox, self.oy = p.ox + (x - p.x), p.oy + (y - p.y)
+            clampMap(self)
+        end
+    end)
+    mf:SetScript("OnMouseUp", function(self, b)
+        local p = self.press
+        self.press = nil
+        if not p or p.moved or b ~= "LeftButton" then return end
+        local x, y = cursorIn(self)
+        local u = (x - self.ox) / self.canvas:GetWidth()
+        local v = (y - self.oy) / self.canvas:GetHeight()
         if u >= 0 and u <= 1 and v >= 0 and v <= 1 then guess(u, v) end
     end)
+    mf:EnableMouseWheel(true)
+    mf:SetScript("OnMouseWheel", function(self, delta)
+        if not self.cont then return end
+        local x, y = cursorIn(self)
+        setZoom(self, self.zoom * (delta > 0 and 1.5 or 1 / 1.5), x, y)
+    end)
+    mf:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Klick: Tipp abgeben", 1, 1, 1)
+        GameTooltip:AddLine("Mausrad: zoomen · Ziehen: verschieben", 0.7, 0.7, 0.7)
+        GameTooltip:Show()
+    end)
+    mf:SetScript("OnLeave", function(self) self.press = nil; GameTooltip_Hide() end)
     win.map = mf
+    local hint = K.text(win, 10, K.CYAN, "OUTLINE"); hint:SetPoint("TOPLEFT", mf, "BOTTOMLEFT", 2, -4)
+    hint:SetText("MAUSRAD: ZOOMEN  ·  ZIEHEN: VERSCHIEBEN")
+    win.zoomText = K.text(win, 10, K.YELL, "OUTLINE"); win.zoomText:SetPoint("TOPRIGHT", mf, "BOTTOMRIGHT", -2, -4)
+    -- Lupe: + / – / ganze Karte
+    local function zbtn(label, x, fn)
+        local b = CreateFrame("Button", nil, mf, "BackdropTemplate")
+        b:SetSize(24, 22); b:SetPoint("TOPRIGHT", mf, "TOPRIGHT", x, -4)
+        b:SetFrameLevel(mf:GetFrameLevel() + 10)
+        b:SetBackdrop({ bgFile = K.WHITE8, edgeFile = K.WHITE8, edgeSize = 1 })
+        b:SetBackdropColor(0, 0, 0, 0.7); b:SetBackdropBorderColor(K.CYAN[1], K.CYAN[2], K.CYAN[3], 1)
+        local t = K.text(b, 13, K.CYAN, "OUTLINE"); t:SetPoint("CENTER"); t:SetText(label)
+        b:SetScript("OnClick", fn)
+    end
+    zbtn("+", -60, function() setZoom(mf, mf.zoom * 1.5) end)
+    zbtn("-", -32, function() setZoom(mf, mf.zoom / 1.5) end)
+    zbtn("1×", -4, function() setZoom(mf, 1) end)
     local function pin(c)
         local p = mf.canvas:CreateTexture(nil, "OVERLAY", nil, 2)
         p:SetTexture(K.CIRCLE); p:SetSize(12, 12); p:SetVertexColor(c[1], c[2], c[3], 1)
@@ -180,12 +268,15 @@ local function showRound()
     win.view.canvas:ClearAllPoints()
     win.view.canvas:SetPoint("TOPLEFT", win.view, "TOPLEFT",
         VW / 2 - rd.x * L.layerWidth * s, -(VH / 2 - rd.y * L.layerHeight * s))
-    -- Kontinentkarte einpassen
+    -- Kontinentkarte einpassen (jede Runde wieder ganz)
+    local m = win.map
     local CL = C_Map.GetMapArtLayers(rd.cont)[1]
-    local s2 = math.min(MW / CL.layerWidth, MH / CL.layerHeight)
-    drawMap(win.map.canvas, rd.cont, s2)
-    win.map.canvas:ClearAllPoints()
-    win.map.canvas:SetPoint("TOPLEFT", win.map, "TOPLEFT", (MW - CL.layerWidth * s2) / 2, -(MH - CL.layerHeight * s2) / 2)
+    m.cont, m.lw, m.lh = rd.cont, CL.layerWidth, CL.layerHeight
+    m.base = math.min(MW / CL.layerWidth, MH / CL.layerHeight)
+    m.zoom = 1
+    drawMap(m.canvas, rd.cont, m.base)
+    clampMap(m)
+    win.zoomText:SetText("")
     win.pinGuess:Hide(); win.pinTrue:Hide(); win.line:Hide()
 end
 
