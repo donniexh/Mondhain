@@ -25,6 +25,9 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
+## Paket v1.52 (Mondhain 0.69.2, Saurier-Alarm 0.1.0 neu)
+- Lagerfeuer-Knopf verschieben: Umschalt + Ziehen (jederzeit) oder Ziehen im Bearbeitungsmodus (/mh verschieben); im Bearbeitungsmodus immer sichtbar (Ben 03.12.)
+
 ## Paket v1.51 (Mondhain 0.69.1, Greifzeit – Rätsel 0.10.0)
 - Greifzeit – Rätsel 0.10.0 (Ben 03.12., „etwas, das den Kopf nicht so anstrengt“): Memory, Mondbrunnen und Wappenmalerei raus. Neu: „Wo ist das?“ (Kartenausschnitt ohne Namen, auf der Kontinentkarte tippen, Entfernung und Punkte, 5 Runden, Tagesrätsel, optional nur bekannte Zonen), „Murlocs hauen“ (9 Löcher, goldener Murloc +5, Gnom –2, 45 s oder ENTSPANNT ohne Uhr), „Gnomengarten“ (9 Beete, 4 Sorten, wächst mit der Zeit und bei jedem Flug, gießen beschleunigt, selten golden, Erntebuch). Runenschloss und Tavernenzauber bleiben; Reiterleiste entsprechend.
 - Lagerfeuer-Knopf: eigenes Feuer wird erkannt über den Zauber des Gegenstands „Einfaches Lagerfeuerset“ (279981 ist die Gegenstands-ID, kein Zauber) oder am Zaubernamen; Symbol = Symbol des Lagerfeuersets, Ruhezeit nach dem Einloggen 30 s, Wächter: wer den Knopf ohne Grund einblendet, wird protokolliert und der Knopf wieder versteckt (Ben 03.12.)

@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: Saurier-Alarm
+## Notes: Warnt, sobald ein Teufelssaurier im Krater von Un'Goro in Reichweite ist – wie ein Rare-Scanner.
+## Author: Ben
+## Version: 0.1.0
+## SavedVariables: SaurierAlarmDB
+## IconTexture: Interface\Icons\Ability_Hunter_Pet_Raptor
+
+SaurierAlarm.lua

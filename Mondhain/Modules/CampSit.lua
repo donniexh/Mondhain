@@ -104,6 +104,8 @@ local function update()
     if mod.dismissed and mod.dismissedAt and now - mod.dismissedAt > 600 then mod.dismissed = nil end
     local fresh = mod.popAt and (now - mod.popAt) < SHOW_FOR
     local want = db.enabled ~= false and near and fresh and not sitting and not mod.dismissed and true or false
+    -- Ben 03.12.: im Bearbeitungsmodus (/mh verschieben) immer zeigen, damit man ihn ziehen kann
+    if ns.db and ns.db.locked == false then want = true end
     if want and not btn:IsShown() then
         btn.icon:SetTexture(campIcon())
         btn.mine = true
@@ -166,6 +168,7 @@ local function build()
         GameTooltip:AddLine("Am Lagerfeuer hinsetzen", 1, 0.82, 0.25)
         GameTooltip:AddLine("Aufstehen: einfach loslaufen", 0.8, 0.8, 0.8)
         GameTooltip:AddLine("Rechtsklick: für dieses Feuer ausblenden", 0.6, 0.6, 0.6)
+        GameTooltip:AddLine("Umschalt + Ziehen: verschieben", 0.6, 0.6, 0.6)
         GameTooltip:Show()
     end)
     btn:SetScript("OnLeave", GameTooltip_Hide)
@@ -176,6 +179,25 @@ local function build()
     end)
     btn:Hide()
     if ns.MakeMovable then ns.MakeMovable(btn, db, "Lagerfeuer-Knopf") end
+    -- Ben 03.12.: Schablone im Bearbeitungsmodus erschien nicht → direkt ziehen:
+    -- Umschalt + Ziehen (immer) oder einfach Ziehen im Bearbeitungsmodus
+    btn:SetMovable(true)
+    btn:RegisterForDrag("LeftButton")
+    btn:SetScript("OnDragStart", function(self)
+        if InCombatLockdown() then return end
+        if IsShiftKeyDown() or (ns.db and ns.db.locked == false) then
+            self.dragging = true
+            self:StartMoving()
+        end
+    end)
+    btn:SetScript("OnDragStop", function(self)
+        if not self.dragging then return end
+        self.dragging = nil
+        self:StopMovingOrSizing()
+        local a, _, c, x, y = self:GetPoint(1)
+        db.point = { a, "UIParent", c, x, y }
+        note("verschoben")
+    end)
 end
 
 -- /mh lagerfeuer <id>: Zauber-ID des „in der Nähe“-Buffs nachtragen
