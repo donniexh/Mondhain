@@ -291,10 +291,39 @@ local function build()
     local TOP_ROWS = 92
     win = CreateFrame("Frame", "MondhainPostSammler", MailFrame, "BackdropTemplate")
     win:SetSize(W, TOP_ROWS + ROWS * ROW_H + 92)
-    win:SetPoint("TOPLEFT", MailFrame, "TOPRIGHT", 8, 0)
     win:SetFrameStrata(MailFrame:GetFrameStrata())
     win:EnableMouse(true)
     if ns.SkinPanel then ns.SkinPanel(win, 14) end
+
+    -- Verschieben (Ben 03.12.): am Rand oder Titel ziehen, Lage bleibt gespeichert;
+    -- Rechtsklick auf den Rand → zurück an den Standardplatz
+    win:SetMovable(true)
+    win:SetClampedToScreen(true)
+    win:RegisterForDrag("LeftButton")
+    win:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    win:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local l, t = self:GetLeft(), self:GetTop()
+        if l and t then ns.db.mailCollectorPos = { l, t } end
+        mod.Place()
+    end)
+    win:SetScript("OnMouseUp", function(_, button)
+        if button == "RightButton" then ns.db.mailCollectorPos = nil; mod.Place() end
+    end)
+
+    -- Schließen (Ben 03.12.): weg bis zum nächsten Öffnen des Briefkastens,
+    -- der Knopf „Post-Sammler“ am Briefkasten holt ihn zurück
+    local x = CreateFrame("Button", nil, win, "UIPanelCloseButton")
+    x:SetPoint("TOPRIGHT", -4, -4)
+    x:SetScript("OnClick", function() mod.closed = true; win:Hide(); mod.ShowReopen() end)
+    x:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:AddLine("Post-Sammler schließen")
+        GameTooltip:AddLine("Zurück über den Knopf „Post-Sammler“ am Briefkasten.", 1, 1, 1, true)
+        GameTooltip:AddLine("Verschieben: Fenster am Rand ziehen. Rechtsklick auf den Rand: Standardplatz.", 0.7, 0.7, 0.7, true)
+        GameTooltip:Show()
+    end)
+    x:SetScript("OnLeave", GameTooltip_Hide)
+    win.close = x
 
     win.title = win:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     win.title:SetPoint("TOPLEFT", PAD, -14)
@@ -304,6 +333,7 @@ local function build()
     win.top:SetPoint("TOPLEFT", PAD, -42)
     win.free = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     win.free:SetPoint("TOPRIGHT", -PAD, -42)
+    win.top:SetWidth(W - 2 * PAD - 110); win.top:SetJustifyH("LEFT"); win.top:SetWordWrap(false)
 
     -- Reiter
     win.tabs = {}
@@ -429,13 +459,55 @@ local function build()
     win:SetScript("OnShow", function() say(""); mod.Refresh() end)
 end
 
+-- Lage: selbst verschoben → dort; sonst rechts neben dem Briefkasten, und solange
+-- ein Brief offen ist, rechts neben dem Brief (dann bleiben „Zurücksenden“ & Co. frei)
+function mod.Place()
+    if not win then return end
+    win:ClearAllPoints()
+    local p = ns.db.mailCollectorPos
+    if type(p) == "table" and p[1] and p[2] then
+        win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", p[1], p[2])
+    elseif OpenMailFrame and OpenMailFrame:IsShown() then
+        win:SetPoint("TOPLEFT", OpenMailFrame, "TOPRIGHT", 8, 0)
+    else
+        win:SetPoint("TOPLEFT", MailFrame, "TOPRIGHT", 8, 0)
+    end
+end
+
+local reopen
+function mod.ShowReopen()
+    if not reopen then
+        reopen = CreateFrame("Button", nil, MailFrame, "UIPanelButtonTemplate")
+        reopen:SetSize(110, 22)
+        reopen:SetText("Post-Sammler")
+        if ns.SkinTextButton then ns.SkinTextButton(reopen) end
+        reopen:SetScript("OnClick", function()
+            mod.closed = false
+            reopen:Hide()
+            if win then mod.Place(); win:Show() end
+        end)
+    end
+    reopen:ClearAllPoints()
+    reopen:SetPoint("TOPLEFT", MailFrame, "TOPRIGHT", 8, 0)
+    if OpenMailFrame and OpenMailFrame:IsShown() then reopen:SetPoint("TOPLEFT", OpenMailFrame, "TOPRIGHT", 8, 0) end
+    reopen:SetShown(InboxFrame and InboxFrame:IsShown() and ns.db.mailCollector ~= false and true or false)
+end
+
 local function showForInbox()
     if not MailFrame then return end
     if not win then build() end
     local inbox = InboxFrame and InboxFrame:IsShown()
+    if mod.closed then
+        win:Hide()
+        mod.ShowReopen()
+        return
+    end
+    if reopen then reopen:Hide() end
+    mod.Place()
     win:SetShown(ns.db.mailCollector ~= false and inbox and true or false)
     if win:IsShown() then mod.Refresh() end
 end
+mod.ShowForInbox = showForInbox
 
 function mod:OnEnable()
     ns.RegisterEvent("MAIL_SHOW", function() C_Timer.After(0.2, showForInbox) end)
@@ -444,7 +516,11 @@ function mod:OnEnable()
         if win and win:IsShown() then mod.Refresh() end
     end)
     ns.RegisterEvent("BAG_UPDATE_DELAYED", function() if win and win:IsShown() and not job then mod.Refresh() end end)
-    ns.RegisterEvent("MAIL_CLOSED", function() job = nil; driver:Hide(); if win then win:Hide() end end)
+    ns.RegisterEvent("MAIL_CLOSED", function()
+        job = nil; driver:Hide(); mod.closed = false
+        if win then win:Hide() end
+        if reopen then reopen:Hide() end
+    end)
     ns.RegisterEvent("UI_ERROR_MESSAGE", function(_, _, msg)
         if job and (msg == ERR_INV_FULL or msg == ERR_ITEM_MAX_COUNT) then
             job = nil; driver:Hide()
@@ -453,6 +529,18 @@ function mod:OnEnable()
     end)
     if InboxFrame then
         InboxFrame:HookScript("OnShow", showForInbox)
-        InboxFrame:HookScript("OnHide", function() if win then win:Hide() end end)
+        InboxFrame:HookScript("OnHide", function()
+            if win then win:Hide() end
+            if reopen then reopen:Hide() end
+        end)
+    end
+    -- Brief geöffnet/geschlossen → Platz machen
+    if OpenMailFrame then
+        local function move()
+            if win and win:IsShown() then mod.Place() end
+            if reopen and reopen:IsShown() then mod.ShowReopen() end
+        end
+        OpenMailFrame:HookScript("OnShow", move)
+        OpenMailFrame:HookScript("OnHide", move)
     end
 end
