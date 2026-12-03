@@ -11,7 +11,8 @@
 -- /saurier        Einstellungsfenster
 -- /saurier test   Probealarm
 -- /saurier karte  Weltkarte Un'Goro mit Spawn-Punkten
--- /saurier route  Laufroute über Shortest Path
+-- /saurier route  Trockenroute über Shortest Path (Ring ohne Wasser)
+-- /saurier route schnell  alte, schnellere Route (kann durchs Wasser gehen)
 -- /saurier ton    Warnton an/aus
 -- /saurier mark   Totenkopf setzen an/aus
 -- /saurier mini   Punkte auf der Minikarte an/aus
@@ -216,12 +217,13 @@ SlashCmdList.SAURIERALARM = function(m)
     if m == "test" then alarm("Teufelssaurier (Test)")
     elseif m == "karte" then SaurierAlarm_OpenMap()
     elseif m == "route" then SaurierAlarm_Route()
+    elseif m == "route schnell" then SaurierAlarm_Route("schnell")
     elseif m == "ton" and db then db.sound = (db.sound == false); say("Warnton " .. (db.sound and "an" or "aus")); SaurierAlarm_Refresh()
     elseif m == "mark" and db then db.mark = (db.mark == false); say("Totenkopf " .. (db.mark and "an" or "aus")); SaurierAlarm_Refresh()
     elseif m == "mini" and db then db.mini = (db.mini == false); say("Punkte auf der Minikarte " .. (db.mini and "an" or "aus")); SaurierAlarm_Refresh()
     elseif m == "zeit" then say("Zeitraum der Punkte: " .. SaurierAlarm_NextZeit())
     elseif m == "hilfe" or m == "help" then
-        say("/saurier (Fenster) · test · karte · route · ton · mark · mini · zeit")
+        say("/saurier (Fenster) · test · karte · route · route schnell · ton · mark · mini · zeit")
     else SaurierAlarm_Toggle() end
 end
 

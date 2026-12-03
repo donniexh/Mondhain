@@ -27,8 +27,41 @@ local AREAS = {
     { "Nordost", 62, 70, 25, 32 },
     { "Mitte", 56, 57, 30, 54 },
 }
--- Rundweg im Uhrzeigersinn (Mittelpunkte): West → Nordost → Mitte → Ost → Südost → Süd → Südwest → West
-local LOOP = { 1, 6, 7, 5, 4, 3, 2, 1 }
+-- Trockenroute (Ben 03.12.): Rundweg im Uhrzeigersinn, der nirgends durchs
+-- Wasser geht (kein Absitzen). Berechnet aus Shortest Paths eigenen Navigations-
+-- daten: alle Reihenfolgen der sieben Gebiete durchprobiert, zuerst möglichst
+-- wenig Wasser, dann Abstand zum Ufer, dann kurz. Die Zwischenpunkte stehen
+-- nur dort, wo Shortest Path sonst durchs Wasser abkürzen würde – geprüft auch
+-- mit um 8 m versetzten Start- und Zielpunkten. Der alte Ring ging an vier
+-- Stellen durchs Wasser, dieser an keiner (rund 5,7 km statt 7,7 km).
+local DRY = {
+    order = { 1, 6, 5, 4, 7, 3, 2 },   -- West → Nordost → Ost → Südost → Mitte → Süd → Südwest
+    -- trockener Haltepunkt je Gebiet (nahe der Gebietsmitte)
+    anchor = {
+        [1] = { 34.5, 36.1 }, [2] = { 39.9, 60.0 }, [3] = { 51.9, 65.5 }, [4] = { 65.9, 57.4 },
+        [5] = { 74.5, 42.9 }, [6] = { 65.9, 28.4 }, [7] = { 56.5, 41.9 },
+    },
+    -- Zwischenpunkte von Gebiet a nach b (ohne b selbst)
+    via = {
+        ["1-6"] = { { 32.4, 24.2 } },
+        ["6-1"] = { { 48.5, 21.9 }, { 31.1, 24.5 } },
+        ["6-5"] = {},
+        ["5-6"] = {},
+        ["5-4"] = { { 73.7, 62.9 } },
+        ["4-5"] = { { 70.0, 59.4 }, { 72.2, 61.6 }, { 73.5, 63.6 }, { 74.3, 62.3 } },
+        ["4-7"] = { { 63.1, 57.7 }, { 60.1, 50.6 } },
+        ["7-4"] = { { 66.4, 59.0 } },
+        ["7-3"] = {}, ["3-7"] = {}, ["3-2"] = {}, ["2-3"] = {}, ["2-1"] = {}, ["1-2"] = {},
+    },
+}
+-- Linienzug des Rundwegs für die Karte (Gebiet, Zwischenpunkte, nächstes Gebiet …)
+local LOOPLINE = {}
+for k = 1, #DRY.order do
+    local a, b = DRY.order[k], DRY.order[k % #DRY.order + 1]
+    LOOPLINE[#LOOPLINE + 1] = DRY.anchor[a]
+    for _, v in ipairs(DRY.via[a .. "-" .. b] or {}) do LOOPLINE[#LOOPLINE + 1] = v end
+end
+LOOPLINE[#LOOPLINE + 1] = DRY.anchor[DRY.order[1]]
 local KINDS = { [6498] = "Teufelssaurier", [6499] = "Eisenhaut-Teufelssaurier",
     [6500] = "Tyrannischer Teufelssaurier", [6584] = "König Mosh" }
 local MAXENTRIES = 2000
@@ -319,18 +352,18 @@ local function drawMap()
         f.label:SetText("|cffff8855" .. table.concat(parts, " · ") .. "|r")
         f:Show()
     end
-    -- Rundweg
-    for k = 1, #LOOP - 1 do
+    -- Rundweg (Trockenroute)
+    for k = 1, #LOOPLINE - 1 do
         local l = overlay.lines[k]
         if not l then
             l = overlay:CreateLine(nil, "ARTWORK")
             l:SetThickness(3)
-            l:SetColorTexture(1, 0.85, 0.3, 0.4)
+            l:SetColorTexture(1, 0.85, 0.3, 0.45)
             overlay.lines[k] = l
         end
-        local a, b = AREAS[LOOP[k]], AREAS[LOOP[k + 1]]
-        l:SetStartPoint("TOPLEFT", overlay, (a[2] + a[3]) / 200 * W, -(a[4] + a[5]) / 200 * H)
-        l:SetEndPoint("TOPLEFT", overlay, (b[2] + b[3]) / 200 * W, -(b[4] + b[5]) / 200 * H)
+        local a, b = LOOPLINE[k], LOOPLINE[k + 1]
+        l:SetStartPoint("TOPLEFT", overlay, a[1] / 100 * W, -a[2] / 100 * H)
+        l:SetEndPoint("TOPLEFT", overlay, b[1] / 100 * W, -b[2] / 100 * H)
         l:Show()
     end
     -- Spawn-Punkte
@@ -442,19 +475,71 @@ local function drawMini()
 end
 
 ---------------------------------------------------------------------------
--- Laufroute über Shortest Path (Ben 03.12.)
--- Rundweg im Uhrzeigersinn, beginnt am nächstgelegenen Gebiet. Gebiete, in
--- denen gerade erst ein Saurier fiel (kürzer als der gemessene Respawn, sonst
--- 10 Min.), kommen ans Ende – dort ist vermutlich noch keiner zurück.
+-- Laufrouten über Shortest Path (Ben 03.12.)
 ---------------------------------------------------------------------------
-local RING = { 1, 6, 7, 5, 4, 3, 2 }   -- West, Nordost, Mitte, Ost, Südost, Süd, Südwest
-function SaurierAlarm_Route()
+local function spAPI()
     local g = rawget(_G, "ShortestPathForever")
     local api = type(g) == "table" and g.API
-    if not (type(api) == "table" and type(api.NavigateRoute) == "function") then
-        print("|cffff5533Saurier-Alarm|r: Shortest Path ist nicht geladen – Route geht nur damit.")
-        return
+    if type(api) == "table" and type(api.NavigateRoute) == "function" then return api end
+    print("|cffff5533Saurier-Alarm|r: Shortest Path ist nicht geladen – Route geht nur damit.")
+end
+
+local function startRoute(api, list, text, opts)
+    local ok, started = pcall(api.NavigateRoute, "SaurierAlarm", list, opts)
+    if ok and started then
+        print("|cffff5533Saurier-Alarm|r: " .. text)
+    else
+        print("|cffff5533Saurier-Alarm|r: Shortest Path hat die Route nicht angenommen (im Kampf?).")
     end
+end
+
+-- Trockenroute (Standard): fester Ring ohne Wasser, ab dem nächstgelegenen
+-- Gebiet einmal ganz herum. Gebiete, in denen gerade erst ein Saurier fiel,
+-- bleiben in der Reihe (sonst entstünden neue Wege übers Wasser) – ihr Halt
+-- sagt nur „eben geleert, durchreiten“.
+local function dryRoute()
+    local api = spAPI()
+    if not api then return end
+    local d = db()
+    local x, y = playerXY()
+    local si = 1
+    if x then
+        local bd
+        for k, a in ipairs(DRY.order) do
+            local p = DRY.anchor[a]
+            local dd = (p[1] - x) ^ 2 + (p[2] - y) ^ 2
+            if not bd or dd < bd then si, bd = k, dd end
+        end
+    end
+    local now = time()
+    local n = #DRY.order
+    local list = {}
+    for k = 0, n do   -- zurück zum Start schließt den Ring
+        local a = DRY.order[(si - 1 + k) % n + 1]
+        if k > 0 then
+            local prev = DRY.order[(si - 2 + k) % n + 1]
+            for _, v in ipairs(DRY.via[prev .. "-" .. a] or {}) do
+                list[#list + 1] = { map = UNGORO, x = v[1] / 100, y = v[2] / 100, radius = 20,
+                    title = "Weg (trocken)", tooltip = "Zwischenpunkt, damit der Weg nicht durchs Wasser geht" }
+            end
+        end
+        local p, ar = DRY.anchor[a], AREAS[a]
+        local wait = avg(d.resp[a]) or 600
+        local fresh = d.lastKill[a] and now - d.lastKill[a] < wait
+        list[#list + 1] = { map = UNGORO, x = p[1] / 100, y = p[2] / 100, radius = 30,
+            title = "Saurier: " .. ar[1] .. (fresh and " (eben geleert)" or ""),
+            tooltip = "Teufelssaurier-Gebiet " .. ar[1] .. (fresh and " – hier fiel gerade einer, durchreiten" or "") }
+    end
+    startRoute(api, list, ("Trockenroute gestartet – Ring ab %s, %d Halte, ohne Wasser."):format(AREAS[DRY.order[si]][1], #list))
+end
+
+-- Schnelle Route (alt): Ring im Uhrzeigersinn ab dem nächsten Gebiet, gerade
+-- geleerte Gebiete (kürzer als der gemessene Respawn, sonst 10 Min.) ans Ende.
+-- Kann durchs Wasser gehen.
+local RING = { 1, 6, 7, 5, 4, 3, 2 }   -- West, Nordost, Mitte, Ost, Südost, Süd, Südwest
+local function fastRoute()
+    local api = spAPI()
+    if not api then return end
     local d = db()
     local x, y = playerXY()
     local start = x and areaOf(x, y) or 1
@@ -474,12 +559,12 @@ function SaurierAlarm_Route()
         list[i] = { map = UNGORO, x = (ar[2] + ar[3]) / 200, y = (ar[4] + ar[5]) / 200,
             title = "Saurier: " .. ar[1], tooltip = "Teufelssaurier-Gebiet " .. ar[1] }
     end
-    local ok, started = pcall(api.NavigateRoute, "SaurierAlarm", list)
-    if ok and started then
-        print(("|cffff5533Saurier-Alarm|r: Route gestartet – %d Gebiete im Uhrzeigersinn ab %s."):format(#list, AREAS[fresh[1]][1]))
-    else
-        print("|cffff5533Saurier-Alarm|r: Shortest Path hat die Route nicht angenommen (im Kampf?).")
-    end
+    startRoute(api, list, ("Schnelle Route gestartet – %d Gebiete ab %s (kann durchs Wasser gehen)."):format(#list, AREAS[fresh[1]][1]))
+end
+
+-- mode "schnell" = alte Route, sonst Trockenroute
+function SaurierAlarm_Route(mode)
+    if mode == "schnell" then fastRoute() else dryRoute() end
 end
 
 ---------------------------------------------------------------------------
@@ -571,7 +656,7 @@ local function build()
         local b = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
         b:SetSize(76, 24); b:SetPoint("BOTTOMLEFT", xo, 14); b:SetText(text); b:SetScript("OnClick", fn)
     end
-    btn("Route", 12, function() SaurierAlarm_Route() end)
+    btn("Route", 12, function() SaurierAlarm_Route(IsShiftKeyDown() and "schnell" or nil) end)
     btn("Karte", 92, function() SaurierAlarm_OpenMap() end)
     btn("Probe", 172, function() SaurierAlarm_Test() end)
     btn("Löschen", 252, function() StaticPopup_Show("SAURIERALARM_LOESCHEN", zeitLabel(db().zeit)) end)
@@ -606,6 +691,7 @@ function SaurierAlarm_Refresh()
         lines[#lines + 1] = ("  %s: %s"):format(a[1], r and ("~%d Min. (%d×)"):format(math.floor(r / 60 + 0.5), #d.resp[i]) or "noch keine Messung")
     end
     lines[#lines + 1] = " "
+    lines[#lines + 1] = "|cff999999Route = Ring ohne Wasser · Umschalt-Klick = schnelle Route|r"
     lines[#lines + 1] = "|cff999999Respawn ist für Forever nicht bestätigt – das Addon misst mit.|r"
     win.stats:SetText(table.concat(lines, "\n"))
 end

@@ -24,6 +24,9 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
+## Paket v1.55 (Mondhain 0.69.5, Saurier-Alarm 0.4.0) – in Arbeit
+- Saurier-Alarm 0.4.0: Trockenroute – Rundweg ohne Wasser (kein Absitzen), alter Ring ging an 4 Stellen durchs Wasser; alte Route per Umschalt-Klick/„/saurier route schnell“; Details im CHANGELOG von Saurier-Alarm (Ben 03.12.)
+
 ## Paket v1.54 (Mondhain 0.69.4, Saurier-Alarm 0.3.0)
 - Saurier-Alarm 0.3.0: Spawn-Karte – jedes Tier zählt einmal, Stellen auf der Weltkarte (Größe = Anzahl, Tooltip mit Zeiten, Zeitraum 30 Min./Heute/Alles), Punkte auf der Minikarte, Fremdkills, beste Stellen im Fenster; Details im CHANGELOG von Saurier-Alarm (Ben 03.12.)
 - Änderungsprotokoll aufgeräumt: Eintrag v1.53 nachgetragen; To-Do „Artefaktwaffen Krieger/Hexenmeister – Bilder von Gemini“ gestrichen, die Bilder liegen bei (Ben 03.12.)
