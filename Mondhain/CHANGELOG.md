@@ -25,6 +25,9 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
+## Paket v1.48 (Greifzeit – Rätsel 0.8.0, Mondhain 0.68.3)
+- Tavernenzauber: neues Kartendesign (Rahmen in Stufenfarbe, Goldrand, Werte an den vier Rändern, Besitzerband), Hologrammkarten (wandernder Lichtstreif + Regenbogen; Wirt spielt manchmal Holo, Sieg bringt Holo), Regelwerk-Seite (Knopf REGELN) mit Beispiel, Kurzregel beim ersten Spiel, Holo-Zähler in der Sammlung (Ben 02.12.)
+
 ## Paket v1.47 (Mondhain 0.68.2, How to Quest 0.12.0, Multibox 0.8.1)
 - Multibox „Buffs verteilen“: Gabe der Wildnis (und Gebet der Seelenstärke, Arkane Brillanz) wählbar; Gruppen- und Einzelversion zählen füreinander (Ben 02.12.)
 - Fernsteuerung (Multibox): Maus über „Fehlende Quests hier“ zeigt, welche Quests dem Mitläufer fehlen und warum (Log voll / Stufe zu niedrig / noch nicht geteilt oder Vorquest fehlt) (Ben 02.12.)

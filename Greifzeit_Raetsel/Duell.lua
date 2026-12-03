@@ -138,34 +138,97 @@ end
 ---------------------------------------------------------------------------
 -- Karten zeichnen
 ---------------------------------------------------------------------------
+-- Ben 02.12.: neues Kartendesign + Hologrammkarten
+--  · Rahmen in Stufenfarbe (grau/grün/blau/lila/orange) mit feinem Goldrand innen
+--  · Bild groß, unten dunkler Verlauf, Werte an den vier Rändern (wo sie zählen)
+--  · Besitzer: farbiges Namensband unten (blau du / rot Wirt)
+--  · Holo: wandernder Lichtstreif + Regenbogenschimmer
+local TCOL = { { 0.62, 0.62, 0.62 }, { 0.25, 0.85, 0.35 }, { 0.2, 0.55, 1 }, { 0.72, 0.38, 1 }, { 1, 0.55, 0.1 } }
+local function tierOfId(id) return math.floor((id - 1) / 6) + 1 end
+local holoCards = {}           -- alle Karten mit aktivem Holo (für den Farbwechsel)
+
+local function grad(tex, dir, r1, g1, b1, a1, r2, g2, b2, a2)
+    tex:SetTexture(WHITE8)
+    if tex.SetGradient and CreateColor then
+        tex:SetGradient(dir, CreateColor(r1, g1, b1, a1), CreateColor(r2, g2, b2, a2))
+    else
+        tex:SetVertexColor(r2, g2, b2, (a1 + a2) / 2)
+    end
+end
+
 local function cardFrame(parent, size)
     local f = CreateFrame("Button", nil, parent, "BackdropTemplate")
     f:SetSize(size, size)
     f:SetBackdrop({ bgFile = WHITE8, edgeFile = WHITE8, edgeSize = 3 })
+    f:SetClipsChildren(true)
     f.art = f:CreateTexture(nil, "ARTWORK")
-    f.art:SetPoint("TOPLEFT", 3, -3); f.art:SetPoint("BOTTOMRIGHT", -3, 3)
-    -- Ben 02.12.: Bilder ohne blauen/roten Schleier; Besitz zeigt Rahmen + Leiste unten
-    f.strip = f:CreateTexture(nil, "OVERLAY", nil, 2)
-    f.strip:SetPoint("BOTTOMLEFT", 3, 3); f.strip:SetPoint("BOTTOMRIGHT", -3, 3)
-    f.strip:SetHeight(math.max(4, math.floor(size * 0.07)))
-    f.art:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    f.art:SetPoint("TOPLEFT", 4, -4); f.art:SetPoint("BOTTOMRIGHT", -4, 4)
+    f.art:SetTexCoord(0.1, 0.9, 0.1, 0.9)
     f.tint = f:CreateTexture(nil, "ARTWORK", nil, 2)
     f.tint:SetAllPoints(f.art)
     f.tint:SetTexture(WHITE8)
-    -- Wertekästchen oben links wie bei den Vorbildern: Raute aus vier Zahlen
-    f.vbg = f:CreateTexture(nil, "OVERLAY", nil, 1)
-    f.vbg:SetColorTexture(0, 0, 0, 0.65)
-    f.vbg:SetSize(size * 0.42, size * 0.46)
-    f.vbg:SetPoint("TOPLEFT", 3, -3)
-    local fs = math.floor(size * 0.17)
+    -- feiner Goldrand innen
+    f.gold = {}
+    for k = 1, 4 do
+        local t = f:CreateTexture(nil, "OVERLAY", nil, 0)
+        t:SetColorTexture(0.85, 0.7, 0.3, 0.8)
+        f.gold[k] = t
+    end
+    f.gold[1]:SetPoint("TOPLEFT", f.art); f.gold[1]:SetPoint("TOPRIGHT", f.art); f.gold[1]:SetHeight(1)
+    f.gold[2]:SetPoint("BOTTOMLEFT", f.art); f.gold[2]:SetPoint("BOTTOMRIGHT", f.art); f.gold[2]:SetHeight(1)
+    f.gold[3]:SetPoint("TOPLEFT", f.art); f.gold[3]:SetPoint("BOTTOMLEFT", f.art); f.gold[3]:SetWidth(1)
+    f.gold[4]:SetPoint("TOPRIGHT", f.art); f.gold[4]:SetPoint("BOTTOMRIGHT", f.art); f.gold[4]:SetWidth(1)
+    -- Verlauf oben und unten, damit die Zahlen lesbar sind
+    f.shadeT = f:CreateTexture(nil, "ARTWORK", nil, 3)
+    f.shadeT:SetPoint("TOPLEFT", f.art); f.shadeT:SetPoint("TOPRIGHT", f.art); f.shadeT:SetHeight(size * 0.3)
+    grad(f.shadeT, "VERTICAL", 0, 0, 0, 0, 0, 0, 0, 0.7)
+    f.shadeB = f:CreateTexture(nil, "ARTWORK", nil, 3)
+    f.shadeB:SetPoint("BOTTOMLEFT", f.art); f.shadeB:SetPoint("BOTTOMRIGHT", f.art); f.shadeB:SetHeight(size * 0.45)
+    grad(f.shadeB, "VERTICAL", 0, 0, 0, 0.85, 0, 0, 0, 0)
+    -- Besitzerband unten
+    f.strip = f:CreateTexture(nil, "OVERLAY", nil, 1)
+    f.strip:SetPoint("BOTTOMLEFT", 4, 4); f.strip:SetPoint("BOTTOMRIGHT", -4, 4)
+    f.strip:SetHeight(math.max(4, math.floor(size * 0.08)))
+    -- Werte an den Rändern
+    local fs = math.max(11, math.floor(size * 0.19))
     f.n = {}
-    local cx, cy, o = 3 + size * 0.21, -3 - size * 0.23, size * 0.12
-    local pos = { { 0, o }, { o, 0 }, { 0, -o }, { -o, 0 } }
+    local inset = size * 0.15
+    local pos = { { "TOP", 0, -inset * 0.55 }, { "RIGHT", -inset * 0.5, 0 }, { "BOTTOM", 0, inset * 0.75 }, { "LEFT", inset * 0.5, 0 } }
     for d = 1, 4 do
         local t = txt(f, fs, { 1, 1, 1 }, "THICKOUTLINE")
-        t:SetPoint("CENTER", f, "TOPLEFT", cx + pos[d][1], cy + pos[d][2])
+        t:SetPoint("CENTER", f, pos[d][1], pos[d][2], pos[d][3])
         f.n[d] = t
     end
+    f.vbg = f:CreateTexture(nil, "OVERLAY")   -- (alt, bleibt leer)
+    f.vbg:Hide()
+    -- Holo-Schicht: eigener Rahmen, damit Clipping greift
+    local h = CreateFrame("Frame", nil, f)
+    h:SetPoint("TOPLEFT", 4, -4); h:SetPoint("BOTTOMRIGHT", -4, 4)
+    h:SetFrameLevel(f:GetFrameLevel() + 1)
+    h.rainbow = h:CreateTexture(nil, "OVERLAY")
+    h.rainbow:SetAllPoints()
+    h.rainbow:SetTexture(WHITE8)
+    h.rainbow:SetBlendMode("ADD")
+    h.band = h:CreateTexture(nil, "OVERLAY", nil, 1)
+    h.band:SetSize(size * 0.45, size * 2)
+    h.band:SetPoint("CENTER", h, "LEFT", 0, 0)
+    grad(h.band, "HORIZONTAL", 1, 1, 1, 0, 1, 1, 1, 0.55)
+    h.band:SetBlendMode("ADD")
+    if h.band.SetRotation then h.band:SetRotation(math.rad(25)) end
+    h.ag = h.band:CreateAnimationGroup()
+    h.ag:SetLooping("REPEAT")
+    local mv = h.ag:CreateAnimation("Translation")
+    mv:SetOffset(size * 1.6, 0)
+    mv:SetDuration(2.2)
+    mv:SetSmoothing("IN_OUT")
+    local wait = h.ag:CreateAnimation("Alpha")
+    wait:SetFromAlpha(1); wait:SetToAlpha(1); wait:SetDuration(1.2); wait:SetOrder(2)
+    h:Hide()
+    f.holo = h
+    f.tag = txt(f, math.max(9, math.floor(size * 0.13)), { 1, 1, 1 }, "OUTLINE")
+    f.tag:SetPoint("TOPRIGHT", -5, -4)
+    f.tag:SetText("HOLO")
+    f.tag:Hide()
     f.sel = f:CreateTexture(nil, "OVERLAY", nil, 3)
     f.sel:SetPoint("TOPLEFT", -3, 3); f.sel:SetPoint("BOTTOMRIGHT", 3, -3)
     f.sel:SetColorTexture(1, 0.92, 0.15, 0.35)
@@ -173,25 +236,56 @@ local function cardFrame(parent, size)
     return f
 end
 
-local function paint(f, id, owner, hidden)
-    if not id then f:Hide() return end
+local function setHolo(f, on)
+    if on then
+        if not f.holo:IsShown() then f.holo:Show(); f.holo.ag:Play() end
+        f.tag:Show()
+        holoCards[f] = true
+    else
+        if f.holo:IsShown() then f.holo.ag:Stop(); f.holo:Hide() end
+        f.tag:Hide()
+        holoCards[f] = nil
+    end
+end
+
+-- Regenbogen: alle Holo-Karten wechseln langsam die Farbe
+local hue = 0
+local holoTick = CreateFrame("Frame")
+holoTick:SetScript("OnUpdate", function(_, el)
+    if not next(holoCards) then return end
+    hue = (hue + el * 0.12) % 1
+    local function c(o) return 0.5 + 0.5 * math.sin((hue + o) * 2 * math.pi) end
+    local r, g, b = c(0), c(1 / 3), c(2 / 3)
+    for f in pairs(holoCards) do
+        if f:IsVisible() then
+            f.holo.rainbow:SetVertexColor(r, g, b, 0.18)
+            f.tag:SetTextColor(r, g, b)
+        end
+    end
+end)
+
+local function paint(f, id, owner, hidden, holo)
+    if not id then f:Hide(); setHolo(f, false) return end
     f:Show()
     local col = owner == "blue" and BLUE or RED
+    local tc = TCOL[tierOfId(id)]
     f:SetBackdropColor(0.05, 0.05, 0.05, 1)
-    f:SetBackdropBorderColor(col[1], col[2], col[3], 1)
-    f.strip:SetColorTexture(col[1], col[2], col[3], 0.9)
+    f.strip:SetColorTexture(col[1], col[2], col[3], 0.95)
     f.strip:Show()
     if hidden then
+        f:SetBackdropBorderColor(col[1] * 0.6, col[2] * 0.6, col[3] * 0.6, 1)
         f.art:SetTexture(I .. "INV_Misc_QuestionMark")
-        f.vbg:Hide()
         for d = 1, 4 do f.n[d]:Hide() end
         f.tint:SetVertexColor(col[1], col[2], col[3], 0.35)
+        setHolo(f, false)
         return
     end
+    f:SetBackdropBorderColor(tc[1], tc[2], tc[3], 1)
     f.art:SetTexture(CARDS[id][2])
+    f.art:SetDesaturated(false)
     f.tint:SetVertexColor(0, 0, 0, 0)
-    f.vbg:Show()
     for d = 1, 4 do f.n[d]:SetText(num(CARDS[id][2 + d])); f.n[d]:Show() end
+    setHolo(f, holo and true or false)
 end
 
 ---------------------------------------------------------------------------
@@ -205,7 +299,7 @@ local function snd(name)
 end
 
 local refresh, place, newGame
-local mod_toggleColl
+local mod_toggleColl, mod_toggleRules
 
 local function build()
     win = CreateFrame("Frame", "GreifzeitDuell", UIParent, "BackdropTemplate")
@@ -333,8 +427,9 @@ local function build()
         bt:SetScript("OnClick", fn)
         return bt
     end
-    btn("NEUES DUELL", -70, 130, GREEN, function() newGame() end)
-    win.collBtn = btn("SAMMLUNG", 70, 130, PINK, function() mod_toggleColl() end)
+    btn("NEUES DUELL", -150, 130, GREEN, function() newGame() end)
+    win.rulesBtn = btn("REGELN", 0, 130, YELL, function() mod_toggleRules() end)
+    win.collBtn = btn("SAMMLUNG", 150, 130, PINK, function() mod_toggleColl() end)
 end
 
 ---------------------------------------------------------------------------
@@ -359,7 +454,9 @@ local function paintColl()
     for _ in pairs(have) do n = n + 1 end
     local wins = db.duellWins or 0
     local tier = math.min(5, 1 + math.floor(wins / 3))
-    c.head:SetText(("SAMMLUNG  %d / %d"):format(n, #CARDS))
+    local nh = 0
+    for _ in pairs(db.duellHolo or {}) do nh = nh + 1 end
+    c.head:SetText(("SAMMLUNG  %d / %d%s"):format(n, #CARDS, nh > 0 and ("  ·  HOLO " .. nh) or ""))
     c.info:SetText(tier < 5
         and ("Siege: %d · Wirt spielt bis Stufe %d · nächste Stufe in %d %s"):format(wins, tier + 1, 3 - wins % 3, (3 - wins % 3) == 1 and "Sieg" or "Siegen")
         or ("Siege: %d · Wirt spielt alle Stufen"):format(wins))
@@ -367,9 +464,9 @@ local function paintColl()
         local t = math.floor((id - 1) / 6) + 1
         local col = TIER_COL[t]
         f.strip:Hide()
+        setHolo(f, have[id] and db.duellHolo and db.duellHolo[id] or false)
         if have[id] then
             f.art:SetTexture(CARDS[id][2]); f.art:SetDesaturated(false)
-            f.vbg:Show()
             for d = 1, 4 do f.n[d]:SetText(num(CARDS[id][2 + d])); f.n[d]:Show() end
             f.tint:SetVertexColor(0, 0, 0, 0)
             local h = inHand(id)
@@ -445,13 +542,76 @@ local function buildColl()
     c.hand = txt(c, 11, YELL); c.hand:SetPoint("BOTTOM", 0, 26)
     c.how = txt(c, 11, { 0.85, 0.8, 0.7 }, "")
     c.how:SetPoint("BOTTOM", 0, 8)
-    c.how:SetText("Neue Karten: Duell gewinnen → du behältst die stärkste Karte des Wirts, die dir noch fehlt.")
+    c.how:SetText("Neue Karten: Duell gewinnen » du behältst die stärkste Karte des Wirts, die dir noch fehlt.")
     c:Hide()
     win.coll = c
 end
 
+---------------------------------------------------------------------------
+-- Regelwerk (Ben 02.12.)
+---------------------------------------------------------------------------
+local RULES = {
+    "|cffffd100So geht's|r",
+    "1.  Ihr legt abwechselnd eine Karte auf das 3×3-Feld.",
+    "2.  Jede Karte hat vier Zahlen – oben, rechts, unten, links (A = 10).",
+    "3.  Legst du neben eine Karte des Wirts und deine Zahl an der gemeinsamen Kante",
+    "     ist |cff7fff7fhöher|r als seine, wird seine Karte deine (blaues Band).",
+    "4.  Sind alle 9 Felder voll, zählt: Karten auf dem Feld + Karte in der Hand.",
+    "     Wer mehr hat, gewinnt.",
+    " ",
+    "|cffffd100Belohnung|r",
+    "•  Sieg: Du behältst die stärkste Karte des Wirts, die dir noch fehlt.",
+    "•  Hast du schon alle seine Karten, gibt er dir manchmal eine als |cffff88ffHOLO|r.",
+    "•  Spielt der Wirt eine Holo-Karte und du gewinnst sie, ist sie bei dir auch Holo.",
+    " ",
+    "|cffffd100Stufen|r  Rahmenfarbe: |cff9e9e9egrau|r · |cff40d959grün|r · |cff338cffblau|r · |cffb861fflila|r · |cffff8c1aorange|r",
+    "•  Gewinnst du öfter, spielt der Wirt stärker – verlierst du, wird er milder.",
+    "•  In der Sammlung kannst du bis zu 5 Karten fest in die Hand nehmen.",
+}
+
+local function buildRules()
+    local r = CreateFrame("Frame", nil, win, "BackdropTemplate")
+    r:SetPoint("TOPLEFT", 3, -3); r:SetPoint("BOTTOMRIGHT", -3, 44)
+    r:SetFrameLevel(win:GetFrameLevel() + 32)
+    r:SetBackdrop({ bgFile = WHITE8 })
+    r:SetBackdropColor(0.05, 0.03, 0.02, 0.98)
+    r:EnableMouse(true)
+    local head = txt(r, 20, YELL, "THICKOUTLINE"); head:SetPoint("TOP", 0, -10); head:SetText("REGELN")
+    local y = -44
+    for _, line in ipairs(RULES) do
+        local t = txt(r, 12, { 0.9, 0.86, 0.78 }, "")
+        t:SetPoint("TOPLEFT", 22, y)
+        t:SetWidth(380); t:SetJustifyH("LEFT")
+        t:SetText(line)
+        y = y - (line == " " and 8 or 17)
+    end
+    -- Beispiel rechts: deine 7 schlägt seine 3
+    local ex = txt(r, 11, CYAN, ""); ex:SetPoint("TOPRIGHT", -22, -52); ex:SetText("Beispiel")
+    local a = cardFrame(r, 60); a:SetPoint("TOPRIGHT", -84, -70); a:EnableMouse(false)
+    local b = cardFrame(r, 60); b:SetPoint("TOPRIGHT", -22, -70); b:EnableMouse(false)
+    r.exA, r.exB = a, b
+    local hint = txt(r, 11, { 0.9, 0.86, 0.78 }, ""); hint:SetPoint("TOPRIGHT", -22, -136)
+    hint:SetWidth(130); hint:SetJustifyH("CENTER")
+    hint:SetText("Deine |cff7fff7f6|r rechts\nschlägt seine |cffff80803|r links\n» Karte wird blau")
+    r:Hide()
+    win.rules = r
+end
+
+mod_toggleRules = function()
+    if not win.rules then buildRules() end
+    if win.coll and win.coll:IsShown() then mod_toggleColl() end
+    local show = not win.rules:IsShown()
+    win.rules:SetShown(show)
+    win.rulesBtn.label:SetText(show and "ZURÜCK" or "REGELN")
+    if show then
+        paint(win.rules.exA, 9, "blue", nil, true)    -- Hyäne (rechts 6), als Holo-Beispiel
+        paint(win.rules.exB, 8, "red")                 -- Spinne (links 3)
+    end
+end
+
 mod_toggleColl = function()
     if not win.coll then buildColl() end
+    if win.rules and win.rules:IsShown() then mod_toggleRules() end
     local show = not win.coll:IsShown()
     win.coll:SetShown(show)
     win.collBtn.label:SetText(show and "ZURÜCK" or "SAMMLUNG")
@@ -493,13 +653,13 @@ refresh = function()
     win.score:SetText(("|cff3399ff%d|r  :  |cffff4040%d|r"):format(b, r))
     for k = 1, 9 do
         local c = game.board[k]
-        if c then paint(win.cells[k].card, c.id, c.owner) else win.cells[k].card:Hide() end
+        if c then paint(win.cells[k].card, c.id, c.owner, nil, c.holo) else paint(win.cells[k].card, nil) end
     end
     for i = 1, 5 do
         local hb = win.hand.blue[i]
-        paint(hb, game.hand.blue[i], "blue")
+        paint(hb, game.hand.blue[i], "blue", nil, game.hand.blue[i] and db.duellHolo and db.duellHolo[game.hand.blue[i]])
         hb.sel:SetShown(game.sel == i)
-        paint(win.hand.red[i], game.hand.red[i], "red", not game.open)
+        paint(win.hand.red[i], game.hand.red[i], "red", not game.open, game.hand.red[i] and game.redHolo[game.hand.red[i]])
     end
     win.msg:SetText(game.say or "")
 end
@@ -514,11 +674,26 @@ local function finish()
         local have, prize = {}, nil
         for _, id in ipairs(db.duellDeck) do have[id] = true end
         for _, id in ipairs(game.redStart) do if not have[id] and (not prize or id > prize) then prize = id end end
+        db.duellHolo = db.duellHolo or {}
         if prize then
             db.duellDeck[#db.duellDeck + 1] = prize
-            game.say = ("SIEG! Du gewinnst die Karte „%s“. (%d/%d gesammelt)"):format(CARDS[prize][1], #db.duellDeck, #CARDS)
+            local holo = game.redHolo[prize]
+            if holo then db.duellHolo[prize] = true end
+            game.say = ("SIEG! Du gewinnst %s„%s“. (%d/%d gesammelt)"):format(holo and "die HOLO-Karte " or "die Karte ",
+                CARDS[prize][1], #db.duellDeck, #CARDS)
         else
-            game.say = "SIEG! Der Wirt hatte nichts, was du nicht schon hast."
+            -- Ben 02.12.: nichts Neues dabei → Chance, dass eine seiner Karten als Holo zu dir wandert
+            local up = {}
+            for _, id in ipairs(game.redStart) do if not db.duellHolo[id] then up[#up + 1] = id end end
+            if #up > 0 and (math.random() < 0.3 or game.redHolo[up[1]]) then
+                local id = up[rnd(#up)]
+                for _, r in ipairs(game.redStart) do if game.redHolo[r] and not db.duellHolo[r] then id = r end end
+                db.duellHolo[id] = true
+                prize = id
+                game.say = ("SIEG! Der Wirt gibt dir „%s“ als HOLO-Karte!"):format(CARDS[id][1])
+            else
+                game.say = "SIEG! Der Wirt hatte nichts, was du nicht schon hast."
+            end
         end
         snd("UI_QUEST_ROLLING_FORWARD_01")
         C_Timer.After(0.4, function() snd(prize and "IG_QUEST_LIST_COMPLETE" or "LOOT_WINDOW_COIN_SOUND") end)
@@ -537,7 +712,8 @@ end
 local function doMove(who, slot, k)
     local id = game.hand[who][slot]
     game.hand[who][slot] = nil
-    game.board[k] = { id = id, owner = who }
+    local isHolo = (who == "blue" and db.duellHolo and db.duellHolo[id]) or (who == "red" and game.redHolo[id]) or nil
+    game.board[k] = { id = id, owner = who, holo = isHolo }
     local caps = captures(game.board, k, id, who)
     for _, n in ipairs(caps) do game.board[n].owner = who end
     local name = CARDS[id][1]
@@ -616,13 +792,24 @@ newGame = function()
     end
     local redStart = {}
     for i, v in ipairs(red) do redStart[i] = v end
-    game = { board = {}, hand = { blue = blue, red = red }, redStart = redStart, open = true,
+    -- Holo beim Wirt: der Köder manchmal (12 %), andere selten (4 %)
+    local redHolo = {}
+    for i, id in ipairs(redStart) do
+        if math.random() < (i == 1 and 0.12 or 0.04) then redHolo[id] = true end
+    end
+    game = { board = {}, hand = { blue = blue, red = red }, redStart = redStart, open = true, redHolo = redHolo,
         turn = (rnd(2) == 1) and "blue" or "red" }
     game.say = game.turn == "blue" and "Münzwurf: Du fängst an. Karte wählen, Feld anklicken."
         or "Münzwurf: Der Wirt fängt an."
+    if next(redHolo) then game.say = game.say .. " |cffffd100Der Wirt hat eine HOLO-Karte dabei!|r" end
+    if not db.duellRulesSeen then
+        db.duellRulesSeen = true
+        game.say = "Der Wirt: „Höhere Zahl an der Kante schnappt die Nachbarkarte. Wer mehr hat, gewinnt.“ (Knopf REGELN)"
+    end
     if not win then build() end
     win:Show()
     if win.coll and win.coll:IsShown() then mod_toggleColl() end
+    if win.rules and win.rules:IsShown() then mod_toggleRules() end
     setFaces()
     refresh()
     if game.turn == "red" then
