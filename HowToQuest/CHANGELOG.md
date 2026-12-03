@@ -1,5 +1,8 @@
 # How to Quest – Änderungen
 
+## Nächster Patch
+- Navi-Fenster: verschwand beim Größe-Ziehen (kein Rundreise → ausgeblendet) – behoben; Breite höchstens 520; Rechtsklick auf den Ziehgriff setzt Breite und Höhe zurück (Ben 03.12.)
+
 ## 0.13.0 (Paket v1.50)
 - Rundreise/Levelplan: Bist du höchstens 60 m vom NPC weg, visiert ein Klick auf seinen Namen in der Jetzt-Karte ihn an und setzt das orange Kreis-Zeichen auf ihn (Ben 03.12.)
 - Reisefenster von Shortest Path wird jetzt IMMER ausgeblendet, auch ohne Rundreise (bei Steve blieb es sonst stehen). Läuft ein Navi ohne Rundreise, zeigt das Rundreise-Fenster es als „Navi“ an. /htqlog spf = Reisefenster wieder zeigen (Ben 03.12.)

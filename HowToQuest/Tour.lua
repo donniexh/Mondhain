@@ -1206,7 +1206,7 @@ local function buildTracker()
     local db = ns.db.tour or {}
     ns.db.tour = db
     tf = CreateFrame("Frame", "HowToQuestTracker", UIParent, "BackdropTemplate")
-    tf:SetSize(db.width or 320, 120)
+    tf:SetSize(math.min(520, math.max(240, db.width or 320)), 120)   -- Ben 03.12.: zu breit gezogene Fenster einfangen
     tf:SetFrameStrata("MEDIUM")
     tf:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
     tf:SetBackdropColor(0.04, 0.035, 0.03, 0.88)
@@ -1287,8 +1287,8 @@ local function buildTracker()
     end)
     tf.scroll, tf.content = sf, content
     tf:SetResizable(true)
-    if tf.SetResizeBounds then tf:SetResizeBounds(240, 120, 700, 1400)
-    elseif tf.SetMinResize then tf:SetMinResize(240, 120); tf:SetMaxResize(700, 1400) end
+    if tf.SetResizeBounds then tf:SetResizeBounds(240, 70, 520, 1400)
+    elseif tf.SetMinResize then tf:SetMinResize(240, 70); tf:SetMaxResize(520, 1400) end
     local grip = CreateFrame("Button", nil, tf)
     grip:SetSize(16, 16)
     grip:SetPoint("BOTTOMRIGHT", -1, 1)
@@ -1303,18 +1303,21 @@ local function buildTracker()
         -- Ben 02.12.: gezogene Größe bleibt (sprang vorher auf die Inhaltshöhe zurück)
         db.width, db.maxH = math.floor(tf:GetWidth()), math.floor(tf:GetHeight())
         db.fixedH = db.maxH
-        mod:UpdateTracker()
+        -- Ben 03.12.: im Navi-Modus verschwand das Fenster nach dem Ziehen
+        -- (es gab keine Rundreise → „ausblenden“). Jetzt passend neu zeichnen.
+        if tour then mod:UpdateTracker() else pcall(mod.UpdateNaviOnly, mod) end
     end)
     grip:RegisterForClicks("RightButtonUp")
     grip:SetScript("OnClick", function()
-        db.fixedH = nil
-        say("Rundreise-Fenster: Höhe passt sich wieder dem Inhalt an.")
-        mod:UpdateTracker()
+        db.fixedH, db.width = nil, nil
+        tf:SetWidth(320)
+        say("Rundreise-Fenster: Größe zurückgesetzt, Höhe passt sich wieder dem Inhalt an.")
+        if tour then mod:UpdateTracker() else pcall(mod.UpdateNaviOnly, mod) end
     end)
     grip:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Ziehen: Größe ändern (bleibt so)", 1, 1, 1)
-        GameTooltip:AddLine("Rechtsklick: Höhe wieder automatisch", 0.8, 0.8, 0.8)
+        GameTooltip:AddLine("Rechtsklick: Größe zurücksetzen", 0.8, 0.8, 0.8)
         GameTooltip:Show()
     end)
     grip:SetScript("OnLeave", GameTooltip_Hide)
@@ -1719,7 +1722,7 @@ end
 
 function mod:UpdateTracker(force)
     if not tour or not tour.stops[1] then
-        if tf then tf:Hide() end
+        if tf and not tf.naviOnly then tf:Hide() end
         return
     end
     if not tf then buildTracker() end

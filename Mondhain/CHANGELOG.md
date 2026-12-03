@@ -24,7 +24,8 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
-## Paket v1.56 (Mondhain 0.69.6) – in Arbeit
+## Paket v1.56 (Mondhain 0.69.6, How to Quest 0.13.1) – in Arbeit
+- How to Quest 0.13.1: Navi-Fenster verschwand beim Größe-Ziehen – behoben, Breite höchstens 520, Rechtsklick auf den Ziehgriff setzt die Größe zurück; Details im CHANGELOG von How to Quest (Ben 03.12.)
 - Post-Sammler: Schließen-Kreuz (weg bis zum nächsten Öffnen des Briefkastens, Knopf „Post-Sammler“ holt ihn zurück), Fenster verschiebbar (Lage bleibt gespeichert, Rechtsklick auf den Rand = Standardplatz); ist ein Brief offen, rückt er neben den Brief, damit „Zurücksenden“ frei bleibt (Ben 03.12.)
 
 ## Paket v1.55 (Mondhain 0.69.5, Saurier-Alarm 0.4.0, Greifzeit – Rätsel 0.11.0)
