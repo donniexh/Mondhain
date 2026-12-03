@@ -4,10 +4,10 @@
 
 local GAMES = {
     { "schloss", "Schloss", "GreifzeitRunenschloss" },
-    { "brunnen", "Brunnen", "GreifzeitMondbrunnen" },
-    { "memory", "Memory", "GreifzeitMemory" },
     { "duell", "Taverne", "GreifzeitDuell" },
-    { "wappen", "Wappen", "GreifzeitWappen" },
+    { "guessr", "Raten", "GreifzeitGuessr" },
+    { "murloc", "Murlocs", "GreifzeitMurloc" },
+    { "garten", "Garten", "GreifzeitGarten" },
 }
 local WHITE8 = "Interface\\Buttons\\WHITE8x8"
 local FONT = "Fonts\\FRIZQT__.TTF"
@@ -83,26 +83,12 @@ local function wrap()
 end
 wrap()
 
--- Menüeintrag und /raetsel wappen
+-- zuletzt gespieltes Spiel gibt es nicht mehr → Runenschloss
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LOGIN")
 ev:SetScript("OnEvent", function()
-    local API = rawget(_G, "GreifzeitAPI")
-    if API and API.MenuItems then
-        local pos = #API.MenuItems + 1
-        for i, it in ipairs(API.MenuItems) do
-            if type(it[1]) == "string" and it[1]:find("^Beim Abflug") then pos = i break end
-        end
-        table.insert(API.MenuItems, pos, { "Wappenmalerei", function() GreifzeitRaetsel.open.wappen() end })
-    end
-    local orig = SlashCmdList.GREIFZEITRAETSEL
-    if orig then
-        SlashCmdList.GREIFZEITRAETSEL = function(msg)
-            local m = (msg or ""):lower()
-            if m == "wappen" or m == "malen" then GreifzeitRaetsel.open.wappen() return end
-            return orig(msg)
-        end
-    end
+    local db = GreifzeitRaetselDB
+    if db and db.last and not (GreifzeitRaetsel.open[db.last]) then db.last = "schloss" end
 end)
 
 -- Fenster, die ohne die obigen Wege geöffnet wurden (z. B. Menü „Runenschloss“),

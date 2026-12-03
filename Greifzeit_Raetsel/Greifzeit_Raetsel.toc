@@ -1,14 +1,15 @@
 ## Interface: 16001
 ## Title: Greifzeit – Rätsel
-## Notes: Knobelspiele für lange Flüge (Runenschloss, Mondbrunnen, Mrgl-Memory, Tavernenzauber, Wappenmalerei, Rätsel des Tages).
+## Notes: Spiele für lange Flüge: Runenschloss, Tavernenzauber, Wo ist das?, Murlocs hauen, Gnomengarten.
 ## Author: Ben
-## Version: 0.9.0
+## Version: 0.10.0
 ## Dependencies: Greifzeit
 ## SavedVariables: GreifzeitRaetselDB
 
+Kit.lua
 Runenschloss.lua
-Mondbrunnen.lua
-Memory.lua
 Duell.lua
-Wappen.lua
+Guessr.lua
+Murloc.lua
+Garten.lua
 Switcher.lua

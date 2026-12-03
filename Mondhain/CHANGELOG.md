@@ -25,6 +25,10 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
+## Paket v1.51 (Mondhain 0.69.1, Greifzeit – Rätsel 0.10.0)
+- Greifzeit – Rätsel 0.10.0 (Ben 03.12., „etwas, das den Kopf nicht so anstrengt“): Memory, Mondbrunnen und Wappenmalerei raus. Neu: „Wo ist das?“ (Kartenausschnitt ohne Namen, auf der Kontinentkarte tippen, Entfernung und Punkte, 5 Runden, Tagesrätsel, optional nur bekannte Zonen), „Murlocs hauen“ (9 Löcher, goldener Murloc +5, Gnom –2, 45 s oder ENTSPANNT ohne Uhr), „Gnomengarten“ (9 Beete, 4 Sorten, wächst mit der Zeit und bei jedem Flug, gießen beschleunigt, selten golden, Erntebuch). Runenschloss und Tavernenzauber bleiben; Reiterleiste entsprechend.
+- Lagerfeuer-Knopf: eigenes Feuer wird erkannt über den Zauber des Gegenstands „Einfaches Lagerfeuerset“ (279981 ist die Gegenstands-ID, kein Zauber) oder am Zaubernamen; Symbol = Symbol des Lagerfeuersets, Ruhezeit nach dem Einloggen 30 s, Wächter: wer den Knopf ohne Grund einblendet, wird protokolliert und der Knopf wieder versteckt (Ben 03.12.)
+
 ## Paket v1.50 (Mondhain 0.69.0, How to Quest 0.13.0, Greifzeit – Rätsel 0.9.0)
 - Greifzeit – Rätsel 0.9.0: neues Rätsel Wappenmalerei (Nonogramm 10×10, Malen nach Zahlen; fertiges Bild = Wappen der überflogenen Zone, kommt ins Album; Tagesrätsel; Album-Ansicht); Reiter-Leiste über jedem Rätselfenster zum Wechseln zwischen den Spielen (Ben 03.12.)
 - Lagerfeuer-Knopf neu und schlicht: erscheint nur, wenn „Lagerfeuer in der Nähe“ neu auftaucht (vorher nicht da) oder du selbst ein Feuer stellst; 15 s Ruhe nach Einloggen/Zonenwechsel (dort kommen Buffs verspätet); 90 s sichtbar; weggeklickt bis du das Feuer verlässt (max. 10 Min.); /mh lagerfeuer zeigt die letzten Ereignisse (Ben 03.12.)

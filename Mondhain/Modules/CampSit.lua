@@ -14,19 +14,30 @@ ns.CampSit = mod
 --   1229739  Einladendes Lagerfeuer (läuft beim Sitzen, ~1 min)      → Knopf weg
 --   1229451  Lagerfeuer-Bonus danach (1 h, violettes Feuer 2 h)      → egal
 --   1328375  Violette Flammen (Spielzeug verlängert den Bonus)        → egal
-local NEAR = { [1283391] = true }
+local NEAR = { [1283391] = true, [279981] = true }   -- Ben 03.12.: 279981 steht auch am Buff oben
 -- diese zählen nie als „in der Nähe“, auch wenn sie per /mh lagerfeuer eingetragen wurden
 local NEVER = { [1229739] = true, [1229451] = true, [1328375] = true }
 -- Knopf weg, solange man sitzt (1229739) ODER den Lagerfeuer-Bonus schon hat
 -- (1229451 – Ben 01.12.: „ich habe die Lagervorteile, der Knopf ist aber noch da“)
 local SITTING = { [1229739] = true, [1229451] = true }
 -- Ben 02.12.: Symbol vom Zauber „Lagerfeuer“ (279981) statt Elementarfeuer
-local ICON_SPELL = 279981
+-- Ben 03.12.: 279981 ist der GEGENSTAND „Einfaches Lagerfeuerset“, kein Zauber
+local CAMP_ITEM = 279981
 local ICON = "Interface\\Icons\\Spell_Fire_Fire"
 local function campIcon()
-    local t = C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(ICON_SPELL)
-    if not t and GetSpellTexture then t = GetSpellTexture(ICON_SPELL) end
+    local t = C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(CAMP_ITEM)
+    if not t and GetItemIcon then t = GetItemIcon(CAMP_ITEM) end
     return t or ICON
+end
+-- Zauber, den das Lagerfeuerset beim Benutzen wirkt
+local function campSpell()
+    if C_Item and C_Item.GetItemSpell then
+        local _, sid = C_Item.GetItemSpell(CAMP_ITEM)
+        if sid then return sid end
+    elseif GetItemSpell then
+        local _, sid = GetItemSpell(CAMP_ITEM)
+        if sid then return sid end
+    end
 end
 
 local db, btn, pending
@@ -58,7 +69,7 @@ end
 -- selbst ein Feuer stellst. Nach dem Einloggen/Zonenwechsel wird 15 s lang
 -- nichts aufgepoppt (Buffs kommen dort verspätet an). Nach 90 s ohne Nutzen weg.
 -- Weggeklickt gilt bis du das Feuer verlässt (spätestens 10 Min.).
-local GRACE, SHOW_FOR = 15, 90
+local GRACE, SHOW_FOR = 30, 90
 local quietUntil = 0
 local lastNear = nil
 local function note(what)
@@ -95,7 +106,9 @@ local function update()
     local want = db.enabled ~= false and near and fresh and not sitting and not mod.dismissed and true or false
     if want and not btn:IsShown() then
         btn.icon:SetTexture(campIcon())
+        btn.mine = true
         btn:Show()
+        note(("zeigen (Feuer %s, sitzt %s)"):format(near and "ja" or "nein", sitting and "ja" or "nein"))
         if btn.flash then btn.flash:Play() end
     elseif not want and btn:IsShown() then
         btn:Hide()
@@ -156,6 +169,11 @@ local function build()
         GameTooltip:Show()
     end)
     btn:SetScript("OnLeave", GameTooltip_Hide)
+    btn:HookScript("OnShow", function(self)
+        if self.mine then self.mine = nil return end
+        note("von außen eingeblendet → wieder aus")
+        if not InCombatLockdown() then self:Hide() end
+    end)
     btn:Hide()
     if ns.MakeMovable then ns.MakeMovable(btn, db, "Lagerfeuer-Knopf") end
 end
@@ -224,7 +242,10 @@ function mod:OnEnable()
         -- eines anderen Feuers lief → kein neuer Buff, Knopf kam nicht. Jetzt: wer
         -- ein Feuer stellt, bekommt den Knopf gleich (auch wenn er weggeklickt war).
         if e == "UNIT_SPELLCAST_SUCCEEDED" then
-            if spellID and not isSecret(spellID) and (spellID == ICON_SPELL or spellID == 818) then
+            local nm = spellID and not isSecret(spellID) and C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(spellID)
+            if type(nm) == "string" and isSecret(nm) then nm = nil end
+            if spellID and not isSecret(spellID) and (spellID == campSpell() or spellID == 818
+                or (nm and (nm:find("Lagerfeuer") or nm:find("Campfire")))) then
                 mod.dismissed, mod.popAt = nil, GetTime()
                 quietUntil = 0
                 note("eigenes Feuer gestellt → Knopf")

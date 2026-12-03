@@ -416,14 +416,15 @@ ev:SetScript("OnEvent", function(_, _, name)
         API.OnTakeOff(function()
             if not db.auto then return end
             C_Timer.After(2, function()
-                local fn = GreifzeitRaetsel.open[db.last or "schloss"] or open
+                local fn = GreifzeitRaetsel.open[db.last or "schloss"] or GreifzeitRaetsel.open.schloss or open
                 fn()
             end)
         end)
         API.MenuItems[#API.MenuItems + 1] = { "Runenschloss", open }
-        API.MenuItems[#API.MenuItems + 1] = { "Mondbrunnen", function() GreifzeitRaetsel.open.brunnen() end }
-        API.MenuItems[#API.MenuItems + 1] = { "Mrgl-Memory", function() GreifzeitRaetsel.open.memory() end }
         API.MenuItems[#API.MenuItems + 1] = { "Tavernenzauber (Kartenspiel)", function() GreifzeitRaetsel.open.duell() end }
+        API.MenuItems[#API.MenuItems + 1] = { "Wo ist das? (Karten raten)", function() GreifzeitRaetsel.open.guessr() end }
+        API.MenuItems[#API.MenuItems + 1] = { "Murlocs hauen", function() GreifzeitRaetsel.open.murloc() end }
+        API.MenuItems[#API.MenuItems + 1] = { "Gnomengarten", function() GreifzeitRaetsel.open.garten() end }
         API.MenuItems[#API.MenuItems + 1] = { "Beim Abflug automatisch öffnen (zuletzt gespielt)",
             function() db.auto = not db.auto end, check = function() return db.auto end }
     end
@@ -441,8 +442,9 @@ SlashCmdList.GREIFZEITRAETSEL = function(msg)
     elseif msg == "auto" then
         db.auto = not db.auto
         Say("beim Abflug öffnen: " .. (db.auto and "an" or "aus"))
-    elseif msg == "brunnen" or msg == "mond" then GreifzeitRaetsel.open.brunnen()
-    elseif msg == "memory" or msg == "mrgl" then GreifzeitRaetsel.open.memory()
+    elseif msg == "guessr" or msg == "wo" or msg == "karte" then GreifzeitRaetsel.open.guessr()
+    elseif msg == "murloc" or msg == "mrgl" or msg == "hauen" then GreifzeitRaetsel.open.murloc()
+    elseif msg == "garten" or msg == "gnom" then GreifzeitRaetsel.open.garten()
     elseif msg == "duell" or msg == "karten" or msg == "taverne" then GreifzeitRaetsel.open.duell()
     elseif msg == "stats" then
         Say(("gelöst: %d · bester Versuch: %s"):format(db.solved or 0, db.best and tostring(db.best) or "–"))
