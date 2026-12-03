@@ -25,6 +25,10 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
+## Paket v1.50 (Mondhain 0.69.0, How to Quest 0.13.0, Greifzeit – Rätsel 0.9.0)
+- Greifzeit – Rätsel 0.9.0: neues Rätsel Wappenmalerei (Nonogramm 10×10, Malen nach Zahlen; fertiges Bild = Wappen der überflogenen Zone, kommt ins Album; Tagesrätsel; Album-Ansicht); Reiter-Leiste über jedem Rätselfenster zum Wechseln zwischen den Spielen (Ben 03.12.)
+- Lagerfeuer-Knopf neu und schlicht: erscheint nur, wenn „Lagerfeuer in der Nähe“ neu auftaucht (vorher nicht da) oder du selbst ein Feuer stellst; 15 s Ruhe nach Einloggen/Zonenwechsel (dort kommen Buffs verspätet); 90 s sichtbar; weggeklickt bis du das Feuer verlässt (max. 10 Min.); /mh lagerfeuer zeigt die letzten Ereignisse (Ben 03.12.)
+
 ## Paket v1.49 (How to Quest 0.12.1, Greifzeit – Rätsel 0.8.1, Mondhain 0.68.4)
 - Tavernenzauber: Handkarten überlappen nicht mehr (untere Zahl war verdeckt), Zahlen sitzen nicht mehr auf Rahmen/Band (Ben 03.12.)
 

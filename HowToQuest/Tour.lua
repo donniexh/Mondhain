@@ -316,6 +316,8 @@ local function blizzWaypoint(st)
 end
 
 local function guide(quiet)
+    -- Ben 03.12.: läuft gerade ein Navi aus Shortest Path, nicht dazwischenfunken
+    if tour and tour.paused then return end
     if not (tour and tour.stops[1]) then return end
     local api = spf()
     if api then
@@ -1607,6 +1609,10 @@ local function hit(i)
             else
                 say("diese Quest hast du noch nicht im Questlog – erst beim NPC annehmen.")
             end
+        elseif self.kind == "resume" then
+            tour.paused, tour.naviGone = nil, nil
+            pcall(guide, true)
+            mod:UpdateTracker(true)
         elseif self.kind == "group" then
             tour.groupOpen = not tour.groupOpen or nil
             mod:UpdateTracker()
@@ -1624,6 +1630,7 @@ local function hit(i)
         elseif self.kind == "map" then GameTooltip:AddLine("Auf der Karte zeigen und Wegpunkt setzen", 1, 1, 1)
         elseif self.kind == "log" then GameTooltip:AddLine("Quest im Questlog öffnen", 1, 1, 1)
         elseif self.kind == "group" then GameTooltip:AddLine("Klick: ganze Liste der Gruppe auf-/zuklappen", 1, 1, 1)
+        elseif self.kind == "resume" then GameTooltip:AddLine("Navi verlassen und die Rundreise weiterführen", 1, 1, 1)
         else
             GameTooltip:AddLine("Klick: Schritt abhaken", 1, 1, 1)
         end
@@ -1716,6 +1723,8 @@ function mod:UpdateTracker(force)
         return
     end
     if not tf then buildTracker() end
+    tf.naviOnly = nil
+    if tf.card then tf.card:Show() end
     refreshLive(force)
     tour.open = tour.open or {}
     local W = tf:GetWidth() - 18
@@ -1806,6 +1815,37 @@ function mod:UpdateTracker(force)
     tf.title:SetText(tour.mode == "zone" and "Levelplan" or tour.mode == "log" and "Meine Quests"
         or tour.mode == "logzone" and "Meine Quests hier" or "Rundreise")
 
+    -- Ben 03.12.: Navi von Shortest Path (Quest dort angeklickt) steht OBEN,
+    -- die Rundreise darunter bleibt erhalten und läuft danach weiter
+    if tour.paused then
+        local navi = mod.ReadSPF and mod.ReadSPF() or {}
+        local now = GetTime()
+        if #navi == 0 then
+            tour.naviGone = tour.naviGone or now
+            if now - tour.naviGone > 4 and now - tour.paused > 5 then
+                tour.paused, tour.naviGone = nil, nil
+                say("Navi beendet – weiter mit der Rundreise.")
+                pcall(guide, true)
+            end
+        else
+            tour.naviGone = nil
+        end
+        if tour.paused then
+            put("|cff9fd3ffNavi (Shortest Path)|r", 1, 1, 1, 2, FONT_SIZE + 1)
+            for i, l in ipairs(navi) do
+                if i > 8 then break end
+                put(l, 0.85, 0.9, 1, 10, FONT_SIZE - 1)
+            end
+            if #navi == 0 then put("wird gelesen …", 0.6, 0.6, 0.6, 10, FONT_SIZE - 1) end
+            local top = y
+            put("|cffff9a3c» Zurück zur Rundreise|r", 1, 1, 1, 10)
+            area("resume", 0, top)
+            y = y - 6
+            put("|cff8c7a5cRundreise pausiert|r", 1, 1, 1, 2, FONT_SIZE - 2)
+            y = y - 2
+        end
+    end
+
     -- Fortschritt: kleine Balken je Stopp (Ben: „Stopp 1 von 4“)
     tf.pips = tf.pips or {}
     local nStops = #tour.stops
@@ -1837,6 +1877,47 @@ function mod:UpdateTracker(force)
     put(stopIcon(st, 26) .. "  " .. st.who .. "  |cff9d9d9d" .. fmtTime(eta + w1) .. "|r", 1, 1, 1, 6, FONT_SIZE + 3)
     if not tour.open[st] then put(questNames(st), 0.85, 0.78, 0.6, 38) end   -- aufgeklappt steht es in den Details
     area("stop", 1, top)
+    -- Ben 03.12.: in der Nähe (≤ 60 m) Klick auf den NPC-Namen = anvisieren + markieren
+    do
+        local near = false
+        local onlyDo = true
+        for _, q in ipairs(st.quests) do if q.act ~= "do" then onlyDo = false end end
+        if not onlyDo and mod.VectorTo and st.map and st.x then
+            local ok, e, nn = pcall(mod.VectorTo, st)
+            if ok and e and nn and math.sqrt(e * e + nn * nn) <= 60 then near = true end
+        end
+        if not InCombatLockdown() then
+            if not tf.markBtn then
+                local mb = CreateFrame("Button", nil, tf.content, "SecureActionButtonTemplate")
+                mb:RegisterForClicks("LeftButtonUp", "LeftButtonDown")
+                mb:SetAttribute("type1", "macro")
+                mb:SetHighlightTexture("Interface\\Buttons\\WHITE8x8")
+                mb:GetHighlightTexture():SetVertexColor(1, 0.85, 0.4, 0.15)
+                mb:SetScript("OnEnter", function(self)
+                    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+                    GameTooltip:AddLine("Klick: " .. (self.who or "NPC") .. " anvisieren und markieren", 1, 1, 1)
+                    GameTooltip:Show()
+                end)
+                mb:SetScript("OnLeave", GameTooltip_Hide)
+                tf.markBtn = mb
+            end
+            local mb = tf.markBtn
+            if near then
+                mb.who = st.who
+                mb:SetAttribute("macrotext1", "/tar " .. st.who .. "\n/tm 2")
+                mb:ClearAllPoints()
+                mb:SetPoint("TOPLEFT", tf.content, "TOPLEFT", 8, top + 1)
+                mb:SetPoint("BOTTOMRIGHT", tf.content, "TOPRIGHT", -8, top - 30)
+                mb:SetFrameLevel(tf.content:GetFrameLevel() + 8)
+                mb:Show()
+            else
+                mb:Hide()
+            end
+        end
+        if near then
+            put("|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_2:12:12|t |cffffd100in der Nähe – Klick auf den Namen markiert ihn|r", 1, 1, 1, 38, FONT_SIZE - 2)
+        end
+    end
     if tour.open[st] then
         for _, d in ipairs(stopDetails(st)) do put(d[1], d[3] and 0.5 or 0.9, d[3] and 0.8 or 0.9, d[3] and 0.5 or 0.9, 38 + d[2]) end
         buttons(1, 38)
@@ -1978,8 +2059,8 @@ local function topOf(f)
         p = par
     end
 end
-local function hideSPF()
-    if not (tour and spf() and EnumerateFrames) then return end
+local function hideSPF(always)
+    if not ((tour or always) and spf() and EnumerateFrames) then return end
     local f = EnumerateFrames()
     local count = 0
     while f do
@@ -1996,6 +2077,39 @@ local function hideSPF()
         f = EnumerateFrames(f)
     end
 end
+-- Navi-Zeilen aus dem (ausgeblendeten) Shortest-Path-Fenster lesen
+local function readSPF()
+    local lines = {}
+    for top in pairs(spfHidden) do
+        if top:IsShown() then
+            local found = {}
+            local function walk(fr, depth)
+                if depth > 4 then return end
+                for _, r in ipairs({ fr:GetRegions() }) do
+                    if r.GetObjectType and r:GetObjectType() == "FontString" and r:IsShown() then
+                        local ok, t = pcall(r.GetText, r)
+                        local okY, yy = pcall(r.GetTop, r)
+                        if ok and type(t) == "string" and t ~= "" and not (issecretvalue and issecretvalue(t)) then
+                            found[#found + 1] = { t = t, y = okY and yy or 0, x = r:GetLeft() or 0 }
+                        end
+                    end
+                end
+                for _, c in ipairs({ fr:GetChildren() }) do
+                    if c:IsShown() then walk(c, depth + 1) end
+                end
+            end
+            walk(top, 0)
+            table.sort(found, function(a, b) if math.abs(a.y - b.y) > 2 then return a.y > b.y end return a.x < b.x end)
+            for _, e in ipairs(found) do
+                local plain = e.t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+                if plain ~= "−" and plain ~= "-" and plain ~= "×" and plain ~= "x" then lines[#lines + 1] = e.t end
+            end
+        end
+    end
+    return lines
+end
+mod.ReadSPF = readSPF
+
 local function showSPF()
     for top, st in pairs(spfHidden) do
         pcall(top.SetAlpha, top, st.alpha or 1)
@@ -2053,6 +2167,7 @@ vectorTo = function(t)
     local bx, by = vB:GetXY()
     return -(by - ay), (bx - ax)
 end
+mod.VectorTo = function(t) return vectorTo(t) end
 
 local function buildArrow()
     local db = ns.db.tour or {}
@@ -2175,12 +2290,61 @@ tick:SetScript("OnUpdate", function(_, el)
             pcall(hideSPF)
         end
     else
-        if tf and tf:IsShown() then tf:Hide() end
         pcall(mod.UpdateArrow, mod)
-        if next(spfHidden) then showSPF() end
+        -- Ben 03.12.: Shortest-Path-Reisefenster IMMER ausblenden (auch ohne
+        -- Rundreise, z. B. bei Steve). Läuft dort ein Navi, zeigt das
+        -- Rundreise-Fenster es als „Navi“ an. /htqlog spf = wieder zeigen
+        if ns.db and ns.db.spfShow then
+            if tf and tf:IsShown() then tf:Hide() end
+            if next(spfHidden) then showSPF() end
+            return
+        end
+        for top in pairs(spfHidden) do
+            if not top:IsShown() then spfHidden[top] = nil
+            elseif top:GetAlpha() > 0 then top:SetAlpha(0) end
+        end
+        scanTick = scanTick + 1
+        if not next(spfHidden) or scanTick % 3 == 0 then pcall(hideSPF, true) end
+        pcall(mod.UpdateNaviOnly, mod)
     end
 end)
 
+
+-- Navi ohne Rundreise: nur die Zeilen aus Shortest Path (Ben 03.12.)
+function mod:UpdateNaviOnly()
+    local navi = mod.ReadSPF and mod.ReadSPF() or {}
+    if #navi == 0 then
+        if tf and tf:IsShown() and tf.naviOnly then tf:Hide() end
+        return
+    end
+    if not tf then buildTracker() end
+    tf.naviOnly = true
+    tf.title:SetText("Navi")
+    tf.total:SetText("")
+    for _, t in ipairs(tf.pips or {}) do t:Hide() end
+    if tf.card then tf.card:Hide(); for _, e in ipairs(tf.cardEdge) do e:Hide() end end
+    for _, b in ipairs(tf.btnPool or {}) do b:Hide() end
+    for _, b in ipairs(hits) do b:Hide() end
+    local W = tf:GetWidth() - 18
+    local y, n = -4, 0
+    for i, l in ipairs(navi) do
+        if i > 10 then break end
+        n = n + 1
+        local fs = row(n)
+        fs:SetFont(STANDARD_TEXT_FONT, i == 1 and FONT_SIZE + 1 or FONT_SIZE, "")
+        fs:ClearAllPoints()
+        fs:SetPoint("TOPLEFT", 8, y)
+        fs:SetWidth(W)
+        fs:SetText(l)
+        fs:SetTextColor(i == 1 and 1 or 0.85, i == 1 and 0.82 or 0.9, i == 1 and 0.3 or 1)
+        fs:Show()
+        y = y - (fs:GetStringHeight() or 12) - 3
+    end
+    for i = n + 1, #rows do rows[i]:Hide() end
+    tf.content:SetHeight(-y)
+    if not tf.sizing then tf:SetHeight(math.max(70, 30 + (-y) + 8)) end
+    tf:Show()
+end
 
 ---------------------------------------------------------------------------
 -- Levelplan: angenommene Quests abhaken, neu fertige Quests als Abgabe einfügen
@@ -2613,7 +2777,13 @@ function mod:OnEnable()
             pcall(api.Subscribe, function(ch)
                 if not (tour and ch and ch.ended) or planning then return end
                 local ok, why = pcall(api.Ended, OWNER)
-                if ok and (why == "cancelled" or why == "cleared" or why == "replaced") then
+                -- Ben 03.12.: Quest in Shortest Path angeklickt („Navi an“) → die
+                -- Rundreise bleibt, pausiert und zeigt die fremde Route oben an;
+                -- ist die fertig, geht es mit der Rundreise weiter
+                if ok and why == "replaced" then
+                    tour.paused = GetTime()
+                    if mod.UpdateTracker then pcall(mod.UpdateTracker, mod, true) end
+                elseif ok and (why == "cancelled" or why == "cleared") and not tour.paused then
                     tour = nil
                     wipe(picked)
                 end

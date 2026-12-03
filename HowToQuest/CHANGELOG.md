@@ -1,5 +1,10 @@
 # How to Quest – Änderungen
 
+## 0.13.0 (Paket v1.50)
+- Rundreise/Levelplan: Bist du höchstens 60 m vom NPC weg, visiert ein Klick auf seinen Namen in der Jetzt-Karte ihn an und setzt das orange Kreis-Zeichen auf ihn (Ben 03.12.)
+- Reisefenster von Shortest Path wird jetzt IMMER ausgeblendet, auch ohne Rundreise (bei Steve blieb es sonst stehen). Läuft ein Navi ohne Rundreise, zeigt das Rundreise-Fenster es als „Navi“ an. /htqlog spf = Reisefenster wieder zeigen (Ben 03.12.)
+- Navi: Klickst du in Shortest Path eine Quest an, wird die Rundreise nicht mehr gelöscht, sondern pausiert. Die Navi-Route steht oben im Rundreise-Fenster (Shortest Paths eigenes Fenster bleibt ausgeblendet), darunter die Rundreise. Ist das Navi fertig, geht es von selbst weiter; Knopf „Zurück zur Rundreise“ (Ben 03.12.)
+
 ## 0.12.1 (Paket v1.49)
 - Dungeon vorbereiten: schickte zum Annehmen einer Quest, die schon im Log war (frühere Kettenschritte nicht als erledigt markiert / gleiche Quest unter anderer ID). Jetzt wird die Kette von hinten gelesen: spätester Schritt im Log (auch gleicher Name) oder der erste nach dem spätesten erledigten (Ben 03.12.)
 - Shortest-Path-Reisefenster wird auch mit eingefärbtem Titel erkannt und ausgeblendet; Jetzt-Karte zeigt aufgeklappt die Quest nicht mehr doppelt (Ben 03.12.)

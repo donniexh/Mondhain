@@ -179,6 +179,9 @@ SlashCmdList.HOWTOQUESTLOG = function(m)
     if m == "chat" then
         ns.db.chatOut = not ns.db.chatOut
         origPrint("Meldungen im Chat: " .. (ns.db.chatOut and "an" or "aus (nur Verlauf)"))
+    elseif m == "spf" then
+        ns.db.spfShow = not ns.db.spfShow
+        origPrint("Reisefenster von Shortest Path: " .. (ns.db.spfShow and "sichtbar" or "ausgeblendet (Navi im Rundreise-Fenster)"))
     elseif m == "auto" then
         ns.db.catchAuto = ns.db.catchAuto == false and true or false
         origPrint("AutoQuest-Zeilen abfangen: " .. (ns.db.catchAuto == false and "aus" or "an"))

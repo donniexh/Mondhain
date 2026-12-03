@@ -53,24 +53,48 @@ local function scan()
     return near, sitting
 end
 
+-- Ben 03.12.: Neu und schlicht. Der Knopf erscheint nur, wenn der Buff
+-- „Lagerfeuer in der Nähe“ NEU auftaucht (vorher nicht da, jetzt da) oder du
+-- selbst ein Feuer stellst. Nach dem Einloggen/Zonenwechsel wird 15 s lang
+-- nichts aufgepoppt (Buffs kommen dort verspätet an). Nach 90 s ohne Nutzen weg.
+-- Weggeklickt gilt bis du das Feuer verlässt (spätestens 10 Min.).
+local GRACE, SHOW_FOR = 15, 90
+local quietUntil = 0
+local lastNear = nil
+local function note(what)
+    db.log = db.log or {}
+    table.insert(db.log, 1, date("%H:%M:%S") .. " " .. what)
+    while #db.log > 12 do table.remove(db.log) end
+end
+mod.Quiet = function(sec)
+    quietUntil = GetTime() + (sec or GRACE)
+    lastNear = nil
+end
+
 local function update()
     if not btn then return end
     if InCombatLockdown() then pending = true return end
     pending = false
     local near, sitting = scan()
-    -- Ben 02.12.: Knopf soll AUFPOPPEN, wenn ein Feuer in Reichweite kommt – nicht
-    -- dauerhaft stehen. Neues Feuer = neuer Buff (neue Kennung) → Knopf zeigen,
-    -- Wegklicken vergessen; nach 90 s ohne Nutzen verschwindet er von selbst.
     local now = GetTime()
-    if not near then
-        mod.dismissed, mod.lastInst, mod.popAt = nil, nil, nil
-    elseif nearInst ~= mod.lastInst then
-        mod.lastInst, mod.popAt, mod.dismissed = nearInst, now, nil
+    if now < quietUntil then
+        lastNear = near                      -- Ruhezeit: nur merken, nichts zeigen
+        if btn:IsShown() and not mod.popAt then btn:Hide() end
+    else
+        if near and lastNear == false then
+            mod.popAt, mod.dismissed = now, nil
+            note("Feuer erkannt → Knopf")
+        elseif not near and lastNear then
+            mod.dismissed, mod.popAt = nil, nil
+            note("Feuer verlassen")
+        end
+        lastNear = near
     end
-    local fresh = mod.popAt and (now - mod.popAt) < 90
-    local want = db.enabled ~= false and near and fresh and not sitting and not mod.dismissed
+    if mod.dismissed and mod.dismissedAt and now - mod.dismissedAt > 600 then mod.dismissed = nil end
+    local fresh = mod.popAt and (now - mod.popAt) < SHOW_FOR
+    local want = db.enabled ~= false and near and fresh and not sitting and not mod.dismissed and true or false
     if want and not btn:IsShown() then
-        btn.icon:SetTexture(campIcon())   -- Symbol ist evtl. erst später geladen
+        btn.icon:SetTexture(campIcon())
         btn:Show()
         if btn.flash then btn.flash:Play() end
     elseif not want and btn:IsShown() then
@@ -93,7 +117,8 @@ local function build()
     btn:SetAttribute("type2", "mhnone")
     btn:HookScript("OnClick", function(_, mouse)
         if mouse == "RightButton" and not InCombatLockdown() then
-            mod.dismissed = true
+            mod.dismissed, mod.dismissedAt = true, GetTime()
+            note("weggeklickt")
             btn:Hide()
         end
     end)
@@ -152,6 +177,9 @@ function mod.Learn(arg)
             near and (" (" .. table.concat(seen, ", ") .. ")") or "", sitting and "ja" or "nein",
             (btn and btn:IsShown()) and "ja" or "nein", mod.popAt and math.floor(GetTime() - mod.popAt) or "-",
             mod.dismissed and "ja" or "nein"))
+        if db.log and #db.log > 0 then
+            ns.Print("Lagerfeuer-Knopf – letzte Ereignisse: " .. table.concat(db.log, " | ", 1, math.min(6, #db.log)))
+        end
         local list = {}
         for k in pairs(db.nearIDs or {}) do list[#list + 1] = tostring(k) end
         for k in pairs(NEAR) do list[#list + 1] = tostring(k) end
@@ -174,17 +202,10 @@ function mod:OnEnable()
     if not db.idsV2 then db.idsV2 = true; db.nearIDs = nil end
     -- Ben 02.12.: beim Einloggen/Reload nicht aufpoppen – ein Buff, der schon da
     -- ist, zählt als „bekannt“; nur ein NEU auftauchendes Feuer zeigt den Knopf
-    local function settle()
-        local near = scan()
-        mod.lastInst = near and nearInst or nil
-        mod.popAt, mod.dismissed = nil, nil
-        if btn and not InCombatLockdown() then btn:Hide() end
-    end
     local function go()
         build()
-        settle()
+        mod.Quiet(GRACE)
         update()
-        C_Timer.After(3, function() if not InCombatLockdown() then settle() end end)
     end
     if InCombatLockdown() then ns.AfterCombat(go) else go() end
     local ev = CreateFrame("Frame")
@@ -195,7 +216,8 @@ function mod:OnEnable()
     ev:SetScript("OnEvent", function(_, e, _, _, spellID)
         if e == "PLAYER_REGEN_ENABLED" and not pending then return end
         if e == "PLAYER_ENTERING_WORLD" then
-            C_Timer.After(3, function() if not InCombatLockdown() then settle() end end)
+            mod.Quiet(GRACE)
+            if btn and btn:IsShown() and not InCombatLockdown() then btn:Hide() end
             return
         end
         -- Ben 02.12.: eigenes Lagerfeuer gestellt, während noch der „in der Nähe“-Buff
@@ -204,6 +226,8 @@ function mod:OnEnable()
         if e == "UNIT_SPELLCAST_SUCCEEDED" then
             if spellID and not isSecret(spellID) and (spellID == ICON_SPELL or spellID == 818) then
                 mod.dismissed, mod.popAt = nil, GetTime()
+                quietUntil = 0
+                note("eigenes Feuer gestellt → Knopf")
                 C_Timer.After(0.5, function() pcall(update) end)
             end
             return
