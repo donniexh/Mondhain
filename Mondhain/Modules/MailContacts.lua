@@ -21,8 +21,23 @@ local TABS = {
 local tab = "twinks"
 local win, rows, list, scroll, search = nil, {}, {}, 0, ""
 
-local myRealm, myName, myFaction
+local myRealm, myName, myFirst, myFaction
 local function realmKey() return (GetNormalizedRealmName and GetNormalizedRealmName()) or GetRealmName() or "?" end
+
+-- Vor- und Nachname: In Forever liefert UnitName den Nachnamen als zweiten Wert
+-- (sonst wäre das der Realm). Post braucht den vollen Namen, sonst landet sie beim Falschen.
+local SEP = Constants and Constants.CharacterNameSeparatorConsts
+    and Constants.CharacterNameSeparatorConsts.CHARACTERNAME_SURNAME_SEPARATOR or " "
+local function fullPlayerName()
+    local first, second = (UnitNameUnmodified or UnitName)("player")
+    if type(second) ~= "string" or second == "" then second = nil end
+    if second then
+        local realm = GetRealmName and GetRealmName()
+        if second == realm or second == myRealm or (realm and second == realm:gsub("[%s%-]", "")) then second = nil end
+    end
+    if second and first:sub(-#(SEP .. second)) ~= SEP .. second then return first .. SEP .. second, first end
+    return first, first
+end
 
 -- Klassenname (lokalisiert) → Klassen-Kürzel für die Farbe
 local CLASS_BY_NAME = {}
@@ -53,7 +68,9 @@ local function rememberMe()
     local _, file = UnitClass("player")
     local t = store()
     t[myRealm] = t[myRealm] or {}
-    t[myRealm][myName] = { class = file, level = UnitLevel("player"), faction = myFaction }
+    -- alter Eintrag nur mit Vornamen weg, wenn es jetzt einen Nachnamen gibt
+    if myFirst ~= myName then t[myRealm][myFirst] = nil end
+    t[myRealm][myName] = { class = file, level = UnitLevel("player"), faction = myFaction, full = true }
 end
 
 local function remember(name)
@@ -81,7 +98,10 @@ function collect.twinks()
             if not (realm == myRealm and name == myName) and (not c.faction or c.faction == myFaction) then
                 out[#out + 1] = {
                     name = realm == myRealm and name or (name .. "-" .. realm),
-                    class = c.class, info = c.level and ("Stufe " .. c.level) or nil,
+                    class = c.class,
+                    -- vor 0.69.5 gemerkt: nur Vorname – stimmt erst nach dem nächsten Einloggen
+                    info = not c.full and "neu einloggen" or (c.level and ("Stufe " .. c.level)) or nil,
+                    old = not c.full,
                     alt = true, realm = realm, short = name,
                     sort = (realm == myRealm and "0" or "1") .. name,
                 }
@@ -318,6 +338,10 @@ local function build()
             if not self.e then return end
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:AddLine(self.e.name)
+            if self.e.old then
+                GameTooltip:AddLine("Nur der Vorname ist bekannt – einmal mit diesem Twink einloggen,", 1, 0.6, 0.3)
+                GameTooltip:AddLine("dann steht hier Vor- und Nachname.", 1, 0.6, 0.3)
+            end
             GameTooltip:AddLine("Klick: als Empfänger eintragen", 0.5, 1, 0.5)
             if self.e.alt or self.e.recent then GameTooltip:AddLine("Rechtsklick: aus der Liste nehmen", 0.7, 0.7, 0.7) end
             GameTooltip:Show()
@@ -371,7 +395,7 @@ end
 
 function mod:OnEnable()
     myRealm = realmKey()
-    myName = UnitName("player")
+    myName, myFirst = fullPlayerName()
     myFaction = UnitFactionGroup("player")
     tab = ns.db.mailContactsTab or "twinks"
     rememberMe()
