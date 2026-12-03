@@ -4,7 +4,6 @@
 - Gruppenauren im Schlachtzug testen und anpassen (Ben 01.12.): Schwächungen/Schutz innen, Platz, Größe
 - Templerbollwerk (Paladin, neu in Forever) in die Schutz-Liste – Zauber-ID per /mh auren ziel holen
 - Artefakte für Schamane und Priester (Bilder von Gemini)
-- Artefaktwaffen je Spezialisierung (Ben 01.12.): Krieger Strom'kar / Kriegsschwerter der Valarjar / Schuppe des Erdwächters, Hexenmeister Ulthalesh / Schädel der Man'ari / Zepter des Sargeras – Bilder von Gemini; Technik ist fertig (glass.swords)
 - Einrichtungs-Assistent wie bei ElvUI (Ben 26.11. 05:29): Schritt für Schritt „Willst du das? Ja/Nein“ für die Kernfunktionen – Konzept an Ben, Bau nach seiner Freigabe
 - FINALE (Ben 26.11. 05:11): Menü neu nach dem Gerüst von ElvUI (Kategorien links als Baum, Einstellungen rechts, Punkte schnell auffindbar); Ast-/Sockel-Einstellungen klassenneutral verallgemeinern (kein „Teldrassil-Ast“, „Mondsichel“, „Liane“ in den Texten, wenn ein Gewand alles anders macht – Begriffe aus dem Gewand oder neutral: Unterbau, Mittelstück, EP-Anzeige, Ruf-Anzeige)
 - Bearbeitungsmodus: Breite einstellbar machen (Regler bzw. eigene Geste neben dem Skalieren per Mausrad), zuerst für Schwungtimer, dann für alle Leisten/Rahmen, bei denen Breite Sinn ergibt
@@ -24,6 +23,13 @@
 - Artefakt-EP-Leisten je Klasse (eigene Entwürfe, lange Formen)
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
+
+## Paket v1.54 (Mondhain 0.69.4, Saurier-Alarm 0.3.0)
+- Saurier-Alarm 0.3.0: Spawn-Karte – jedes Tier zählt einmal, Stellen auf der Weltkarte (Größe = Anzahl, Tooltip mit Zeiten, Zeitraum 30 Min./Heute/Alles), Punkte auf der Minikarte, Fremdkills, beste Stellen im Fenster; Details im CHANGELOG von Saurier-Alarm (Ben 03.12.)
+- Änderungsprotokoll aufgeräumt: Eintrag v1.53 nachgetragen; To-Do „Artefaktwaffen Krieger/Hexenmeister – Bilder von Gemini“ gestrichen, die Bilder liegen bei (Ben 03.12.)
+
+## Paket v1.53 (Mondhain 0.69.3, Saurier-Alarm 0.2.0)
+- Saurier-Alarm 0.2.0: Einstellungsfenster, Weltkarte Un'Goro mit sieben Gebieten und Rundweg, eigene Sichtungen, Respawn-Messung, Laufroute über Shortest Path (Ben 03.12.)
 
 ## Paket v1.52 (Mondhain 0.69.2, Saurier-Alarm 0.1.0 neu)
 - Lagerfeuer-Knopf verschieben: Umschalt + Ziehen (jederzeit) oder Ziehen im Bearbeitungsmodus (/mh verschieben); im Bearbeitungsmodus immer sichtbar (Ben 03.12.)

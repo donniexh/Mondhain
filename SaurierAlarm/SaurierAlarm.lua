@@ -8,10 +8,14 @@
 -- Tipp: Feind-Namensplaketten anlassen (Taste V), dann sieht das Addon die
 -- Saurier schon von weit weg.
 --
--- /saurier        an/aus
+-- /saurier        Einstellungsfenster
 -- /saurier test   Probealarm
+-- /saurier karte  Weltkarte Un'Goro mit Spawn-Punkten
+-- /saurier route  Laufroute über Shortest Path
 -- /saurier ton    Warnton an/aus
 -- /saurier mark   Totenkopf setzen an/aus
+-- /saurier mini   Punkte auf der Minikarte an/aus
+-- /saurier zeit   Zeitraum der Punkte wechseln (30 Min. / Heute / Alles)
 
 local UNGORO = 1449
 -- NPC-Nummern: Teufelssaurier, Eisenhaut-Teufelssaurier, Tyrannischer Teufelssaurier, König Mosh
@@ -39,15 +43,17 @@ local function npcID(guid)
     if kind == "Creature" or kind == "Vehicle" then return tonumber(id) end
 end
 
+-- lebend oder tot: gibt (ja, guid, npc-Nummer) zurück
 local function isSaur(unit)
-    if not UnitExists(unit) or UnitIsDead(unit) or UnitIsPlayer(unit) then return false end
+    if not UnitExists(unit) or UnitIsPlayer(unit) then return false end
     local guid = UnitGUID(unit)
+    if isSecret(guid) then guid = nil end
     local id = npcID(guid)
-    if id and IDS[id] then return true, guid end
+    if id and IDS[id] then return true, guid, id end
     local n = UnitName(unit)
     if n and not isSecret(n) then
         n = n:lower()
-        for _, w in ipairs(NAMES) do if n:find(w, 1, true) then return true, guid end end
+        for _, w in ipairs(NAMES) do if n:find(w, 1, true) then return true, guid, id end end
     end
     return false
 end
@@ -136,15 +142,25 @@ end
 
 local function check(unit)
     if db.on == false or not inUngoro() then return end
-    local yes, guid = isSaur(unit)
+    local yes, guid, id = isSaur(unit)
     if not yes then return end
+    if UnitIsDead(unit) then
+        -- Leiche, die jemand anderes erlegt hat (grau = nicht von dir) → Fremdkill
+        if guid and not killed[guid] and UnitIsTapDenied and UnitIsTapDenied(unit) then
+            killed[guid] = true
+            if SaurierAlarm_Note then pcall(SaurierAlarm_Note, "fremd", id, guid, unit) end
+        end
+        return
+    end
+    -- jede Begegnung an die Karte melden (dort zählt jedes Tier nur einmal,
+    -- die Position wird genauer, wenn du näher kommst)
+    if SaurierAlarm_Note then pcall(SaurierAlarm_Note, "seen", id, guid, unit) end
     local key = guid or (UnitName(unit) or "?")
     local now = GetTime()
     if seen[key] and now - seen[key] < REPEAT then return end
     seen[key] = now
     local n = UnitName(unit)
     if n and isSecret(n) then n = nil end
-    if SaurierAlarm_Note then pcall(SaurierAlarm_Note, "seen", npcID(guid)) end
     alarm(n, guid, unit)
 end
 
@@ -168,10 +184,13 @@ ev:SetScript("OnEvent", function(_, e, unit)
     if not db then return end
     if e == "UNIT_HEALTH" then
         if UnitExists("target") and UnitIsDead("target") and inUngoro() then
-            local id = npcID(UnitGUID("target"))
-            if (id and IDS[id]) and SaurierAlarm_Note and not killed[UnitGUID("target")] then
-                killed[UnitGUID("target")] = true
-                pcall(SaurierAlarm_Note, "kill", id)
+            local guid = UnitGUID("target")
+            if isSecret(guid) then guid = nil end
+            local id = npcID(guid)
+            if guid and (id and IDS[id]) and SaurierAlarm_Note and not killed[guid]
+                and not (UnitIsTapDenied and UnitIsTapDenied("target")) then
+                killed[guid] = true
+                pcall(SaurierAlarm_Note, "kill", id, guid, "target")
             end
         end
         return
@@ -192,10 +211,17 @@ end)
 
 SLASH_SAURIERALARM1 = "/saurier"
 SlashCmdList.SAURIERALARM = function(m)
-    m = (m or ""):lower()
+    m = strtrim((m or ""):lower())
+    local function say(t) print("|cffff5533Saurier-Alarm|r: " .. t) end
     if m == "test" then alarm("Teufelssaurier (Test)")
     elseif m == "karte" then SaurierAlarm_OpenMap()
     elseif m == "route" then SaurierAlarm_Route()
+    elseif m == "ton" and db then db.sound = (db.sound == false); say("Warnton " .. (db.sound and "an" or "aus")); SaurierAlarm_Refresh()
+    elseif m == "mark" and db then db.mark = (db.mark == false); say("Totenkopf " .. (db.mark and "an" or "aus")); SaurierAlarm_Refresh()
+    elseif m == "mini" and db then db.mini = (db.mini == false); say("Punkte auf der Minikarte " .. (db.mini and "an" or "aus")); SaurierAlarm_Refresh()
+    elseif m == "zeit" then say("Zeitraum der Punkte: " .. SaurierAlarm_NextZeit())
+    elseif m == "hilfe" or m == "help" then
+        say("/saurier (Fenster) · test · karte · route · ton · mark · mini · zeit")
     else SaurierAlarm_Toggle() end
 end
 
