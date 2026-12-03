@@ -146,7 +146,14 @@ local DISPLAY = {
 for id, d in pairs(DISPLAY) do CARDS[id].display = d end
 -- NPC-ID (Zahl in der Wowhead-Adresse, wowhead.com/npc=6498) – leichter zu finden als die DisplayID.
 -- Vorrang: im Spiel übernommenes Modell (/tavernenzauber modell <Karte>) > display > npc
+-- Liste: docs/Tavernenzauber-Figuren.md (Ben 03.12.: wo möglich Bosse und Anführer)
 local NPC = {
+    [2] = 4422, [3] = 1512, [4] = 69, [5] = 3123, [6] = 10596, [7] = 7431, [8] = 6514, [9] = 10220, [10] = 4726,
+    [11] = 11262, [12] = 7047, [14] = 14265, [15] = 14024, [16] = 12017, [17] = 13020, [18] = 6109, [19] = 14887, [20] = 11983,
+    [21] = 11622, [22] = 10406, [24] = 10558, [25] = 10436, [26] = 7980, [27] = 10439, [28] = 10440, [29] = 10508, [30] = 15989,
+    [32] = 13280, [33] = 832, [34] = 12056, [35] = 510, [36] = 14435, [37] = 12057, [38] = 13256, [39] = 12203,
+    [42] = 11490, [50] = 4046,
+    [51] = 2671, [53] = 2673, [54] = 6235, [55] = 642, [56] = 3391, [57] = 6229, [58] = 7228, [59] = 7800,
     [67] = 6584, [68] = 6498,             -- König Mosh, Teufelssaurier
 }
 for id, n in pairs(NPC) do CARDS[id].npc = n end
