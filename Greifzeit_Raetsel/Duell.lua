@@ -144,6 +144,19 @@ local DISPLAY = {
     [61] = 8570, [62] = 11380, [63] = 11121, [64] = 12029, [65] = 15295, [66] = 11311,
 }
 for id, d in pairs(DISPLAY) do CARDS[id].display = d end
+-- NPC-ID (Zahl in der Wowhead-Adresse, wowhead.com/npc=6498) – leichter zu finden als die DisplayID.
+-- Vorrang: im Spiel übernommenes Modell (/tavernenzauber modell <Karte>) > display > npc
+local NPC = {
+    [67] = 6584, [68] = 6498,             -- König Mosh, Teufelssaurier
+}
+for id, n in pairs(NPC) do CARDS[id].npc = n end
+local function hasFigure(c) return c.display or c.npc end
+-- Modell einer Karte in ein PlayerModel laden; liefert true, wenn es eine Quelle gab
+local function loadFigure(m, c)
+    if c.display then m:SetDisplayInfo(c.display) return true end
+    if c.npc and m.SetCreature then m:SetCreature(c.npc) return true end
+    return false
+end
 local FAMILY_ICON = { wild = I .. "Ability_Hunter_Pet_Wolf", drache = I .. "INV_Misc_Head_Dragon_Black",
     untot = I .. "Spell_Shadow_RaiseDead", element = I .. "Spell_Fire_Fire",
     daemon = I .. "Spell_Shadow_SummonImp", mechanik = I .. "Trade_Engineering" }
@@ -239,6 +252,14 @@ local function TZ()
         db.duell2 = true
     end
     tz = db.tz
+    db.tzModels = db.tzModels or {}
+    for id, v in pairs(db.tzModels) do
+        local c = CARDS[id]
+        if c and type(v) == "table" and not c.userModel then
+            c.display, c.npc, c.userModel = v.display or c.display, v.npc or c.npc, true
+            c.noModel, c.rev = nil, (c.rev or 0) + 1
+        end
+    end
     tz.cards, tz.holo, tz.hand = tz.cards or {}, tz.holo or {}, tz.hand or {}
     tz.splinters = tz.splinters or 0
     local today = Kit.today()
@@ -634,25 +655,28 @@ end
 local function setModel(f, id, on)
     local m = f.model
     if not m then return false end
-    local disp = on and CARDS[id].display
-    if not disp or CARDS[id].noModel then
+    local c = CARDS[id]
+    if not (on and hasFigure(c)) or c.noModel then
         m:Hide(); liveModels[m] = nil
         return false
     end
-    if m.id ~= id then
-        m.id = id
+    local key = id .. ":" .. (c.rev or 0)
+    if m.key ~= key then
+        m.id, m.key = id, key
         if m.ClearModel then m:ClearModel() end
-        m:SetDisplayInfo(disp)
+        loadFigure(m, c)
         if m.SetPortraitZoom then m:SetPortraitZoom(0) end
         if m.SetCamDistanceScale then m:SetCamDistanceScale(1.4) end
         m.facing = 0.5
         m:SetFacing(m.facing)
         m.nextExtra = GetTime() + 8 + math.random() * 4
-        -- kein Modell geladen → Icon bleibt (und für diese Karte nicht mehr versuchen)
-        C_Timer.After(0.5, function()
-            if m.id == id and m.GetModelFileID and not m:GetModelFileID() then
-                CARDS[id].noModel = true
+        -- kein Modell geladen → Icon bleibt. DisplayID: nicht mehr versuchen;
+        -- NPC-ID: der Spielclient kennt die Kreatur evtl. noch nicht → beim nächsten Mal wieder versuchen
+        C_Timer.After(c.display and 0.5 or 1.5, function()
+            if m.key == key and m.GetModelFileID and not m:GetModelFileID() then
+                if c.display then c.noModel = true else m.key = nil end
                 m:Hide(); liveModels[m] = nil
+                f.art:SetAlpha(1)
             end
         end)
     end
@@ -1643,9 +1667,9 @@ end
 -- Prüfansicht für die 3D-Figuren der Holo-Karten: /tavernenzauber modelle
 local modelWin
 local function showModels()
-    if modelWin then modelWin:SetShown(not modelWin:IsShown()) return end
+    if modelWin and modelWin:IsShown() then modelWin:Hide() return end
     local ids = {}
-    for id, c in ipairs(CARDS) do if c.display then ids[#ids + 1] = id end end
+    for id, c in ipairs(CARDS) do if hasFigure(c) then ids[#ids + 1] = id end end
     local COLS, S = 6, 100
     local rows = math.ceil(#ids / COLS)
     local f = CreateFrame("Frame", "GreifzeitDuellModelle", UIParent, "BackdropTemplate")
@@ -1665,11 +1689,11 @@ local function showModels()
         local m = CreateFrame("PlayerModel", nil, f)
         m:SetSize(S, S)
         m:SetPoint("TOPLEFT", 12 + c * (S + 8), -36 - r * (S + 22))
-        m:SetDisplayInfo(CARDS[id].display)
+        loadFigure(m, CARDS[id])
         m:SetFacing(0.5)
         local t = txt(f, 10, { 1, 1, 1 })
         t:SetPoint("TOP", m, "BOTTOM", 0, -2)
-        t:SetText(("%s (%d)"):format(CARDS[id][1], CARDS[id].display))
+        t:SetText(("%s (%s)"):format(CARDS[id][1], CARDS[id].display and ("Modell " .. CARDS[id].display) or ("NPC " .. CARDS[id].npc)))
     end
     f:Show()
     modelWin = f
@@ -1679,8 +1703,101 @@ GreifzeitRaetsel = GreifzeitRaetsel or { open = {} }
 GreifzeitRaetsel.open.duell = open
 SLASH_TAVERNENZAUBER1 = "/tavernenzauber"
 SlashCmdList = SlashCmdList or {}
+local function say(m) print("|cffffd100Tavernenzauber:|r " .. m) end
+
+-- Karte zu einem Namen (genau, sonst eindeutiger Teil des Namens)
+local function findCard(name)
+    local q = name:lower():match("^%s*(.-)%s*$")
+    local hits = {}
+    for id, c in ipairs(CARDS) do
+        local n = c[1]:lower()
+        if n == q then return id end
+        if n:find(q, 1, true) then hits[#hits + 1] = id end
+    end
+    if #hits == 1 then return hits[1] end
+    return nil, hits
+end
+
+-- /tavernenzauber modell <Karte>: Modell vom aktuellen Ziel übernehmen und speichern
+local probe
+local function capture(arg)
+    TZ()
+    local name = arg:match("^(.-)%s+%-%s*$")
+    local remove = name ~= nil
+    name = name or arg
+    local id, hits = findCard(name)
+    if not id then
+        if hits and #hits > 1 then
+            local t = {}
+            for _, h in ipairs(hits) do t[#t + 1] = CARDS[h][1] end
+            say("Mehrere Karten passen: " .. table.concat(t, ", "))
+        else
+            say("Keine Karte „" .. name .. "“. Liste: /tavernenzauber ohne")
+        end
+        return
+    end
+    local c = CARDS[id]
+    if remove then
+        db.tzModels[id] = nil
+        say("Gespeichertes Modell für „" .. c[1] .. "“ entfernt (gilt nach /reload).")
+        return
+    end
+    if not UnitExists("target") or UnitIsPlayer("target") then
+        say("Erst die passende Kreatur ins Ziel nehmen, dann: /tavernenzauber modell " .. c[1])
+        return
+    end
+    if not probe then
+        probe = CreateFrame("PlayerModel", nil, UIParent)
+        probe:SetSize(2, 2)
+        probe:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", -20, -20)
+        probe:SetAlpha(0)
+    end
+    probe:Show()
+    probe:SetUnit("target")
+    local disp = probe.GetDisplayInfo and probe:GetDisplayInfo()
+    if issecretvalue and issecretvalue(disp) then disp = nil end
+    if type(disp) ~= "number" or disp <= 0 then disp = nil end
+    local npc
+    local guid = UnitGUID("target")
+    if guid and not (issecretvalue and issecretvalue(guid)) then
+        npc = tonumber(guid:match("^%a+%-%d+%-%d+%-%d+%-%d+%-(%d+)"))
+    end
+    probe:Hide()
+    if not (disp or npc) then
+        say("Konnte vom Ziel kein Modell lesen.")
+        return
+    end
+    db.tzModels[id] = { display = disp, npc = npc }
+    c.display, c.npc, c.userModel = disp, npc or c.npc, true
+    c.noModel, c.rev = nil, (c.rev or 0) + 1
+    say(("Figur für „%s“ gespeichert (%s%s). Zeigt sich bei Holo-Karten; prüfen: /tavernenzauber modelle")
+        :format(c[1], disp and ("Modell " .. disp) or "", npc and ((disp and ", " or "") .. "NPC " .. npc) or ""))
+    if refresh then refresh() end
+end
+
+-- /tavernenzauber ohne: alle Karten ohne Figur (Name – Familie)
+local function listMissing()
+    TZ()
+    local n = 0
+    for id, c in ipairs(CARDS) do
+        if not hasFigure(c) then
+            n = n + 1
+            print(("  %d. %s – %s (%s)"):format(id, c[1], FAM_NAME[c.family], RAR_NAME[c.rarity]))
+        end
+    end
+    say(n .. " Karten ohne Figur. Nachtragen: Kreatur ins Ziel, dann /tavernenzauber modell <Karte>")
+end
+
 SlashCmdList.TAVERNENZAUBER = function(msg)
-    if (msg or ""):lower():find("modell") then showModels() else open() end
+    msg = msg or ""
+    local low = msg:lower()
+    if low:find("^%s*modelle") then showModels()
+    elseif low:find("^%s*modell%s+") then capture(msg:match("^%s*%S+%s+(.+)$"))
+    elseif low:find("^%s*ohne") then listMissing()
+    elseif low:find("^%s*hilfe") then
+        say("/tavernenzauber – Spiel · modelle – Figuren prüfen · modell <Karte> – Figur vom Ziel übernehmen"
+            .. " (modell <Karte> - = entfernen) · ohne – Karten ohne Figur")
+    else open() end
 end
 -- für die Tests
 GreifzeitRaetsel.duellTest = {
