@@ -21,6 +21,7 @@ local REPEAT = 60          -- derselbe Saurier meldet sich frühestens nach 60 s
 
 local db
 local seen = {}            -- [guid] = Zeit der letzten Meldung
+local killed = {}
 local banner, secure
 
 local function isSecret(v) return issecretvalue and issecretvalue(v) end
@@ -143,6 +144,7 @@ local function check(unit)
     seen[key] = now
     local n = UnitName(unit)
     if n and isSecret(n) then n = nil end
+    if SaurierAlarm_Note then pcall(SaurierAlarm_Note, "seen", npcID(guid)) end
     alarm(n, guid, unit)
 end
 
@@ -152,6 +154,7 @@ ev:RegisterEvent("NAME_PLATE_UNIT_ADDED")
 ev:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
 ev:RegisterEvent("PLAYER_TARGET_CHANGED")
 ev:RegisterEvent("PLAYER_REGEN_ENABLED")
+ev:RegisterUnitEvent("UNIT_HEALTH", "target")
 ev:SetScript("OnEvent", function(_, e, unit)
     if e == "PLAYER_REGEN_ENABLED" then
         if banner and secure then secure:SetShown(banner:IsShown()) end
@@ -163,6 +166,16 @@ ev:SetScript("OnEvent", function(_, e, unit)
         return
     end
     if not db then return end
+    if e == "UNIT_HEALTH" then
+        if UnitExists("target") and UnitIsDead("target") and inUngoro() then
+            local id = npcID(UnitGUID("target"))
+            if (id and IDS[id]) and SaurierAlarm_Note and not killed[UnitGUID("target")] then
+                killed[UnitGUID("target")] = true
+                pcall(SaurierAlarm_Note, "kill", id)
+            end
+        end
+        return
+    end
     if e == "NAME_PLATE_UNIT_ADDED" then pcall(check, unit)
     elseif e == "UPDATE_MOUSEOVER_UNIT" then pcall(check, "mouseover")
     else pcall(check, "target") end
@@ -180,17 +193,11 @@ end)
 SLASH_SAURIERALARM1 = "/saurier"
 SlashCmdList.SAURIERALARM = function(m)
     m = (m or ""):lower()
-    local function say(t) print("|cffff5533Saurier-Alarm|r: " .. t) end
-    if m == "test" then
-        alarm("Teufelssaurier (Test)")
-    elseif m == "ton" then
-        db.sound = db.sound == false and true or false
-        say("Warnton " .. (db.sound == false and "aus" or "an"))
-    elseif m == "mark" then
-        db.mark = db.mark == false and true or false
-        say("Totenkopf setzen " .. (db.mark == false and "aus" or "an"))
-    else
-        db.on = db.on == false and true or false
-        say((db.on == false and "aus" or "an") .. " · /saurier test · ton · mark")
-    end
+    if m == "test" then alarm("Teufelssaurier (Test)")
+    elseif m == "karte" then SaurierAlarm_OpenMap()
+    elseif m == "route" then SaurierAlarm_Route()
+    else SaurierAlarm_Toggle() end
 end
+
+SaurierAlarm_Test = function() alarm("Teufelssaurier (Test)") end
+SaurierAlarm_DB = function() return db end
