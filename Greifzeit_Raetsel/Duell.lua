@@ -1,59 +1,201 @@
--- Greifzeit – Rätsel: Tavernenzauber (Ben 01.12.: Kartenspiel nach Art von
--- Triple Triad, mit WoW-Bildern). Eigene Umsetzung, eigener Name.
+-- Greifzeit – Rätsel: Tavernenzauber 2.0 (Ben 01.12., Umbau 03.12. nach docs/Tavernenzauber-2.0.md)
+-- Kartenspiel nach Art von Triple Triad, mit WoW-Bildern. Eigene Umsetzung, eigener Name.
 --
 -- 3 × 3 Felder, jeder hat 5 Karten. Jede Karte hat vier Werte (oben, rechts,
--- unten, links; A = 10). Legst du eine Karte neben eine gegnerische und dein Wert
--- zu ihr hin ist höher als ihrer zu dir, wird sie deine. Am Ende zählt, wem mehr
--- Karten gehören (Brett + Hand). Gegner: der Wirt. Gewinnst du, darfst du eine
--- seiner Karten behalten – so wächst deine Sammlung.
+-- unten, links; A = 10). Höherer Wert an der gemeinsamen Kante dreht die
+-- Nachbarkarte. Am Ende zählt, wem mehr Karten gehören (Brett + Hand).
+--
+-- 2.0: 60 Karten in 6 Familien + 8 Legendäre, Wirte mit Themendecks je nach
+-- überflogener Zone, Hausregeln (Gleich, Kette, Sturz, Verdeckt), Elementfelder,
+-- Paare. Beute nur im Flug: 1 aus 3 verdeckten Karten, höchstens 3 neue am Tag,
+-- Doppelte → Splitter. Neustarts pro Flug begrenzt, Aufgeben = Niederlage.
 
+local Kit = GreifzeitRaetselKit
 local WHITE8 = "Interface\\Buttons\\WHITE8x8"
 local FONT = "Fonts\\FRIZQT__.TTF"
 local I = "Interface\\Icons\\"
 local BLUE, RED = { 0.2, 0.55, 1 }, { 1, 0.25, 0.25 }
 local PINK, CYAN, YELL, GREEN = { 1, 0.18, 0.75 }, { 0.15, 0.95, 1 }, { 1, 0.92, 0.15 }, { 0.3, 1, 0.4 }
+local ORANGE = { 1, 0.6, 0.15 }
 
--- id = { Name, Bild, oben, rechts, unten, links }   (Stufe 1 schwach … 5 stark)
-local CARDS = {
-    -- Stufe 1
-    { "Murloc", I .. "INV_Misc_Head_Murloc_01", 1, 4, 1, 5 },
-    { "Krabbe", I .. "Ability_Hunter_Pet_Crab", 5, 1, 1, 3 },
-    { "Eber", I .. "Ability_Hunter_Pet_Boar", 1, 3, 3, 5 },
-    { "Fledermaus", I .. "Ability_Hunter_Pet_Bat", 6, 1, 1, 2 },
-    { "Wichtel", I .. "Spell_Shadow_SummonImp", 2, 3, 1, 5 },
-    { "Schaf", I .. "Spell_Nature_Polymorph", 2, 1, 4, 4 },
-    -- Stufe 2
-    { "Wolf", I .. "Ability_Hunter_Pet_Wolf", 1, 5, 4, 1 },
-    { "Spinne", I .. "Ability_Hunter_Pet_Spider", 6, 1, 4, 3 },
-    { "Hyäne", I .. "Ability_Hunter_Pet_Hyena", 2, 6, 1, 6 },
-    { "Weitschreiter", I .. "Ability_Hunter_Pet_TallStrider", 4, 4, 2, 4 },
-    { "Geier", I .. "Ability_Hunter_Pet_Vulture", 5, 2, 5, 2 },
-    { "Skelett", I .. "Spell_Shadow_RaiseDead", 3, 5, 2, 5 },
-    -- Stufe 3
-    { "Raptor", I .. "Ability_Hunter_Pet_Raptor", 6, 2, 6, 3 },
-    { "Skorpid", I .. "Ability_Hunter_Pet_Scorpid", 4, 6, 4, 3 },
-    { "Eule", I .. "Ability_Hunter_Pet_Owl", 5, 5, 3, 3 },
-    { "Leerwandler", I .. "Spell_Shadow_SummonVoidWalker", 7, 3, 5, 1 },
-    { "Säbelzahn", I .. "Ability_Hunter_Pet_Cat", 3, 6, 4, 4 },
-    { "Troll", I .. "INV_Misc_Head_Troll_01", 5, 3, 3, 6 },
-    -- Stufe 4
-    { "Bär", I .. "Ability_Hunter_Pet_Bear", 7, 4, 6, 2 },
-    { "Gorilla", I .. "Ability_Hunter_Pet_Gorilla", 6, 7, 3, 3 },
-    { "Windnatter", I .. "Ability_Hunter_Pet_WindSerpent", 5, 5, 7, 2 },
-    { "Teufelsjäger", I .. "Spell_Shadow_SummonFelHunter", 4, 7, 2, 7 },
-    { "Sukkubus", I .. "Spell_Shadow_SummonSuccubus", 7, 2, 7, 3 },
-    { "Schildkröte", I .. "Ability_Hunter_Pet_Turtle", 3, 6, 7, 5 },
-    -- Stufe 5
-    { "Greif", I .. "Ability_Mount_Gryphon_01", 8, 6, 2, 7 },
-    { "Schwarzdrache", I .. "INV_Misc_Head_Dragon_Black", 6, 8, 6, 3 },
-    { "Grüner Drache", I .. "INV_Misc_Head_Dragon_Green", 7, 3, 8, 5 },
-    { "Feuerelementar", I .. "Spell_Fire_Fire", 8, 5, 4, 6 },
-    { "Ragnaros' Zorn", I .. "Spell_Fire_Volcano", 9, 4, 7, 3 },
-    { "Onyxias Kopf", I .. "INV_Misc_Head_Dragon_01", 10, 3, 5, 6 },
+local W, H = 560, 470
+
+---------------------------------------------------------------------------
+-- Karten
+---------------------------------------------------------------------------
+-- Seltenheit: 1 grau, 2 grün, 3 blau, 4 lila, 5 legendär
+-- Wertebudget (Summe der Kanten): grau 8–12, grün 12–16, blau 16–20, lila 20–24, legendär 25–28
+local RAR_COL = { { 0.62, 0.62, 0.62 }, { 0.25, 0.85, 0.35 }, { 0.2, 0.55, 1 }, { 0.72, 0.38, 1 }, { 1, 0.55, 0.1 } }
+local RAR_NAME = { "grau", "grün", "blau", "lila", "legendär" }
+local RAR_HEX = { "9e9e9e", "40d959", "338cff", "b861ff", "ff8c1a" }
+
+local FAMILIES = {
+    { key = "wild", name = "Wildtiere" },
+    { key = "drache", name = "Drachkin" },
+    { key = "untot", name = "Untote" },
+    { key = "element", name = "Elementare" },
+    { key = "daemon", name = "Dämonen/Götzen" },
+    { key = "mechanik", name = "Mechanik" },
 }
-local START = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }        -- Anfangssammlung
+local FAM_NAME = {}
+for _, f in ipairs(FAMILIES) do FAM_NAME[f.key] = f.name end
 
-local db, win, game
+local ELEM = {
+    feuer = { name = "Feuer", icon = I .. "Spell_Fire_Fire", col = { 1, 0.45, 0.15 } },
+    frost = { name = "Frost", icon = I .. "Spell_Frost_FrostBolt02", col = { 0.45, 0.8, 1 } },
+    natur = { name = "Natur", icon = I .. "Spell_Nature_Thorns", col = { 0.4, 1, 0.35 } },
+}
+local ELEM_KEYS = { "feuer", "frost", "natur" }
+
+local function C(name, icon, t, r, b, l, rar, fam, el)
+    return { name, I .. icon, t, r, b, l, rarity = rar, family = fam, element = el }
+end
+
+-- id = { Name, Bild, oben, rechts, unten, links, rarity, family, element }
+local CARDS = {
+    -- Wildtiere (1–10)
+    C("Krabbe", "Ability_Hunter_Pet_Crab", 4, 2, 1, 3, 1, "wild", "frost"),
+    C("Eber", "Ability_Hunter_Pet_Boar", 2, 3, 4, 1, 1, "wild"),
+    C("Fledermaus", "Ability_Hunter_Pet_Bat", 5, 1, 1, 4, 1, "wild"),
+    C("Wolf", "Ability_Hunter_Pet_Wolf", 3, 5, 2, 4, 2, "wild"),
+    C("Raptor", "Ability_Hunter_Pet_Raptor", 5, 2, 5, 2, 2, "wild", "natur"),
+    C("Spinne", "Ability_Hunter_Pet_Spider", 2, 4, 5, 3, 2, "wild", "natur"),
+    C("Säbelzahn", "Ability_Hunter_Pet_Cat", 6, 3, 4, 5, 3, "wild"),
+    C("Gorilla", "Ability_Hunter_Pet_Gorilla", 4, 6, 5, 3, 3, "wild", "natur"),
+    C("Schreckenswolf", "Ability_Mount_WhiteDireWolf", 7, 4, 6, 5, 4, "wild"),
+    C("Donnerechse", "Spell_Nature_Lightning", 5, 7, 3, 7, 4, "wild", "natur"),
+    -- Drachkin (11–20)
+    C("Drachenwelpling", "INV_Misc_MonsterScales_03", 3, 2, 4, 1, 1, "drache", "feuer"),
+    C("Drachkin-Brut", "INV_Misc_MonsterScales_08", 1, 4, 2, 4, 1, "drache"),
+    C("Drachenei", "INV_Misc_MonsterScales_05", 2, 2, 5, 2, 1, "drache"),
+    C("Drachkin-Krieger", "INV_Misc_Head_Dragon_Bronze", 4, 4, 3, 3, 2, "drache"),
+    C("Blauer Welpling", "INV_Misc_Head_Dragon_Blue", 2, 5, 3, 4, 2, "drache", "frost"),
+    C("Brutwächter", "Spell_Fire_SelfDestruct", 5, 3, 3, 3, 2, "drache", "feuer"),
+    C("Roter Drache", "INV_Misc_Head_Dragon_Red", 6, 4, 3, 5, 3, "drache", "feuer"),
+    C("Blauer Drache", "INV_Misc_Head_Dragon_Blue", 3, 6, 6, 3, 3, "drache", "frost"),
+    C("Grüner Drache", "INV_Misc_Head_Dragon_Green", 7, 3, 7, 5, 4, "drache", "natur"),
+    C("Schwarzer Drache", "INV_Misc_Head_Dragon_Black", 6, 7, 3, 6, 4, "drache", "feuer"),
+    -- Untote (21–30)
+    C("Skelett", "Spell_Shadow_RaiseDead", 1, 4, 3, 3, 1, "untot"),
+    C("Ghul", "Spell_Shadow_AnimateDead", 4, 3, 1, 3, 1, "untot"),
+    C("Seuchenratte", "Ability_Creature_Disease_02", 3, 1, 3, 4, 1, "untot", "natur"),
+    C("Geist", "Spell_Shadow_GhostKey", 5, 3, 2, 4, 2, "untot", "frost"),
+    C("Banshee", "Spell_Shadow_PsychicScream", 2, 5, 4, 3, 2, "untot"),
+    C("Todeswache", "INV_Misc_Bone_HumanSkull_01", 4, 2, 4, 4, 2, "untot"),
+    C("Monstrosität", "Spell_Shadow_PlagueCloud", 6, 5, 4, 3, 3, "untot", "natur"),
+    C("Todesritter", "Spell_Shadow_UnholyStrength", 3, 5, 6, 4, 3, "untot"),
+    C("Lich", "Spell_Frost_FrostArmor02", 7, 5, 4, 6, 4, "untot", "frost"),
+    C("Frostwyrm", "Spell_Frost_ChainsOfIce", 5, 6, 6, 5, 4, "untot", "frost"),
+    -- Elementare (31–40)
+    C("Funke", "Spell_Fire_FlameBolt", 3, 3, 1, 3, 1, "element", "feuer"),
+    C("Wasserblase", "Spell_Frost_FrostBolt02", 2, 3, 4, 2, 1, "element", "frost"),
+    C("Staubteufel", "Spell_Nature_EarthBindTotem", 4, 1, 3, 3, 1, "element", "natur"),
+    C("Feuerelementar", "Spell_Fire_Fire", 5, 4, 3, 2, 2, "element", "feuer"),
+    C("Wasserelementar", "Spell_Frost_SummonWaterElemental", 3, 4, 4, 4, 2, "element", "frost"),
+    C("Wirbelwind", "Spell_Nature_Cyclone", 4, 5, 2, 3, 2, "element", "natur"),
+    C("Magmawüter", "Spell_Fire_Volcano", 6, 5, 2, 5, 3, "element", "feuer"),
+    C("Eisgolem", "Spell_Frost_IceStorm", 4, 4, 6, 4, 3, "element", "frost"),
+    C("Erdelementar", "Spell_Nature_EarthElemental_Totem", 6, 6, 6, 4, 4, "element", "natur"),
+    C("Sturmkrähe", "Spell_Nature_RavenForm", 4, 7, 4, 6, 4, "element", "natur"),
+    -- Dämonen/Götzen (41–50)
+    C("Wichtel", "Spell_Shadow_SummonImp", 2, 4, 1, 4, 1, "daemon", "feuer"),
+    C("Satyr", "Spell_Shadow_UnholyFrenzy", 3, 2, 4, 2, 1, "daemon"),
+    C("Holzgötze", "INV_Misc_Idol_03", 1, 3, 4, 3, 1, "daemon", "natur"),
+    C("Leerwandler", "Spell_Shadow_SummonVoidWalker", 5, 2, 4, 3, 2, "daemon"),
+    C("Teufelsjäger", "Spell_Shadow_SummonFelHunter", 3, 5, 2, 5, 2, "daemon"),
+    C("Blutgötze", "Spell_Shadow_LifeDrain02", 4, 3, 5, 2, 2, "daemon"),
+    C("Sukkubus", "Spell_Shadow_SummonSuccubus", 6, 3, 6, 3, 3, "daemon"),
+    C("Höllenbestie", "Spell_Shadow_SummonInfernal", 4, 6, 3, 5, 3, "daemon", "feuer"),
+    C("Schattenpirscher", "Ability_Stealth", 7, 6, 3, 6, 4, "daemon"),
+    C("Grimmtotem-Schamane", "INV_Misc_Head_Tauren_01", 5, 6, 5, 5, 4, "daemon", "natur"),
+    -- Mechanik (51–60)
+    C("Aufziehhörnchen", "INV_Misc_Gear_01", 3, 1, 4, 2, 1, "mechanik"),
+    C("Goblinbombe", "INV_Misc_Bomb_05", 4, 3, 1, 2, 1, "mechanik", "feuer"),
+    C("Zielattrappe", "INV_Gizmo_01", 1, 3, 3, 4, 1, "mechanik"),
+    C("Mechanoschreiter", "Ability_Mount_MechaStrider", 3, 5, 3, 3, 2, "mechanik"),
+    C("Schredder", "INV_Gizmo_02", 5, 3, 2, 4, 2, "mechanik"),
+    C("Goblin-Ingenieur", "Trade_Engineering", 3, 3, 4, 4, 2, "mechanik"),
+    C("Kriegsgolem", "INV_Misc_Gear_08", 5, 5, 4, 4, 3, "mechanik"),
+    C("Arkaner Golem", "INV_Misc_Gear_03", 4, 6, 4, 4, 3, "mechanik", "frost"),
+    C("Dampfpanzer", "Ability_Repair", 6, 5, 5, 6, 4, "mechanik", "feuer"),
+    C("Flugmaschine", "INV_Gizmo_05", 7, 4, 4, 7, 4, "mechanik"),
+    -- Legendäre (61–68)
+    C("Onyxia", "INV_Misc_Head_Dragon_01", 9, 6, 5, 7, 5, "drache", "feuer"),
+    C("Nefarian", "INV_Misc_Head_Dragon_Black", 7, 9, 6, 5, 5, "drache", "feuer"),
+    C("Ragnaros", "Spell_Fire_LavaSpawn", 10, 5, 7, 4, 5, "element", "feuer"),
+    C("Majordomus Exekutus", "Spell_Fire_SealOfFire", 6, 7, 5, 8, 5, "element", "feuer"),
+    C("Hakkar", "Ability_Hunter_Pet_WindSerpent", 8, 8, 5, 6, 5, "daemon", "natur"),
+    C("Jin'do", "Spell_Shadow_ShadowWordDominate", 6, 5, 8, 6, 5, "daemon"),
+    C("König Mosh", "Ability_Druid_ChallangingRoar", 10, 6, 5, 6, 5, "wild", "natur"),
+    C("Tyrannischer Teufelssaurier", "Ability_Druid_DemoralizingRoar", 7, 8, 6, 7, 5, "wild", "natur"),
+    -- Sonderkarte (69): für alle, die vor 2.0 schon Karten hatten – immer Holo
+    C("Greifenveteran", "Ability_Mount_Gryphon_01", 5, 5, 5, 4, 3, "wild"),
+}
+local NORMAL, LEGEND1, VET = 60, 61, 69
+CARDS[VET].special = true
+local FAMILY_ICON = { wild = I .. "Ability_Hunter_Pet_Wolf", drache = I .. "INV_Misc_Head_Dragon_Black",
+    untot = I .. "Spell_Shadow_RaiseDead", element = I .. "Spell_Fire_Fire",
+    daemon = I .. "Spell_Shadow_SummonImp", mechanik = I .. "Trade_Engineering" }
+
+-- 10 Starterkarten: grau/grün, gemischte Familien
+local START = { 1, 11, 21, 31, 41, 51, 4, 24, 35, 54 }
+
+-- Paare: wirken, wenn beide Karten besessen und beide für dieselbe Seite auf dem Feld liegen
+local PAIRS = {
+    { a = 61, b = 62, legend = true, kind = "weakest", name = "Onyxia & Nefarian",
+      effect = "+1 auf alle Kanten. Die schwächste angrenzende Gegnerkarte dreht." },
+    { a = 63, b = 64, legend = true, kind = "scorch", name = "Ragnaros & Majordomus",
+      effect = "+1 auf alle Kanten. Beim Legen −1 auf alle Nachbarn." },
+    { a = 65, b = 66, legend = true, kind = "curse", name = "Hakkar & Jin'do",
+      effect = "+1 auf alle Kanten. Gedrehte Karten bekommen −1." },
+    { a = 67, b = 68, legend = true, kind = "diag", name = "Mosh & Teufelssaurier",
+      effect = "+1 auf alle Kanten. Drehen auch diagonal (beide Kanten zur Ecke höher)." },
+    { a = 49, b = 9, kind = "plus", name = "Schattenpirscher & Schreckenswolf", effect = "+1 auf alle Kanten." },
+    { a = 40, b = 10, kind = "zap", name = "Sturmkrähe & Donnerechse",
+      effect = "Beim Legen: eine zufällige angrenzende Gegnerkarte −1." },
+    { a = 50, b = 39, kind = "bond", name = "Grimmtotem & Erdelementar",
+      effect = "Können nicht zurückgedreht werden, solange sie nebeneinander liegen." },
+}
+local PAIR_OF = {}
+for _, p in ipairs(PAIRS) do PAIR_OF[p.a], PAIR_OF[p.b] = p, p end
+
+---------------------------------------------------------------------------
+-- Wirte: Themendeck (15 Karten), Hausregel, Zonen
+---------------------------------------------------------------------------
+local RULES_INFO = {
+    offen = { "Offen", "Du siehst die Karten des Wirts." },
+    verdeckt = { "Verdeckt", "Die Karten des Wirts liegen verdeckt." },
+    gleich = { "Gleich", "Zwei oder mehr Kanten genau gleich groß wie die der Nachbarn → diese drehen." },
+    kette = { "Kette", "Gedrehte Karten drehen ihrerseits schwächere Nachbarn." },
+    sturz = { "Sturz", "Auch gleiche Werte drehen die Nachbarkarte." },
+}
+local WIRTE = {
+    farley = { name = "Wirt Farley", icon = "INV_Misc_Head_Human_01", theme = "Wildtiere", rule = "offen",
+        deck = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 33, 43, 36, 11, 54 } },
+    gryshka = { name = "Wirtin Gryshka", icon = "INV_Misc_Head_Orc_01", theme = "Orcs & Kriegsbestien", rule = "sturz",
+        deck = { 2, 4, 5, 9, 10, 41, 42, 44, 45, 46, 47, 48, 49, 50, 52 } },
+    skindle = { name = "Wirt Skindle", icon = "INV_Misc_Head_Gnome_01", theme = "Gnomen-Mechanik", rule = "kette",
+        deck = { 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 31, 32, 35, 38, 13 } },
+    kultist = { name = "Kultist Norman", icon = "INV_Misc_Head_Undead_01", theme = "Untote", rule = "verdeckt",
+        deck = { 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 41, 42, 44, 46, 49 } },
+    belm = { name = "Wirt Belm", icon = "INV_Misc_Head_Dwarf_01", theme = "Drachkin", rule = "gleich",
+        deck = { 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 31, 34, 37, 41, 48 } },
+    saelienne = { name = "Wirtin Saelienne", icon = "INV_Misc_Head_Elf_02", theme = "Elementare", rule = "kette",
+        deck = { 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 1, 15, 18, 24, 29 } },
+}
+local WIRT_KEYS = { "farley", "gryshka", "skindle", "kultist", "belm", "saelienne" }
+
+-- überflogene Zone (uiMapID) → Wirt
+local ZONE_WIRT = {}
+local function zones(key, list) for _, id in ipairs(list) do ZONE_WIRT[id] = key end end
+zones("farley", { 1429, 1436, 1433, 1434, 1449, 1444, 1412, 1413, 1438, 1439, 1425, 1417 })
+zones("gryshka", { 1411, 1440, 1442, 1441, 1443, 1435, 1448, 1419 })
+zones("skindle", { 1426, 1432, 1446, 1418, 1437 })
+zones("kultist", { 1420, 1421, 1422, 1423, 1431, 1430, 1424, 1416 })
+zones("belm", { 1427, 1428, 1445 })
+zones("saelienne", { 1451, 1452, 1447, 1450 })
+
+local db, tz, win, game
 
 local function txt(parent, size, c, outline)
     local fs = parent:CreateFontString(nil, "OVERLAY")
@@ -64,6 +206,53 @@ local function txt(parent, size, c, outline)
 end
 local function num(v) return v == 10 and "A" or tostring(v) end
 local function rnd(n) return math.random(n) end
+local function power(id) local c = CARDS[id]; return c[3] + c[4] + c[5] + c[6] end
+
+---------------------------------------------------------------------------
+-- Spielstand 2.0 (einmalige Umstellung, Flag duell2)
+---------------------------------------------------------------------------
+local function TZ()
+    db = Kit.db()
+    if not db.duell2 then
+        local veteran = type(db.duellDeck) == "table" and #db.duellDeck > 0
+        db.tz = { cards = {}, holo = {}, splinters = 0, day = "", dayNew = 0, hand = {} }
+        for _, id in ipairs(START) do db.tz.cards[id] = true end
+        if veteran then
+            db.tz.cards[VET] = true
+            db.tz.holo[VET] = true
+            db.tz.veteranNew = true
+        end
+        db.duellDeck, db.duellHand, db.duellHolo = nil, nil, nil
+        db.duellWins, db.duellLosses, db.duellSkill = 0, 0, 0.3
+        db.duellRulesSeen = nil
+        db.duell2 = true
+    end
+    tz = db.tz
+    tz.cards, tz.holo, tz.hand = tz.cards or {}, tz.holo or {}, tz.hand or {}
+    tz.splinters = tz.splinters or 0
+    local today = Kit.today()
+    if tz.day ~= today then tz.day, tz.dayNew = today, 0 end
+    return tz
+end
+
+---------------------------------------------------------------------------
+-- Flug: Beute nur im Flug, Neustarts pro Flug begrenzt
+---------------------------------------------------------------------------
+local function flying()
+    local api = GreifzeitAPI and GreifzeitAPI.IsFlying and GreifzeitAPI.IsFlying()
+    return (api or (UnitOnTaxi and UnitOnTaxi("player"))) and true or false
+end
+local function flightRec()
+    if not tz then TZ() end
+    if not flying() then tz.flight = nil return nil end
+    if not tz.flight then tz.flight = { t = time(), r = 0 } end
+    return tz.flight
+end
+local function restartsAllowed(fr) return (time() - fr.t >= 120) and 2 or 1 end
+if GreifzeitAPI and GreifzeitAPI.OnTakeOff then
+    GreifzeitAPI.OnTakeOff(function() TZ(); tz.flight = { t = time(), r = 0 } end)
+    GreifzeitAPI.OnLand(function() if tz then tz.flight = nil end end)
+end
 
 ---------------------------------------------------------------------------
 -- Regeln
@@ -76,60 +265,220 @@ local function neighbor(k, d)
     return r * 3 + c + 1
 end
 local OPP = { 3, 4, 1, 2 }
+-- Diagonalen: Versatz und die zwei Kanten, die zur Ecke zeigen
+local DIAG = { { -1, 1, 1, 2 }, { 1, 1, 3, 2 }, { 1, -1, 3, 4 }, { -1, -1, 1, 4 } }
+local function diag(k, i)
+    local r, c = math.floor((k - 1) / 3) + DIAG[i][1], (k - 1) % 3 + DIAG[i][2]
+    if r < 0 or r > 2 or c < 0 or c > 2 then return nil end
+    return r * 3 + c + 1
+end
+local function adjacent(a, b) for d = 1, 4 do if neighbor(a, d) == b then return true end end return false end
 
--- welche Felder kippt Karte id auf Feld k für Besitzer who?
-local function captures(board, k, id, who)
-    local out = {}
-    for d = 1, 4 do
-        local n = neighbor(k, d)
-        local cell = n and board[n]
-        if cell and cell.owner ~= who then
-            if CARDS[id][2 + d] > CARDS[cell.id][2 + OPP[d]] then out[#out + 1] = n end
+local function owns(side, id)
+    if side == "red" then return true end
+    return tz and tz.cards[id] and true or false
+end
+
+-- Paar aktiv für side? Liefert true und die beiden Felder
+local function pairActive(board, side, p)
+    local ka, kb
+    for k = 1, 9 do
+        local c = board[k]
+        if c and c.owner == side then
+            if c.id == p.a then ka = k elseif c.id == p.b then kb = k end
         end
     end
-    return out
+    if ka and kb and owns(side, p.a) and owns(side, p.b) then return true, ka, kb end
+    return false
+end
+local function cellPair(board, k)
+    local c = board[k]
+    local p = c and PAIR_OF[c.id]
+    if p and pairActive(board, c.owner, p) then return p end
 end
 
-local function score()
+-- Wert einer Kante mit allen Zuschlägen (Element, Paar, Rudel, dauerhafte −1)
+local function effValue(g, board, k, d)
+    local c = board[k]
+    local card = CARDS[c.id]
+    local v = card[2 + d] + (c.mod or 0)
+    local e = g.elem and g.elem[k]
+    if e then v = v + ((card.element == e) and 1 or -1) end
+    local p = cellPair(board, k)
+    if p and (p.legend or p.kind == "plus") then v = v + 1 end
+    if card.rarity == 3 then                 -- Rudel/Sippe: gleiche Familie angrenzend
+        local n = neighbor(k, d)
+        local o = n and board[n]
+        if o and CARDS[o.id].family == card.family then v = v + 1 end
+    end
+    return math.max(1, math.min(10, v))
+end
+
+local function bonded(board, k)
+    local c = board[k]
+    local p = PAIR_OF[c.id]
+    if p and p.kind == "bond" then
+        local on, ka, kb = pairActive(board, c.owner, p)
+        return on and adjacent(ka, kb)
+    end
+    return false
+end
+
+local function beats(a, b, rule) if rule == "sturz" then return a >= b end return a > b end
+
+-- Legt nichts, sondern wertet die frisch gelegte Karte auf Feld k aus (Brett wird verändert).
+-- pick(n) wählt zufällig 1..n (für die KI-Vorschau fest).
+local function resolve(g, board, k, side, pick)
+    pick = pick or rnd
+    local info = { flips = {} }
+    local p = cellPair(board, k)
+    -- Paar-Effekte beim Legen
+    if p and p.kind == "scorch" then
+        for d = 1, 4 do
+            local n = neighbor(k, d)
+            if n and board[n] then board[n].mod = (board[n].mod or 0) - 1; info.pair = p end
+        end
+    elseif p and p.kind == "zap" then
+        local foes = {}
+        for d = 1, 4 do
+            local n = neighbor(k, d)
+            if n and board[n] and board[n].owner ~= side then foes[#foes + 1] = n end
+        end
+        if #foes > 0 then
+            local n = foes[pick(#foes)]
+            board[n].mod = (board[n].mod or 0) - 1
+            info.pair = p
+        end
+    end
+    local curse = false
+    for _, q in ipairs(PAIRS) do if q.kind == "curse" and pairActive(board, side, q) then curse = true end end
+    local done = {}
+    local function flip(n)
+        if done[n] or board[n].owner == side or bonded(board, n) then return false end
+        board[n].owner = side
+        done[n] = true
+        info.flips[#info.flips + 1] = n
+        if curse then board[n].mod = (board[n].mod or 0) - 1; info.cursed = true end
+        return true
+    end
+    local first = {}
+    for d = 1, 4 do
+        local n = neighbor(k, d)
+        local o = n and board[n]
+        if o and o.owner ~= side and beats(effValue(g, board, k, d), effValue(g, board, n, OPP[d]), g.rule) then
+            first[#first + 1] = n
+        end
+    end
+    if p and p.kind == "diag" then
+        for i = 1, 4 do
+            local n = diag(k, i)
+            local o = n and board[n]
+            local d1, d2 = DIAG[i][3], DIAG[i][4]
+            if o and o.owner ~= side and effValue(g, board, k, d1) > effValue(g, board, n, OPP[d1])
+                and effValue(g, board, k, d2) > effValue(g, board, n, OPP[d2]) then
+                first[#first + 1] = n
+                info.pair, info.diag = p, true
+            end
+        end
+    end
+    if g.rule == "gleich" then
+        local same = {}
+        for d = 1, 4 do
+            local n = neighbor(k, d)
+            if n and board[n] and effValue(g, board, k, d) == effValue(g, board, n, OPP[d]) then same[#same + 1] = n end
+        end
+        if #same >= 2 then
+            for _, n in ipairs(same) do
+                if board[n].owner ~= side then first[#first + 1] = n; info.same = true end
+            end
+        end
+    end
+    if p and p.kind == "weakest" then
+        local best, bestV
+        for d = 1, 4 do
+            local n = neighbor(k, d)
+            local o = n and board[n]
+            if o and o.owner ~= side then
+                local v = 0
+                for e = 1, 4 do v = v + effValue(g, board, n, e) end
+                if not bestV or v < bestV then best, bestV = n, v end
+            end
+        end
+        if best then first[#first + 1] = best; info.pair = p end
+    end
+    local queue = {}
+    for _, n in ipairs(first) do if flip(n) then queue[#queue + 1] = n end end
+    if g.rule == "kette" then
+        local i, direct = 1, #queue
+        while i <= #queue do
+            local q = queue[i]
+            i = i + 1
+            for d = 1, 4 do
+                local n = neighbor(q, d)
+                local o = n and board[n]
+                if o and o.owner ~= side and effValue(g, board, q, d) > effValue(g, board, n, OPP[d]) then
+                    if flip(n) then queue[#queue + 1] = n end
+                end
+            end
+        end
+        info.combo = #queue - direct
+    end
+    return info
+end
+
+local function score(g)
     local b, r = 0, 0
     for k = 1, 9 do
-        local c = game.board[k]
+        local c = g.board[k]
         if c then if c.owner == "blue" then b = b + 1 else r = r + 1 end end
     end
-    for _ in pairs(game.hand.blue) do b = b + 1 end
-    for _ in pairs(game.hand.red) do r = r + 1 end
+    for _ in pairs(g.hand.blue) do b = b + 1 end
+    for _ in pairs(g.hand.red) do r = r + 1 end
     return b, r
 end
-local function boardFull() for k = 1, 9 do if not game.board[k] then return false end end return true end
+local function boardFull(g) for k = 1, 9 do if not g.board[k] then return false end end return true end
+
+local function copyBoard(board)
+    local o = {}
+    for k = 1, 9 do
+        local c = board[k]
+        if c then o[k] = { id = c.id, owner = c.owner, holo = c.holo, mod = c.mod } end
+    end
+    return o
+end
 
 ---------------------------------------------------------------------------
--- Gegner: der Wirt (nimmt den Zug mit den meisten Treffern, sonst den, der
--- am wenigsten angreifbar ist; schwache Karten zuerst)
+-- Gegner: der Wirt rechnet jeden Zug mit allen Regeln durch
 ---------------------------------------------------------------------------
-local function aiMove(side)
+local function aiMove(g, side)
     side = side or "red"
     local moves = {}
-    for slot, id in pairs(game.hand[side]) do
+    local before = 0
+    for k = 1, 9 do if g.board[k] and g.board[k].owner == side then before = before + 1 end end
+    for slot, id in pairs(g.hand[side]) do
         for k = 1, 9 do
-            if not game.board[k] then
-                local cap = #captures(game.board, k, id, side)
+            if not g.board[k] then
+                local b2 = copyBoard(g.board)
+                b2[k] = { id = id, owner = side, mod = 0 }
+                resolve(g, b2, k, side, function() return 1 end)
+                local mine = 0
+                for q = 1, 9 do if b2[q] and b2[q].owner == side then mine = mine + 1 end end
+                local gain = mine - before - 1
                 local exposed = 0
                 for d = 1, 4 do
                     local n = neighbor(k, d)
-                    if n and not game.board[n] then exposed = exposed + (10 - CARDS[id][2 + d]) end
+                    if n and not b2[n] then exposed = exposed + (10 - effValue(g, b2, k, d)) end
                 end
-                local power = CARDS[id][3] + CARDS[id][4] + CARDS[id][5] + CARDS[id][6]
                 -- der Wirt ist kein Großmeister: etwas Zufall im Urteil
-                local sc = cap * 100 - exposed - power * 0.5 + rnd(25)
+                local sc = gain * 100 - exposed - power(id) * 0.5 + rnd(25)
                 moves[#moves + 1] = { slot = slot, k = k, sc = sc }
             end
         end
     end
     if #moves == 0 then return end
     table.sort(moves, function(a, b) return a.sc > b.sc end)
-    -- Ben 02.12.: „zu schwer“ – der Wirt spielt nur manchmal den besten Zug.
-    -- Wie oft, hängt von der Schwierigkeit ab (wächst mit Siegen, sinkt mit Niederlagen).
-    local smart = 0.35 + 0.5 * (db.duellSkill or 0.3)
+    -- der Wirt spielt nur manchmal den besten Zug; wie oft, hängt von der Schwierigkeit ab
+    local smart = 0.45 + 0.5 * ((db and db.duellSkill) or 0.3)
     if math.random() < smart then return moves[1] end
     local half = math.max(1, math.ceil(#moves / 2))
     return moves[rnd(half)]
@@ -138,14 +487,7 @@ end
 ---------------------------------------------------------------------------
 -- Karten zeichnen
 ---------------------------------------------------------------------------
--- Ben 02.12.: neues Kartendesign + Hologrammkarten
---  · Rahmen in Stufenfarbe (grau/grün/blau/lila/orange) mit feinem Goldrand innen
---  · Bild groß, unten dunkler Verlauf, Werte an den vier Rändern (wo sie zählen)
---  · Besitzer: farbiges Namensband unten (blau du / rot Wirt)
---  · Holo: wandernder Lichtstreif + Regenbogenschimmer
-local TCOL = { { 0.62, 0.62, 0.62 }, { 0.25, 0.85, 0.35 }, { 0.2, 0.55, 1 }, { 0.72, 0.38, 1 }, { 1, 0.55, 0.1 } }
-local function tierOfId(id) return math.floor((id - 1) / 6) + 1 end
-local holoCards = {}           -- alle Karten mit aktivem Holo (für den Farbwechsel)
+local holoCards = {}
 
 local function grad(tex, dir, r1, g1, b1, a1, r2, g2, b2, a2)
     tex:SetTexture(WHITE8)
@@ -156,18 +498,23 @@ local function grad(tex, dir, r1, g1, b1, a1, r2, g2, b2, a2)
     end
 end
 
+local function setIcon(tex, path, fallback)
+    local ok = tex:SetTexture(path)
+    if ok == false and fallback then tex:SetTexture(fallback) end
+end
+
 local function cardFrame(parent, size)
     local f = CreateFrame("Button", nil, parent, "BackdropTemplate")
     f:SetSize(size, size)
-    f:SetBackdrop({ bgFile = WHITE8, edgeFile = WHITE8, edgeSize = 3 })
+    f:SetBackdrop({ bgFile = WHITE8, edgeFile = WHITE8, edgeSize = size < 50 and 2 or 3 })
     f:SetClipsChildren(true)
+    local inset = size < 50 and 3 or 4
     f.art = f:CreateTexture(nil, "ARTWORK")
-    f.art:SetPoint("TOPLEFT", 4, -4); f.art:SetPoint("BOTTOMRIGHT", -4, 4)
+    f.art:SetPoint("TOPLEFT", inset, -inset); f.art:SetPoint("BOTTOMRIGHT", -inset, inset)
     f.art:SetTexCoord(0.1, 0.9, 0.1, 0.9)
     f.tint = f:CreateTexture(nil, "ARTWORK", nil, 2)
     f.tint:SetAllPoints(f.art)
     f.tint:SetTexture(WHITE8)
-    -- feiner Goldrand innen
     f.gold = {}
     for k = 1, 4 do
         local t = f:CreateTexture(nil, "OVERLAY", nil, 0)
@@ -178,32 +525,38 @@ local function cardFrame(parent, size)
     f.gold[2]:SetPoint("BOTTOMLEFT", f.art); f.gold[2]:SetPoint("BOTTOMRIGHT", f.art); f.gold[2]:SetHeight(1)
     f.gold[3]:SetPoint("TOPLEFT", f.art); f.gold[3]:SetPoint("BOTTOMLEFT", f.art); f.gold[3]:SetWidth(1)
     f.gold[4]:SetPoint("TOPRIGHT", f.art); f.gold[4]:SetPoint("BOTTOMRIGHT", f.art); f.gold[4]:SetWidth(1)
-    -- Verlauf oben und unten, damit die Zahlen lesbar sind
     f.shadeT = f:CreateTexture(nil, "ARTWORK", nil, 3)
     f.shadeT:SetPoint("TOPLEFT", f.art); f.shadeT:SetPoint("TOPRIGHT", f.art); f.shadeT:SetHeight(size * 0.3)
     grad(f.shadeT, "VERTICAL", 0, 0, 0, 0, 0, 0, 0, 0.7)
     f.shadeB = f:CreateTexture(nil, "ARTWORK", nil, 3)
     f.shadeB:SetPoint("BOTTOMLEFT", f.art); f.shadeB:SetPoint("BOTTOMRIGHT", f.art); f.shadeB:SetHeight(size * 0.45)
     grad(f.shadeB, "VERTICAL", 0, 0, 0, 0.85, 0, 0, 0, 0)
-    -- Besitzerband unten
     f.strip = f:CreateTexture(nil, "OVERLAY", nil, 1)
-    f.strip:SetPoint("BOTTOMLEFT", 4, 4); f.strip:SetPoint("BOTTOMRIGHT", -4, 4)
-    f.strip:SetHeight(math.max(4, math.floor(size * 0.08)))
-    -- Werte an den Rändern
-    local fs = math.max(11, math.floor(size * 0.19))
+    f.strip:SetPoint("BOTTOMLEFT", inset, inset); f.strip:SetPoint("BOTTOMRIGHT", -inset, inset)
+    f.strip:SetHeight(math.max(3, math.floor(size * 0.08)))
+    local fs = math.max(10, math.floor(size * 0.19))
     f.n = {}
-    -- Ben 03.12.: obere Zahl saß auf dem Rahmen, untere unter dem Band
     local pos = { { "TOP", 0, -size * 0.15 }, { "RIGHT", -size * 0.1, 0 }, { "BOTTOM", 0, size * 0.25 }, { "LEFT", size * 0.1, 0 } }
     for d = 1, 4 do
         local t = txt(f, fs, { 1, 1, 1 }, "THICKOUTLINE")
         t:SetPoint("CENTER", f, pos[d][1], pos[d][2], pos[d][3])
         f.n[d] = t
     end
-    f.vbg = f:CreateTexture(nil, "OVERLAY")   -- (alt, bleibt leer)
-    f.vbg:Hide()
-    -- Holo-Schicht: eigener Rahmen, damit Clipping greift
+    -- Element (oben links) und Paar-Kette (unten links)
+    local bs = math.max(9, math.floor(size * 0.22))
+    f.elem = f:CreateTexture(nil, "OVERLAY", nil, 2)
+    f.elem:SetSize(bs, bs)
+    f.elem:SetPoint("TOPLEFT", inset + 1, -inset - 1)
+    f.elem:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    f.elem:Hide()
+    f.chain = f:CreateTexture(nil, "OVERLAY", nil, 2)
+    f.chain:SetSize(bs, bs)
+    f.chain:SetPoint("BOTTOMLEFT", inset + 1, inset + math.floor(size * 0.1))
+    f.chain:SetTexture(I .. "Spell_Frost_ChainsOfIce")
+    f.chain:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    f.chain:Hide()
     local h = CreateFrame("Frame", nil, f)
-    h:SetPoint("TOPLEFT", 4, -4); h:SetPoint("BOTTOMRIGHT", -4, 4)
+    h:SetPoint("TOPLEFT", inset, -inset); h:SetPoint("BOTTOMRIGHT", -inset, inset)
     h:SetFrameLevel(f:GetFrameLevel() + 1)
     h.rainbow = h:CreateTexture(nil, "OVERLAY")
     h.rainbow:SetAllPoints()
@@ -225,7 +578,7 @@ local function cardFrame(parent, size)
     wait:SetFromAlpha(1); wait:SetToAlpha(1); wait:SetDuration(1.2); wait:SetOrder(2)
     h:Hide()
     f.holo = h
-    f.tag = txt(f, math.max(9, math.floor(size * 0.13)), { 1, 1, 1 }, "OUTLINE")
+    f.tag = txt(f, math.max(8, math.floor(size * 0.13)), { 1, 1, 1 }, "OUTLINE")
     f.tag:SetPoint("TOPRIGHT", -5, -4)
     f.tag:SetText("HOLO")
     f.tag:Hide()
@@ -248,7 +601,6 @@ local function setHolo(f, on)
     end
 end
 
--- Regenbogen: alle Holo-Karten wechseln langsam die Farbe
 local hue = 0
 local holoTick = CreateFrame("Frame")
 holoTick:SetScript("OnUpdate", function(_, el)
@@ -264,46 +616,92 @@ holoTick:SetScript("OnUpdate", function(_, el)
     end
 end)
 
-local function paint(f, id, owner, hidden, holo)
+-- eff: wirksame Werte {oben, rechts, unten, links} (Brett) – grün höher, rot niedriger
+local function paint(f, id, owner, hidden, holo, eff)
     if not id then f:Hide(); setHolo(f, false) return end
     f:Show()
+    local card = CARDS[id]
     local col = owner == "blue" and BLUE or RED
-    local tc = TCOL[tierOfId(id)]
+    local tc = RAR_COL[card.rarity]
     f:SetBackdropColor(0.05, 0.05, 0.05, 1)
-    f.strip:SetColorTexture(col[1], col[2], col[3], 0.95)
-    f.strip:Show()
+    if owner then
+        f.strip:SetColorTexture(col[1], col[2], col[3], 0.95)
+        f.strip:Show()
+    else
+        f.strip:Hide()
+    end
     if hidden then
         f:SetBackdropBorderColor(col[1] * 0.6, col[2] * 0.6, col[3] * 0.6, 1)
         f.art:SetTexture(I .. "INV_Misc_QuestionMark")
+        f.art:SetDesaturated(false)
         for d = 1, 4 do f.n[d]:Hide() end
         f.tint:SetVertexColor(col[1], col[2], col[3], 0.35)
+        f.elem:Hide(); f.chain:Hide()
         setHolo(f, false)
         return
     end
     f:SetBackdropBorderColor(tc[1], tc[2], tc[3], 1)
-    f.art:SetTexture(CARDS[id][2])
+    setIcon(f.art, card[2], FAMILY_ICON[card.family])
     f.art:SetDesaturated(false)
     f.tint:SetVertexColor(0, 0, 0, 0)
-    for d = 1, 4 do f.n[d]:SetText(num(CARDS[id][2 + d])); f.n[d]:Show() end
+    for d = 1, 4 do
+        local base, v = card[2 + d], eff and eff[d] or card[2 + d]
+        f.n[d]:SetText(num(v))
+        if v > base then f.n[d]:SetTextColor(0.5, 1, 0.5)
+        elseif v < base then f.n[d]:SetTextColor(1, 0.45, 0.45)
+        else f.n[d]:SetTextColor(1, 1, 1) end
+        f.n[d]:Show()
+    end
+    if card.element then
+        f.elem:SetTexture(ELEM[card.element].icon); f.elem:Show()
+    else
+        f.elem:Hide()
+    end
+    f.chain:SetShown(PAIR_OF[id] ~= nil)
     setHolo(f, holo and true or false)
+end
+
+local function cardTooltip(id, extra)
+    local card = CARDS[id]
+    GameTooltip:AddLine(card[1], RAR_COL[card.rarity][1], RAR_COL[card.rarity][2], RAR_COL[card.rarity][3])
+    GameTooltip:AddLine(("%s · %s%s"):format(RAR_NAME[card.rarity], FAM_NAME[card.family],
+        card.element and (" · " .. ELEM[card.element].name) or ""), 0.8, 0.8, 0.8)
+    GameTooltip:AddLine(("Oben %s · Rechts %s · Unten %s · Links %s"):format(num(card[3]), num(card[4]), num(card[5]),
+        num(card[6])), 1, 1, 1)
+    if card.rarity == 3 then GameTooltip:AddLine("Rudel: +1 an der Kante zu einer Karte gleicher Familie", 0.4, 0.7, 1, true) end
+    local p = PAIR_OF[id]
+    if p then
+        local partner = CARDS[p.a == id and p.b or p.a][1]
+        GameTooltip:AddLine("Paar mit " .. partner .. ":", 1, 0.82, 0.3)
+        GameTooltip:AddLine(p.effect, 1, 1, 1, true)
+    end
+    if extra then GameTooltip:AddLine(extra[1], extra[2] or 0.5, extra[3] or 1, extra[4] or 0.5, true) end
 end
 
 ---------------------------------------------------------------------------
 -- Fenster
 ---------------------------------------------------------------------------
--- Ben 02.12.: Geräusche aus dem Spiel (Karte legen, schnappen, Sieg/Niederlage)
 local function snd(name)
     if db and db.duellSound == false then return end
     local id = SOUNDKIT and SOUNDKIT[name]
     if id then pcall(PlaySound, id, "SFX") end
 end
 
-local refresh, place, newGame
+local refresh, place, newGame, onNewButton
 local mod_toggleColl, mod_toggleRules
+
+-- großer Schriftzug über dem Feld (Effekte)
+local function flash(text, col)
+    if not win then return end
+    col = col or YELL
+    win.fx:SetText(text)
+    win.fx:SetTextColor(col[1], col[2], col[3])
+    win.fxAg:Stop(); win.fxAg:Play()
+end
 
 local function build()
     win = CreateFrame("Frame", "GreifzeitDuell", UIParent, "BackdropTemplate")
-    win:SetSize(560, 450)
+    win:SetSize(W, H)
     local p = db.duellPoint
     if p then win:SetPoint(p[1], UIParent, p[3], p[4], p[5]) else win:SetPoint("CENTER", 0, 60) end
     win:SetFrameStrata("HIGH")
@@ -320,13 +718,12 @@ local function build()
     win:SetBackdrop({ bgFile = WHITE8, edgeFile = WHITE8, edgeSize = 3 })
     win:SetBackdropColor(0.05, 0.03, 0.02, 0.97)
     win:SetBackdropBorderColor(YELL[1], YELL[2], YELL[3], 1)
-    -- Tischplatte aus Holz
     local wood = win:CreateTexture(nil, "BACKGROUND", nil, 1)
     wood:SetPoint("TOPLEFT", 3, -3); wood:SetPoint("BOTTOMRIGHT", -3, 3)
     wood:SetTexture("Interface\\AddOns\\Mondhain\\media\\stamm_mahagoni", "REPEAT", "REPEAT")
     wood:SetHorizTile(true); wood:SetVertTile(true)
     wood:SetVertexColor(0.35, 0.26, 0.2)
-    for y = 0, 450, 3 do
+    for y = 0, H, 3 do
         local ln = win:CreateTexture(nil, "BACKGROUND", nil, 3)
         ln:SetColorTexture(0, 0, 0, 0.15)
         ln:SetHeight(1)
@@ -338,15 +735,16 @@ local function build()
     win.title:SetText("TAVERNENZAUBER")
     win.score = txt(win, 18, { 1, 1, 1 }, "THICKOUTLINE")
     win.score:SetPoint("TOP", win.title, "BOTTOM", 0, -4)
+    win.rule = txt(win, 11, YELL)
+    win.rule:SetPoint("BOTTOM", 0, 68)
+    win.rule:SetWidth(W - 40)
     win.msg = txt(win, 12, CYAN)
-    win.msg:SetPoint("BOTTOM", 0, 48)
-    win.msg:SetWidth(520)
+    win.msg:SetPoint("BOTTOM", 0, 46)
+    win.msg:SetWidth(W - 40)
 
     local close = CreateFrame("Button", nil, win, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -4, -4)
 
-    -- Bilder (Ben 02.12.: „Who is the fucking Wirt?“): du = dein Porträt,
-    -- Wirt = das Wirt-NPC im Ziel, sonst ein bekannter Wirt mit Zwergenkopf
     local function portrait(anchor, x, col)
         local f = CreateFrame("Frame", nil, win, "BackdropTemplate")
         f:SetSize(30, 30)
@@ -359,13 +757,13 @@ local function build()
         return f
     end
     win.pBlue = portrait("TOPLEFT", 18, BLUE)
-    win.pRed = portrait("TOPRIGHT", -18, RED)
+    win.pRed = portrait("TOPRIGHT", -40, RED)
     win.nBlue = txt(win, 13, BLUE, "THICKOUTLINE"); win.nBlue:SetPoint("LEFT", win.pBlue, "RIGHT", 6, 0)
     win.nRed = txt(win, 13, RED, "THICKOUTLINE"); win.nRed:SetPoint("RIGHT", win.pRed, "LEFT", -6, 0)
 
     -- Brett 3 × 3
     local S, G = 84, 6
-    local bx = (560 - (3 * S + 2 * G)) / 2
+    local bx = (W - (3 * S + 2 * G)) / 2
     win.cells = {}
     for k = 1, 9 do
         local r, c = math.floor((k - 1) / 3), (k - 1) % 3
@@ -378,13 +776,53 @@ local function build()
         slot:SetHighlightTexture(WHITE8)
         slot:GetHighlightTexture():SetVertexColor(1, 0.92, 0.15, 0.15)
         slot:SetScript("OnClick", function() place(k) end)
+        -- Elementfeld: Symbol groß im leeren Feld, klein über der Karte
+        slot.elemBig = slot:CreateTexture(nil, "ARTWORK")
+        slot.elemBig:SetSize(S * 0.5, S * 0.5)
+        slot.elemBig:SetPoint("CENTER")
+        slot.elemBig:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        slot.elemBig:SetAlpha(0.45)
         slot.card = cardFrame(slot, S)
         slot.card:SetAllPoints()
         slot.card:EnableMouse(false)
+        local top = CreateFrame("Frame", nil, slot)
+        top:SetAllPoints()
+        top:SetFrameLevel(slot.card:GetFrameLevel() + 5)
+        slot.elemSmall = top:CreateTexture(nil, "OVERLAY")
+        slot.elemSmall:SetSize(18, 18)
+        slot.elemSmall:SetPoint("TOPRIGHT", 6, 6)
+        slot.elemSmall:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        slot:SetScript("OnEnter", function(self)
+            local e = game and game.elem[k]
+            local c = game and game.board[k]
+            if not (e or c) then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            if c then cardTooltip(c.id) end
+            if e then
+                GameTooltip:AddLine(("Elementfeld %s: passende Karte +1, andere −1"):format(ELEM[e].name),
+                    ELEM[e].col[1], ELEM[e].col[2], ELEM[e].col[3], true)
+            end
+            GameTooltip:Show()
+        end)
+        slot:SetScript("OnLeave", GameTooltip_Hide)
         win.cells[k] = slot
     end
 
-    -- Hände: links du, rechts der Wirt (5 Karten, versetzt gestapelt)
+    -- Effekt-Schriftzug
+    win.fx = txt(win, 24, YELL, "THICKOUTLINE")
+    win.fx:SetPoint("CENTER", win, "TOP", 0, -70 - (3 * S + 2 * G) / 2)
+    win.fx:SetAlpha(0)
+    local fxHolder = CreateFrame("Frame", nil, win)
+    fxHolder:SetFrameLevel(win:GetFrameLevel() + 25)
+    fxHolder:SetAllPoints()
+    win.fx:SetParent(fxHolder)
+    win.fxAg = win.fx:CreateAnimationGroup()
+    local a1 = win.fxAg:CreateAnimation("Alpha"); a1:SetFromAlpha(0); a1:SetToAlpha(1); a1:SetDuration(0.15)
+    local a2 = win.fxAg:CreateAnimation("Alpha"); a2:SetFromAlpha(1); a2:SetToAlpha(1); a2:SetDuration(0.9); a2:SetOrder(2)
+    local a3 = win.fxAg:CreateAnimation("Alpha"); a3:SetFromAlpha(1); a3:SetToAlpha(0); a3:SetDuration(0.6); a3:SetOrder(3)
+    win.fxAg:SetScript("OnFinished", function() win.fx:SetAlpha(0) end)
+
+    -- Hände: links du, rechts der Wirt
     win.hand = { blue = {}, red = {} }
     for i = 1, 5 do
         local hb = cardFrame(win, 62)
@@ -400,9 +838,7 @@ local function build()
             local id = game and game.hand.blue[i]
             if not id then return end
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:AddLine(CARDS[id][1])
-            GameTooltip:AddLine(("Oben %s · Rechts %s · Unten %s · Links %s"):format(num(CARDS[id][3]), num(CARDS[id][4]),
-                num(CARDS[id][5]), num(CARDS[id][6])), 1, 1, 1)
+            cardTooltip(id)
             GameTooltip:Show()
         end)
         hb:SetScript("OnLeave", GameTooltip_Hide)
@@ -410,7 +846,14 @@ local function build()
         local hr = cardFrame(win, 62)
         hr:SetPoint("TOPRIGHT", -18 - ((i % 2 == 0) and 12 or 0), -58 - (i - 1) * 64)
         hr:SetFrameLevel(win:GetFrameLevel() + i * 2)
-        hr:EnableMouse(false)
+        hr:SetScript("OnEnter", function(self)
+            local id = game and game.hand.red[i]
+            if not id or not game.open then return end
+            GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+            cardTooltip(id)
+            GameTooltip:Show()
+        end)
+        hr:SetScript("OnLeave", GameTooltip_Hide)
         win.hand.red[i] = hr
     end
 
@@ -427,66 +870,96 @@ local function build()
         bt:SetScript("OnClick", fn)
         return bt
     end
-    btn("NEUES DUELL", -150, 130, GREEN, function() newGame() end)
+    win.newBtn = btn("NEUES DUELL", -150, 130, GREEN, function() onNewButton() end)
+    win.newBtn:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        if game and not game.over and game.ranked then
+            local fr = flightRec()
+            GameTooltip:AddLine("Aufgeben")
+            GameTooltip:AddLine("Zählt als Niederlage. Neustarts in diesem Flug: "
+                .. (fr and (restartsAllowed(fr) - fr.r) or 0) .. " übrig.", 1, 1, 1, true)
+            GameTooltip:AddLine("1 Neustart pro Flug, ab 2 Minuten Flugzeit 2.", 0.7, 0.7, 0.7, true)
+        elseif game and game.over then
+            GameTooltip:AddLine("Nächster Gegner")
+        else
+            GameTooltip:AddLine("Neues Duell (Übung am Boden: beliebig oft)")
+        end
+        GameTooltip:Show()
+    end)
+    win.newBtn:SetScript("OnLeave", GameTooltip_Hide)
     win.rulesBtn = btn("REGELN", 0, 130, YELL, function() mod_toggleRules() end)
     win.collBtn = btn("SAMMLUNG", 150, 130, PINK, function() mod_toggleColl() end)
+
+    -- Beute: 1 aus 3 verdeckten Karten
+    local rw = CreateFrame("Frame", nil, win, "BackdropTemplate")
+    rw:SetPoint("TOPLEFT", win.cells[1], "TOPLEFT", -14, 14)
+    rw:SetPoint("BOTTOMRIGHT", win.cells[9], "BOTTOMRIGHT", 14, -14)
+    rw:SetFrameLevel(win:GetFrameLevel() + 20)
+    rw:SetBackdrop({ bgFile = WHITE8, edgeFile = WHITE8, edgeSize = 2 })
+    rw:SetBackdropColor(0.04, 0.03, 0.02, 0.96)
+    rw:SetBackdropBorderColor(YELL[1], YELL[2], YELL[3], 1)
+    rw:EnableMouse(true)
+    rw.head = txt(rw, 16, YELL, "THICKOUTLINE"); rw.head:SetPoint("TOP", 0, -14)
+    rw.head:SetText("SIEG! WÄHLE EINE KARTE")
+    rw.sub = txt(rw, 11, CYAN); rw.sub:SetPoint("TOP", rw.head, "BOTTOM", 0, -4)
+    rw.cards = {}
+    for i = 1, 3 do
+        local f = cardFrame(rw, 80)
+        f:SetPoint("CENTER", rw, "CENTER", (i - 2) * 92, 6)
+        f:SetScript("OnClick", function() if rw.pick then rw.pick(i) end end)
+        rw.cards[i] = f
+    end
+    rw.res = txt(rw, 12, { 1, 1, 1 }); rw.res:SetPoint("BOTTOM", 0, 18); rw.res:SetWidth(280)
+    rw:Hide()
+    win.reward = rw
 end
 
 ---------------------------------------------------------------------------
--- Sammlung (Ben 02.12.: „wo sehe ich denn die Sammlung?“)
--- Alle 30 Karten im Raster, nach Stufe. Fehlende sind verdeckt.
--- Klick auf eine eigene Karte: in deine feste Hand (bis 5) – der Rest wird gelost.
+-- Sammlung: 6 Familien × 10, darunter die Legendären und die Sonderkarte
 ---------------------------------------------------------------------------
-local TIER_COL = { { 0.75, 0.75, 0.75 }, { 0.3, 1, 0.4 }, { 0.2, 0.55, 1 }, { 0.75, 0.35, 1 }, { 1, 0.6, 0.1 } }
-local function owned()
-    local h = {}
-    for _, id in ipairs(db.duellDeck or {}) do h[id] = true end
-    return h
-end
 local function inHand(id)
-    for i, v in ipairs(db.duellHand or {}) do if v == id then return i end end
+    for i, v in ipairs(tz.hand) do if v == id then return i end end
 end
 
 local function paintColl()
     local c = win.coll
-    local have = owned()
-    local n = 0
-    for _ in pairs(have) do n = n + 1 end
+    local normal, legend = 0, 0
+    for id in pairs(tz.cards) do
+        if id <= NORMAL then normal = normal + 1 elseif id < VET then legend = legend + 1 end
+    end
+    c.head:SetText(("SAMMLUNG  %d / %d  ·  LEGENDÄR %d / 8"):format(normal, NORMAL, legend))
     local wins = db.duellWins or 0
-    local tier = math.min(5, 1 + math.floor(wins / 3))
-    local nh = 0
-    for _ in pairs(db.duellHolo or {}) do nh = nh + 1 end
-    c.head:SetText(("SAMMLUNG  %d / %d%s"):format(n, #CARDS, nh > 0 and ("  ·  HOLO " .. nh) or ""))
-    c.info:SetText(tier < 5
-        and ("Siege: %d · Wirt spielt bis Stufe %d · nächste Stufe in %d %s"):format(wins, tier + 1, 3 - wins % 3, (3 - wins % 3) == 1 and "Sieg" or "Siegen")
-        or ("Siege: %d · Wirt spielt alle Stufen"):format(wins))
+    local cap = math.min(4, 2 + math.floor(wins / 5))
+    local nextIn = 5 - wins % 5
+    c.info:SetText(("Splitter: |cffffd100%d|r · Heute %d / 3 neue Karten · Siege %d · Wirt spielt bis |cff%s%s|r%s")
+        :format(tz.splinters, tz.dayNew or 0, wins, RAR_HEX[cap], RAR_NAME[cap],
+            cap < 4 and (" (nächste Stufe in " .. nextIn .. ")") or ""))
     for id, f in ipairs(c.cards) do
-        local t = math.floor((id - 1) / 6) + 1
-        local col = TIER_COL[t]
-        f.strip:Hide()
-        setHolo(f, have[id] and db.duellHolo and db.duellHolo[id] or false)
-        if have[id] then
-            f.art:SetTexture(CARDS[id][2]); f.art:SetDesaturated(false)
-            for d = 1, 4 do f.n[d]:SetText(num(CARDS[id][2 + d])); f.n[d]:Show() end
+        local card = CARDS[id]
+        local have = tz.cards[id]
+        paint(f, id, nil, false, have and tz.holo[id])
+        if have then
+            f.art:SetDesaturated(false)
             f.tint:SetVertexColor(0, 0, 0, 0)
             local h = inHand(id)
-            f:SetBackdropColor(0.05, 0.05, 0.05, 1)
-            if h then f:SetBackdropBorderColor(BLUE[1], BLUE[2], BLUE[3], 1) else f:SetBackdropBorderColor(col[1], col[2], col[3], 1) end
+            if h then f:SetBackdropBorderColor(BLUE[1], BLUE[2], BLUE[3], 1) end
             f.sel:SetShown(h ~= nil)
             f.sel:SetColorTexture(BLUE[1], BLUE[2], BLUE[3], 0.25)
         else
-            f.art:SetTexture(I .. "INV_Misc_QuestionMark"); f.art:SetDesaturated(true)
-            f.vbg:Hide()
-            for d = 1, 4 do f.n[d]:Hide() end
-            f.tint:SetVertexColor(0, 0, 0, 0.55)
+            if card.rarity < 5 then f.art:SetTexture(I .. "INV_Misc_QuestionMark") end
+            f.art:SetDesaturated(true)
+            for d = 1, 4 do f.n[d]:SetShown(card.rarity == 5) end
+            f.tint:SetVertexColor(0, 0, 0, card.rarity == 5 and 0.35 or 0.55)
             f:SetBackdropColor(0.03, 0.03, 0.03, 1)
+            local col = RAR_COL[card.rarity]
             f:SetBackdropBorderColor(col[1] * 0.4, col[2] * 0.4, col[3] * 0.4, 1)
+            f.elem:Hide()
             f.sel:Hide()
+            if card.special then f:Hide() end
         end
     end
-    local hand = db.duellHand or {}
-    c.hand:SetText(#hand > 0
-        and ("Feste Hand: %d / 5 (Rest wird gelost) – Rechtsklick: alle raus"):format(#hand)
+    c.hand:SetText(#tz.hand > 0
+        and ("Feste Hand: %d / 5 (Rest wird gelost) – Rechtsklick: alle raus"):format(#tz.hand)
         or "Klick auf eine Karte: in deine feste Hand (bis 5). Sonst wird gelost.")
 end
 
@@ -497,76 +970,106 @@ local function buildColl()
     c:SetBackdrop({ bgFile = WHITE8 })
     c:SetBackdropColor(0.05, 0.03, 0.02, 0.98)
     c:EnableMouse(true)
-    c.head = txt(c, 20, PINK, "THICKOUTLINE"); c.head:SetPoint("TOP", 0, -10)
+    c.head = txt(c, 18, PINK, "THICKOUTLINE"); c.head:SetPoint("TOP", 0, -10)
     c.info = txt(c, 11, CYAN); c.info:SetPoint("TOP", c.head, "BOTTOM", 0, -4)
-    local S, G, COLS = 52, 10, 6
-    local x0 = (554 - (COLS * S + (COLS - 1) * G)) / 2 + 28
-    c.cards = {}
-    for t = 1, 5 do
-        local lab = txt(c, 11, TIER_COL[t], "THICKOUTLINE")
-        lab:SetPoint("TOPLEFT", 14, -62 - (t - 1) * (S + 6) - S / 2 + 6)
-        lab:SetText("Stufe " .. t)
+    local S, G = 40, 5
+    local x0 = 104
+    local y0 = -52
+    for r, fam in ipairs(FAMILIES) do
+        local lab = txt(c, 11, { 0.9, 0.85, 0.7 }, "OUTLINE")
+        lab:SetPoint("RIGHT", c, "TOPLEFT", x0 - 8, y0 - (r - 1) * (S + G) - S / 2)
+        lab:SetText(fam.name)
     end
+    local lab = txt(c, 11, RAR_COL[5], "OUTLINE")
+    lab:SetPoint("RIGHT", c, "TOPLEFT", x0 - 8, y0 - 6 * (S + G) - S / 2)
+    lab:SetText("Legendär")
+    c.cards = {}
     for id = 1, #CARDS do
-        local r, col = math.floor((id - 1) / COLS), (id - 1) % COLS
+        local r, col
+        if id <= NORMAL then r, col = math.floor((id - 1) / 10), (id - 1) % 10
+        else r, col = 6, id - LEGEND1 + (id == VET and 1 or 0) end
         local f = cardFrame(c, S)
-        f:SetPoint("TOPLEFT", x0 + col * (S + G), -56 - r * (S + 6))
+        f:SetPoint("TOPLEFT", x0 + col * (S + G), y0 - r * (S + G))
         f:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         f:SetScript("OnClick", function(_, b)
-            db.duellHand = db.duellHand or {}
-            if b == "RightButton" then wipe(db.duellHand)
-            elseif owned()[id] then
+            local card = CARDS[id]
+            if b == "RightButton" then
+                wipe(tz.hand)
+            elseif not tz.cards[id] then
+                if card.rarity == 5 and tz.splinters >= 40 then
+                    tz.splinters = tz.splinters - 40
+                    tz.cards[id] = true
+                    snd("IG_QUEST_LIST_COMPLETE")
+                end
+            elseif IsShiftKeyDown() then
+                if not tz.holo[id] and tz.splinters >= 10 then
+                    tz.splinters = tz.splinters - 10
+                    tz.holo[id] = true
+                    snd("IG_QUEST_LIST_COMPLETE")
+                end
+            else
                 local h = inHand(id)
-                if h then table.remove(db.duellHand, h)
-                elseif #db.duellHand < 5 then db.duellHand[#db.duellHand + 1] = id end
+                if h then table.remove(tz.hand, h)
+                elseif #tz.hand < 5 then tz.hand[#tz.hand + 1] = id end
             end
             paintColl()
         end)
         f:SetScript("OnEnter", function(self)
+            local card = CARDS[id]
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            local t = math.floor((id - 1) / 6) + 1
-            if owned()[id] then
-                GameTooltip:AddLine(CARDS[id][1])
-                GameTooltip:AddLine(("Stufe %d · Oben %s · Rechts %s · Unten %s · Links %s"):format(t, num(CARDS[id][3]),
-                    num(CARDS[id][4]), num(CARDS[id][5]), num(CARDS[id][6])), 1, 1, 1)
+            if tz.cards[id] then
+                cardTooltip(id)
                 GameTooltip:AddLine("Klick: in die feste Hand / heraus", 0.5, 1, 0.5)
+                if not tz.holo[id] then
+                    GameTooltip:AddLine(("Umschalt-Klick: zur Holo-Karte aufwerten (10 Splitter, du hast %d)")
+                        :format(tz.splinters), 1, 0.82, 0.3, true)
+                end
+            elseif card.rarity == 5 then
+                cardTooltip(id)
+                GameTooltip:AddLine(("Freischalten: Klick für 40 Splitter (du hast %d)"):format(tz.splinters), 1, 0.82, 0.3, true)
+                GameTooltip:AddLine("Legendäre gibt es nie als Beute.", 0.7, 0.7, 0.7, true)
             else
-                GameTooltip:AddLine("Noch nicht gesammelt (Stufe " .. t .. ")")
-                GameTooltip:AddLine("Schlag den Wirt, wenn er sie spielt – dann darfst du sie behalten.", 1, 1, 1, true)
+                GameTooltip:AddLine(("Noch nicht gesammelt (%s, %s)"):format(RAR_NAME[card.rarity], FAM_NAME[card.family]))
+                GameTooltip:AddLine("Schlag im Flug einen Wirt, der diese Familie spielt.", 1, 1, 1, true)
             end
             GameTooltip:Show()
         end)
         f:SetScript("OnLeave", GameTooltip_Hide)
         c.cards[id] = f
     end
-    c.hand = txt(c, 11, YELL); c.hand:SetPoint("BOTTOM", 0, 26)
-    c.how = txt(c, 11, { 0.85, 0.8, 0.7 }, "")
+    c.hand = txt(c, 11, YELL); c.hand:SetPoint("BOTTOM", 0, 24)
+    c.how = txt(c, 10, { 0.85, 0.8, 0.7 }, "")
     c.how:SetPoint("BOTTOM", 0, 8)
-    c.how:SetText("Neue Karten: Duell gewinnen » du behältst die stärkste Karte des Wirts, die dir noch fehlt.")
+    c.how:SetText("Neue Karten: im Flug gewinnen » 1 aus 3 verdeckten Karten des Wirts. Doppelte » 4 Splitter.")
     c:Hide()
     win.coll = c
 end
 
 ---------------------------------------------------------------------------
--- Regelwerk (Ben 02.12.)
+-- Regelwerk
 ---------------------------------------------------------------------------
 local RULES = {
     "|cffffd100So geht's|r",
-    "1.  Ihr legt abwechselnd eine Karte auf das 3×3-Feld.",
-    "2.  Jede Karte hat vier Zahlen – oben, rechts, unten, links (A = 10).",
-    "3.  Legst du neben eine Karte des Wirts und deine Zahl an der gemeinsamen Kante",
-    "     ist |cff7fff7fhöher|r als seine, wird seine Karte deine (blaues Band).",
-    "4.  Sind alle 9 Felder voll, zählt: Karten auf dem Feld + Karte in der Hand.",
-    "     Wer mehr hat, gewinnt.",
+    "Abwechselnd eine Karte aufs 3×3-Feld. Ist deine Zahl an der gemeinsamen Kante |cff7fff7fhöher|r,",
+    "wird die Nachbarkarte deine. Feld voll: Karten auf dem Feld + in der Hand zählen.",
     " ",
-    "|cffffd100Belohnung|r",
-    "•  Sieg: Du behältst die stärkste Karte des Wirts, die dir noch fehlt.",
-    "•  Hast du schon alle seine Karten, gibt er dir manchmal eine als |cffff88ffHOLO|r.",
-    "•  Spielt der Wirt eine Holo-Karte und du gewinnst sie, ist sie bei dir auch Holo.",
+    "|cffffd100Hausregeln|r – jeder Wirt hat eine, sie steht unter dem Feld:",
+    "•  |cffffffffGleich|r: Zwei oder mehr Kanten genau gleich wie die Nachbarn → diese drehen.",
+    "•  |cffffffffKette|r: Gedrehte Karten drehen ihrerseits schwächere Nachbarn.",
+    "•  |cffffffffSturz|r: Auch gleiche Werte drehen.    •  |cffffffffVerdeckt|r: Wirtshand verdeckt.",
+    "|cffffd100Elementfelder|r: Feuer/Frost/Natur – passende Karte +1 auf alle Kanten, andere −1.",
+    "|cffffd100Paare|r (Kettensymbol): beide besessen und beide auf dem Feld → Bonus (Tooltip).",
+    "|cff338cffBlaue Karten|r: +1 an der Kante zu einer Karte gleicher Familie.",
     " ",
-    "|cffffd100Stufen|r  Rahmenfarbe: |cff9e9e9egrau|r · |cff40d959grün|r · |cff338cffblau|r · |cffb861fflila|r · |cffff8c1aorange|r",
-    "•  Gewinnst du öfter, spielt der Wirt stärker – verlierst du, wird er milder.",
-    "•  In der Sammlung kannst du bis zu 5 Karten fest in die Hand nehmen.",
+    "|cffffd100Beute – nur im Flug|r (am Boden ist es Übung)",
+    "•  Sieg: Du ziehst 1 aus 3 verdeckten Karten des Wirts. Höchstens 3 neue Karten am Tag.",
+    "•  Doppelte und alles über 3 am Tag: 4 Splitter. 10 Splitter: Karte wird Holo.",
+    "•  40 Splitter: eine Legendäre freischalten (in der Sammlung).",
+    "•  Neustarts pro Flug: 1, ab 2 Minuten Flugzeit 2. Aufgeben zählt als Niederlage.",
+    "•  Nach jedem Duell kommt von selbst der nächste Gegner – passend zur Zone unter dir.",
+    " ",
+    "|cffffd100Stufen|r  |cff9e9e9egrau|r · |cff40d959grün|r · |cff338cffblau|r · |cffb861fflila|r · |cffff8c1alegendär|r",
+    "Alle 5 Siege spielt der Wirt eine Stufe höher.",
 }
 
 local function buildRules()
@@ -577,22 +1080,14 @@ local function buildRules()
     r:SetBackdropColor(0.05, 0.03, 0.02, 0.98)
     r:EnableMouse(true)
     local head = txt(r, 20, YELL, "THICKOUTLINE"); head:SetPoint("TOP", 0, -10); head:SetText("REGELN")
-    local y = -44
+    local y = -42
     for _, line in ipairs(RULES) do
-        local t = txt(r, 12, { 0.9, 0.86, 0.78 }, "")
-        t:SetPoint("TOPLEFT", 22, y)
-        t:SetWidth(380); t:SetJustifyH("LEFT")
+        local t = txt(r, 11, { 0.9, 0.86, 0.78 }, "")
+        t:SetPoint("TOPLEFT", 20, y)
+        t:SetWidth(W - 46); t:SetJustifyH("LEFT")
         t:SetText(line)
-        y = y - (line == " " and 8 or 17)
+        y = y - (line == " " and 7 or math.max(15, math.ceil((t:GetStringHeight() or 13) + 3)))
     end
-    -- Beispiel rechts: deine 7 schlägt seine 3
-    local ex = txt(r, 11, CYAN, ""); ex:SetPoint("TOPRIGHT", -22, -52); ex:SetText("Beispiel")
-    local a = cardFrame(r, 60); a:SetPoint("TOPRIGHT", -84, -70); a:EnableMouse(false)
-    local b = cardFrame(r, 60); b:SetPoint("TOPRIGHT", -22, -70); b:EnableMouse(false)
-    r.exA, r.exB = a, b
-    local hint = txt(r, 11, { 0.9, 0.86, 0.78 }, ""); hint:SetPoint("TOPRIGHT", -22, -136)
-    hint:SetWidth(130); hint:SetJustifyH("CENTER")
-    hint:SetText("Deine |cff7fff7f6|r rechts\nschlägt seine |cffff80803|r links\n» Karte wird blau")
     r:Hide()
     win.rules = r
 end
@@ -603,10 +1098,6 @@ mod_toggleRules = function()
     local show = not win.rules:IsShown()
     win.rules:SetShown(show)
     win.rulesBtn.label:SetText(show and "ZURÜCK" or "REGELN")
-    if show then
-        paint(win.rules.exA, 9, "blue", nil, true)    -- Hyäne (rechts 6), als Holo-Beispiel
-        paint(win.rules.exB, 8, "red")                 -- Spinne (links 3)
-    end
 end
 
 mod_toggleColl = function()
@@ -618,16 +1109,25 @@ mod_toggleColl = function()
     if show then paintColl() end
 end
 
-local INNKEEPERS = {
-    { "Wirt Farley", "INV_Misc_Head_Human_01" }, { "Wirtin Allison", "INV_Misc_Head_Human_02" },
-    { "Wirt Belm", "INV_Misc_Head_Dwarf_01" }, { "Wirtin Gryshka", "INV_Misc_Head_Orc_01" },
-    { "Wirt Kauth", "INV_Misc_Head_Tauren_01" }, { "Wirtin Saelienne", "INV_Misc_Head_Elf_02" },
-    { "Wirt Skindle", "INV_Misc_Head_Gnome_01" }, { "Wirt Norman", "INV_Misc_Head_Undead_01" },
-}
-local function setFaces()
+---------------------------------------------------------------------------
+-- Gegner wählen
+---------------------------------------------------------------------------
+local function zoneWirt()
+    local id = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    for _ = 1, 4 do
+        if not id then break end
+        if ZONE_WIRT[id] then return ZONE_WIRT[id] end
+        local info = C_Map.GetMapInfo and C_Map.GetMapInfo(id)
+        id = info and info.parentMapID
+    end
+    return WIRT_KEYS[rnd(#WIRT_KEYS)]
+end
+
+local function setFaces(g)
     SetPortraitTexture(win.pBlue.tex, "player")
     win.pBlue.tex:SetTexCoord(0, 1, 0, 1)
     win.nBlue:SetText("DU")
+    local w = WIRTE[g.wirtKey]
     local inn
     if UnitExists("target") and not UnitIsPlayer("target") and not UnitCanAttack("player", "target") then
         local n = UnitName("target")
@@ -636,102 +1136,196 @@ local function setFaces()
     if inn then
         SetPortraitTexture(win.pRed.tex, "target")
         win.pRed.tex:SetTexCoord(0, 1, 0, 1)
-        win.nRed:SetText(inn:upper())
-        game.wirt = inn
+        g.wirt = inn
     else
-        local w = INNKEEPERS[rnd(#INNKEEPERS)]
-        win.pRed.tex:SetTexture(I .. w[2])
+        win.pRed.tex:SetTexture(I .. w.icon)
         win.pRed.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        win.nRed:SetText(w[1]:upper())
-        game.wirt = w[1]
+        g.wirt = w.name
     end
+    win.nRed:SetText(g.wirt:upper())
+end
+
+---------------------------------------------------------------------------
+-- Anzeige
+---------------------------------------------------------------------------
+local function effOf(g, k)
+    local e = {}
+    for d = 1, 4 do e[d] = effValue(g, g.board, k, d) end
+    return e
 end
 
 refresh = function()
     if not win or not game then return end
-    local b, r = score()
+    local b, r = score(game)
     win.score:SetText(("|cff3399ff%d|r  :  |cffff4040%d|r"):format(b, r))
     for k = 1, 9 do
+        local slot = win.cells[k]
         local c = game.board[k]
-        if c then paint(win.cells[k].card, c.id, c.owner, nil, c.holo) else paint(win.cells[k].card, nil) end
+        local e = game.elem[k]
+        if c then paint(slot.card, c.id, c.owner, nil, c.holo, effOf(game, k)) else paint(slot.card, nil) end
+        if e then
+            slot.elemBig:SetTexture(ELEM[e].icon); slot.elemBig:SetShown(not c)
+            slot.elemSmall:SetTexture(ELEM[e].icon); slot.elemSmall:SetShown(c and true or false)
+        else
+            slot.elemBig:Hide(); slot.elemSmall:Hide()
+        end
     end
     for i = 1, 5 do
         local hb = win.hand.blue[i]
-        paint(hb, game.hand.blue[i], "blue", nil, game.hand.blue[i] and db.duellHolo and db.duellHolo[game.hand.blue[i]])
+        local id = game.hand.blue[i]
+        paint(hb, id, "blue", nil, id and tz.holo[id])
         hb.sel:SetShown(game.sel == i)
-        paint(win.hand.red[i], game.hand.red[i], "red", not game.open, game.hand.red[i] and game.redHolo[game.hand.red[i]])
+        local rid = game.hand.red[i]
+        paint(win.hand.red[i], rid, "red", not game.open, rid and game.redHolo[rid])
     end
+    local ri = RULES_INFO[game.rule]
+    local mode = game.ranked and "|cff7fff7fIM FLUG – mit Beute|r" or "|cffff9933ÜBUNG (am Boden) – keine Beute|r"
+    win.rule:SetText(("Hausregel: |cffffffff%s|r · %s · %s"):format(ri[1], WIRTE[game.wirtKey].theme, mode))
     win.msg:SetText(game.say or "")
+    if game.over then
+        win.newBtn.label:SetText("WEITER")
+    elseif game.ranked then
+        local fr = flightRec()
+        local left = fr and (restartsAllowed(fr) - fr.r) or 0
+        win.newBtn.label:SetText(("AUFGEBEN (%d)"):format(math.max(0, left)))
+    else
+        win.newBtn.label:SetText("NEUES DUELL")
+    end
 end
 
-local function finish()
-    game.over = true
-    local b, r = score()
-    if b > r then
-        db.duellWins = (db.duellWins or 0) + 1
-        db.duellSkill = math.min(1, (db.duellSkill or 0.3) + 0.08)
-        -- Siegespreis: eine Karte des Wirts, die du noch nicht hast
-        local have, prize = {}, nil
-        for _, id in ipairs(db.duellDeck) do have[id] = true end
-        for _, id in ipairs(game.redStart) do if not have[id] and (not prize or id > prize) then prize = id end end
-        db.duellHolo = db.duellHolo or {}
-        if prize then
-            db.duellDeck[#db.duellDeck + 1] = prize
-            local holo = game.redHolo[prize]
-            if holo then db.duellHolo[prize] = true end
-            game.say = ("SIEG! Du gewinnst %s„%s“. (%d/%d gesammelt)"):format(holo and "die HOLO-Karte " or "die Karte ",
-                CARDS[prize][1], #db.duellDeck, #CARDS)
-        else
-            -- Ben 02.12.: nichts Neues dabei → Chance, dass eine seiner Karten als Holo zu dir wandert
-            local up = {}
-            for _, id in ipairs(game.redStart) do if not db.duellHolo[id] then up[#up + 1] = id end end
-            if #up > 0 and (math.random() < 0.3 or game.redHolo[up[1]]) then
-                local id = up[rnd(#up)]
-                for _, r in ipairs(game.redStart) do if game.redHolo[r] and not db.duellHolo[r] then id = r end end
-                db.duellHolo[id] = true
-                prize = id
-                game.say = ("SIEG! Der Wirt gibt dir „%s“ als HOLO-Karte!"):format(CARDS[id][1])
-            else
-                game.say = "SIEG! Der Wirt hatte nichts, was du nicht schon hast."
-            end
+local function eventText(info, who)
+    local parts = {}
+    if info.pair then parts[#parts + 1] = info.pair.name:upper() .. "!" end
+    if info.same then parts[#parts + 1] = "GLEICH!" end
+    if info.combo and info.combo > 0 then parts[#parts + 1] = ("KETTE ×%d!"):format(info.combo) end
+    if #parts == 0 then return end
+    flash(table.concat(parts, "  "), who == "blue" and CYAN or { 1, 0.4, 0.4 })
+    snd("UI_QUEST_ROLLING_FORWARD_01")
+end
+
+---------------------------------------------------------------------------
+-- Ende, Beute
+---------------------------------------------------------------------------
+local function scheduleNext(g, sec)
+    C_Timer.After(sec, function()
+        if game == g and g.over and not g.picking and win and win:IsShown()
+            and not (win.coll and win.coll:IsShown()) and not (win.rules and win.rules:IsShown()) then
+            newGame()
         end
+    end)
+end
+
+-- Belohnung für Karte id (Beute aus der Wahl): neu (≤3 am Tag) oder 4 Splitter
+local function grant(id, holo)
+    if not tz.cards[id] and (tz.dayNew or 0) < 3 then
+        tz.cards[id] = true
+        tz.dayNew = (tz.dayNew or 0) + 1
+        if holo then tz.holo[id] = true end
+        return "new"
+    end
+    if holo and tz.cards[id] and not tz.holo[id] then
+        tz.holo[id] = true
+        return "holo"
+    end
+    tz.splinters = tz.splinters + 4
+    return tz.cards[id] and "dup" or "cap"
+end
+
+local function showReward(g)
+    local rw = win.reward
+    g.picking = true
+    local pool = {}
+    for _, id in ipairs(g.redStart) do pool[#pool + 1] = id end
+    local three = {}
+    for i = 1, 3 do three[i] = table.remove(pool, rnd(#pool)) end
+    rw.sub:SetText(("Heute schon %d / 3 neue Karten · Splitter: %d"):format(tz.dayNew or 0, tz.splinters))
+    rw.res:SetText("")
+    for i = 1, 3 do paint(rw.cards[i], three[i], "red", true) end
+    rw.pick = function(i)
+        rw.pick = nil
+        local id = three[i]
+        local holo = g.redHolo[id]
+        local res = grant(id, holo)
+        for j = 1, 3 do
+            paint(rw.cards[j], three[j], nil, false, g.redHolo[three[j]])
+            rw.cards[j]:SetAlpha(j == i and 1 or 0.4)
+        end
+        local name = CARDS[id][1]
+        if res == "new" then
+            rw.res:SetText(("Neu: %s„%s“!"):format(holo and "HOLO-Karte " or "", name))
+            snd("IG_QUEST_LIST_COMPLETE")
+        elseif res == "holo" then
+            rw.res:SetText(("„%s“ ist bei dir jetzt HOLO!"):format(name))
+            snd("IG_QUEST_LIST_COMPLETE")
+        elseif res == "dup" then
+            rw.res:SetText(("„%s“ hast du schon » |cffffd100+4 Splitter|r (%d)"):format(name, tz.splinters))
+            snd("LOOT_WINDOW_COIN_SOUND")
+        else
+            rw.res:SetText(("3 neue Karten heute erreicht » |cffffd100+4 Splitter|r (%d)"):format(tz.splinters))
+            snd("LOOT_WINDOW_COIN_SOUND")
+        end
+        g.say = "WEITER – oder gleich geht's von selbst los."
+        g.picking = false
+        refresh()
+        scheduleNext(g, 6)
+    end
+    rw:Show()
+end
+
+local function finish(g)
+    g.over = true
+    local b, r = score(g)
+    if b > r then
         snd("UI_QUEST_ROLLING_FORWARD_01")
-        C_Timer.After(0.4, function() snd(prize and "IG_QUEST_LIST_COMPLETE" or "LOOT_WINDOW_COIN_SOUND") end)
+        if g.ranked then
+            db.duellWins = (db.duellWins or 0) + 1
+            db.duellSkill = math.min(1, (db.duellSkill or 0.3) + 0.08)
+            g.say = "SIEG! Wähle eine der drei verdeckten Karten."
+            refresh()
+            showReward(g)
+            return
+        end
+        g.say = "Sieg! (Übung – Beute gibt es nur im Flug.)"
     elseif b < r then
         snd("IG_QUEST_FAILED")
-        db.duellLosses = (db.duellLosses or 0) + 1
-        db.duellSkill = math.max(0, (db.duellSkill or 0.3) - 0.1)
-        game.say = "Der Wirt gewinnt. „Noch eine Runde? Geht aufs Haus.“"
+        if g.ranked then
+            db.duellLosses = (db.duellLosses or 0) + 1
+            db.duellSkill = math.max(0, (db.duellSkill or 0.3) - 0.1)
+        end
+        g.say = "Der Wirt gewinnt. „Noch eine Runde? Geht aufs Haus.“"
     else
-        game.say = "Unentschieden. Der Wirt poliert verlegen ein Glas."
+        g.say = "Unentschieden. Der Wirt poliert verlegen ein Glas."
         snd("IG_QUEST_LOG_ABANDON_QUEST")
     end
     refresh()
+    scheduleNext(g, 4)
 end
 
 local function doMove(who, slot, k)
-    local id = game.hand[who][slot]
-    game.hand[who][slot] = nil
-    local isHolo = (who == "blue" and db.duellHolo and db.duellHolo[id]) or (who == "red" and game.redHolo[id]) or nil
-    game.board[k] = { id = id, owner = who, holo = isHolo }
-    local caps = captures(game.board, k, id, who)
-    for _, n in ipairs(caps) do game.board[n].owner = who end
+    local g = game
+    local id = g.hand[who][slot]
+    g.hand[who][slot] = nil
+    local isHolo = (who == "blue" and tz.holo[id]) or (who == "red" and g.redHolo[id]) or nil
+    g.board[k] = { id = id, owner = who, holo = isHolo, mod = 0 }
+    local info = resolve(g, g.board, k, who)
+    local n = #info.flips
     local name = CARDS[id][1]
     snd("IG_ABILITY_ICON_DROP")
-    if #caps > 0 then
+    if n > 0 then
         C_Timer.After(0.15, function() snd(who == "blue" and "LOOT_WINDOW_COIN_SOUND" or "IG_PLAYER_INVITE_DECLINE") end)
-        game.say = (who == "blue" and "Dein %s schnappt sich %d %s!" or "Der Wirt: %s holt %d %s.")
-            :format(name, #caps, #caps == 1 and "Karte" or "Karten")
+        g.say = (who == "blue" and "Dein %s schnappt sich %d %s!" or "Der Wirt: %s holt %d %s.")
+            :format(name, n, n == 1 and "Karte" or "Karten")
     else
-        game.say = (who == "blue" and "Du legst %s." or "Der Wirt legt %s."):format(name)
+        g.say = (who == "blue" and "Du legst %s." or "Der Wirt legt %s."):format(name)
     end
-    if boardFull() then finish() return end
-    game.turn = (who == "blue") and "red" or "blue"
+    eventText(info, who)
+    if boardFull(g) then finish(g) return end
+    g.turn = (who == "blue") and "red" or "blue"
     refresh()
-    if game.turn == "red" then
+    if g.turn == "red" then
         C_Timer.After(0.8, function()
-            if not game or game.over or game.turn ~= "red" then return end
-            local m = aiMove()
+            if game ~= g or g.over or g.turn ~= "red" then return end
+            local m = aiMove(g)
             if m then doMove("red", m.slot, m.k) end
         end)
     end
@@ -749,39 +1343,40 @@ place = function(k)
     doMove("blue", s, k)
 end
 
-newGame = function()
-    -- deine Hand: 5 aus deiner Sammlung
-    -- feste Hand aus der Sammlung zuerst, Rest gelost
-    local pool, fixed, blue = {}, {}, {}
-    for _, id in ipairs(db.duellHand or {}) do fixed[id] = true; blue[#blue + 1] = id end
-    for _, id in ipairs(db.duellDeck) do if not fixed[id] then pool[#pool + 1] = id end end
-    while #blue < 5 and #pool > 0 do blue[#blue + 1] = table.remove(pool, rnd(#pool)) end
-    -- Wirt (Ben 02.12.: „zu unausgewogen“): seine Hand ist ungefähr so stark wie
-    -- deine – etwas schwächer am Anfang, etwas stärker, je mehr du gewinnst.
-    -- Eine Karte ist der Köder aus der nächsthöheren Stufe (die kannst du gewinnen).
-    local function power(id) return CARDS[id][3] + CARDS[id][4] + CARDS[id][5] + CARDS[id][6] end
-    local function tierOf(id) return math.floor((id - 1) / 6) + 1 end
-    local mySum, myTop, have = 0, 1, {}
-    for _, id in ipairs(blue) do mySum = mySum + power(id); myTop = math.max(myTop, tierOf(id)) end
-    for _, id in ipairs(db.duellDeck) do have[id] = true; myTop = math.max(myTop, tierOf(id)) end
-    local skill = db.duellSkill or 0.3                       -- 0 leicht … 1 schwer
+---------------------------------------------------------------------------
+-- Neues Spiel
+---------------------------------------------------------------------------
+-- Hand des Wirts: 5 aus seinem Themendeck, etwa so stark wie deine Hand,
+-- begrenzt auf die Stufe (alle 5 Siege eine höher). Ein Köder, den du noch nicht hast.
+local function wirtHand(w, blue)
+    local wins = db.duellWins or 0
+    local cap = math.min(4, 2 + math.floor(wins / 5))
+    local mySum = 0
+    for _, id in ipairs(blue) do mySum = mySum + power(id) end
+    local skill = db.duellSkill or 0.3
     local target = mySum * (0.86 + 0.18 * skill)
+    local pool = {}
+    for _, id in ipairs(w.deck) do if CARDS[id].rarity <= cap then pool[#pool + 1] = id end end
+    if #pool < 5 then pool = {} for _, id in ipairs(w.deck) do pool[#pool + 1] = id end end
     local used, red = {}, {}
-    -- Köder: am liebsten eine Karte, die dir noch fehlt
-    local baitTier = math.min(5, myTop + 1)
     local bait
-    for _, t in ipairs({ baitTier, myTop }) do
+    local miss = {}
+    for _, id in ipairs(pool) do if not tz.cards[id] then miss[#miss + 1] = id end end
+    if #miss > 0 then
+        table.sort(miss, function(a, b) return CARDS[a].rarity > CARDS[b].rarity end)
+        local top = CARDS[miss[1]].rarity
         local c = {}
-        for id = (t - 1) * 6 + 1, t * 6 do if not have[id] then c[#c + 1] = id end end
-        if #c > 0 then bait = c[rnd(#c)] break end
+        for _, id in ipairs(miss) do if CARDS[id].rarity == top then c[#c + 1] = id end end
+        bait = c[rnd(#c)]
+    else
+        bait = pool[rnd(#pool)]
     end
-    bait = bait or ((baitTier - 1) * 6 + rnd(6))
     red[1], used[bait] = bait, true
     local sum = power(bait)
     for i = 2, 5 do
         local want = (target - sum) / (6 - i)
         local bestId, bestD
-        for id = 1, math.min(#CARDS, myTop * 6) do
+        for _, id in ipairs(pool) do
             if not used[id] then
                 local d = math.abs(power(id) - want) + math.random() * 3
                 if not bestD or d < bestD then bestId, bestD = id, d end
@@ -790,46 +1385,119 @@ newGame = function()
         red[i], used[bestId] = bestId, true
         sum = sum + power(bestId)
     end
+    return red
+end
+
+local function playerHand()
+    local pool, fixed, blue = {}, {}, {}
+    for _, id in ipairs(tz.hand) do
+        if tz.cards[id] and not fixed[id] then fixed[id] = true; blue[#blue + 1] = id end
+    end
+    for id in pairs(tz.cards) do if not fixed[id] then pool[#pool + 1] = id end end
+    table.sort(pool)
+    while #blue < 5 and #pool > 0 do blue[#blue + 1] = table.remove(pool, rnd(#pool)) end
+    return blue
+end
+
+newGame = function()
+    TZ()
+    local blue = playerHand()
+    local wirtKey = zoneWirt()
+    local w = WIRTE[wirtKey]
+    local red = wirtHand(w, blue)
     local redStart = {}
     for i, v in ipairs(red) do redStart[i] = v end
-    -- Holo beim Wirt: der Köder manchmal (12 %), andere selten (4 %)
     local redHolo = {}
     for i, id in ipairs(redStart) do
         if math.random() < (i == 1 and 0.12 or 0.04) then redHolo[id] = true end
     end
-    game = { board = {}, hand = { blue = blue, red = red }, redStart = redStart, open = true, redHolo = redHolo,
-        turn = (rnd(2) == 1) and "blue" or "red" }
-    game.say = game.turn == "blue" and "Münzwurf: Du fängst an. Karte wählen, Feld anklicken."
-        or "Münzwurf: Der Wirt fängt an."
-    if next(redHolo) then game.say = game.say .. " |cffffd100Der Wirt hat eine HOLO-Karte dabei!|r" end
-    if not db.duellRulesSeen then
-        db.duellRulesSeen = true
-        game.say = "Der Wirt: „Höhere Zahl an der Kante schnappt die Nachbarkarte. Wer mehr hat, gewinnt.“ (Knopf REGELN)"
+    -- Elementfelder: 1–2
+    local elem = {}
+    local free = { 1, 2, 3, 4, 5, 6, 7, 8, 9 }
+    for _ = 1, rnd(2) do
+        local k = table.remove(free, rnd(#free))
+        elem[k] = ELEM_KEYS[rnd(#ELEM_KEYS)]
     end
+    local g = { board = {}, hand = { blue = blue, red = red }, redStart = redStart, redHolo = redHolo,
+        wirtKey = wirtKey, rule = w.rule, open = w.rule ~= "verdeckt", elem = elem,
+        ranked = flightRec() ~= nil, turn = (rnd(2) == 1) and "blue" or "red" }
+    game = g
+    local ri = RULES_INFO[g.rule]
+    g.say = (g.turn == "blue" and "Münzwurf: Du fängst an." or "Münzwurf: Der Wirt fängt an.")
+        .. (" Hausregel |cffffffff%s|r: %s"):format(ri[1], ri[2])
+    if next(redHolo) and g.open then g.say = g.say .. " |cffffd100Holo-Karte dabei!|r" end
     if not win then build() end
     win:Show()
+    win.reward:Hide()
+    for j = 1, 3 do win.reward.cards[j]:SetAlpha(1) end
     if win.coll and win.coll:IsShown() then mod_toggleColl() end
     if win.rules and win.rules:IsShown() then mod_toggleRules() end
-    setFaces()
+    setFaces(g)
     refresh()
-    if game.turn == "red" then
+    flash(ri[1]:upper(), YELL)
+    -- nach dem Umbau einmal die Regeln zeigen
+    if not db.duellRulesSeen then
+        db.duellRulesSeen = true
+        mod_toggleRules()
+        if tz.veteranNew then
+            tz.veteranNew = nil
+            g.say = "Tavernenzauber 2.0: Alle fangen neu an. Für deine alte Sammlung: der HOLO-„Greifenveteran“!"
+            refresh()
+        end
+    end
+    if g.turn == "red" then
         C_Timer.After(0.9, function()
-            local m = aiMove()
+            if game ~= g or g.over then return end
+            local m = aiMove(g)
             if m then doMove("red", m.slot, m.k) end
         end)
     end
 end
 
-local function open()
-    db = GreifzeitRaetselDB or {}
-    GreifzeitRaetselDB = db
-    db.last = "duell"
-    if not db.duellDeck then
-        db.duellDeck = {}
-        for _, id in ipairs(START) do db.duellDeck[#db.duellDeck + 1] = id end
+-- Knopf links unten: Aufgeben (im Flug begrenzt, zählt als Niederlage) / Weiter / Neues Duell
+onNewButton = function()
+    local g = game
+    if not g or g.over then
+        if g and g.picking then return end
+        newGame()
+        return
     end
-    if not win or not game or game.over then newGame() else win:Show(); refresh() end
+    if g.ranked then
+        local fr = flightRec()
+        if fr then
+            if fr.r >= restartsAllowed(fr) then
+                g.say = "Keine Neustarts mehr in diesem Flug – spiel die Runde zu Ende."
+                refresh()
+                return
+            end
+            fr.r = fr.r + 1
+        end
+        db.duellLosses = (db.duellLosses or 0) + 1
+        db.duellSkill = math.max(0, (db.duellSkill or 0.3) - 0.1)
+        snd("IG_QUEST_FAILED")
+    end
+    newGame()
+end
+
+local function open()
+    TZ()
+    db.last = "duell"
+    if not win or not game or game.over then
+        newGame()
+    elseif not game.ranked and flying() then
+        newGame()                     -- Übungsrunde vom Boden: im Flug frisch mit Beute
+    else
+        win:Show(); refresh()
+    end
 end
 
 GreifzeitRaetsel = GreifzeitRaetsel or { open = {} }
 GreifzeitRaetsel.open.duell = open
+-- für die Tests
+GreifzeitRaetsel.duellTest = {
+    CARDS = CARDS, PAIRS = PAIRS, WIRTE = WIRTE, START = START, resolve = resolve, effValue = effValue,
+    aiMove = aiMove, TZ = TZ, grant = grant, wirtHand = wirtHand, flightRec = flightRec,
+    restartsAllowed = restartsAllowed, onNewButton = onNewButton,
+    game = function() return game end, finish = finish, place = function(k) place(k) end,
+    win = function() return win end,
+}

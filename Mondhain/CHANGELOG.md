@@ -24,7 +24,8 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
-## Paket v1.56 (Mondhain 0.69.6, How to Quest 0.13.1) – in Arbeit
+## Paket v1.56 (Mondhain 0.69.6, How to Quest 0.13.1, Greifzeit – Rätsel 0.12.0) – in Arbeit
+- Greifzeit – Rätsel 0.12.0, Tavernenzauber 2.0 (erstes Paket nach docs/Tavernenzauber-2.0.md): 60 Karten in 6 Familien (Wildtiere, Drachkin, Untote, Elementare, Dämonen/Götzen, Mechanik) + 8 Legendäre, Seltenheiten grau/grün/blau/lila/legendär mit Wertebudget; Wirte mit Themendecks je nach überflogener Zone (Farley, Gryshka, Skindle, Kultist Norman, Belm, Saelienne), jeder mit Hausregel (Offen, Verdeckt, Gleich, Kette, Sturz); 1–2 Elementfelder (Feuer/Frost/Natur, ±1); 7 Paare mit Kettensymbol und Tooltip, blaue Karten mit Rudel-Bonus; Beute nur im Flug: 1 aus 3 verdeckten Karten, höchstens 3 neue am Tag, Doppelte = 4 Splitter, 10 Splitter = Holo, 40 = Legendäre; Neustarts pro Flug 1 (ab 2 Min. 2), Aufgeben = Niederlage; nach jedem Duell kommt der nächste Gegner von selbst; Stufe steigt alle 5 Siege; kompletter Reset mit 10 Starterkarten, alte Sammler bekommen den Holo-„Greifenveteran“; Regelfenster neu, geht nach dem Update einmal auf. Später: Bossmodus 4×4, weitere Fähigkeiten (Ben 03.12.)
 - How to Quest 0.13.1: Navi-Fenster verschwand beim Größe-Ziehen – behoben, Breite höchstens 520, Rechtsklick auf den Ziehgriff setzt die Größe zurück; Details im CHANGELOG von How to Quest (Ben 03.12.)
 - Post-Sammler: Schließen-Kreuz (weg bis zum nächsten Öffnen des Briefkastens, Knopf „Post-Sammler“ holt ihn zurück), Fenster verschiebbar (Lage bleibt gespeichert, Rechtsklick auf den Rand = Standardplatz); ist ein Brief offen, rückt er neben den Brief, damit „Zurücksenden“ frei bleibt (Ben 03.12.)
 

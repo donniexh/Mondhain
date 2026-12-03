@@ -1,6 +1,6 @@
 # Mondhain-Paket v1.56
 
-Mondhain 0.69.6, How to Quest 0.13.1
+Mondhain 0.69.6, How to Quest 0.13.1, Greifzeit – Rätsel 0.12.0
 (sonst unverändert)
 
 ## Post-Sammler
@@ -11,3 +11,14 @@ Mondhain 0.69.6, How to Quest 0.13.1
 ## How to Quest – Navi-Fenster
 - Das Navi-Fenster verschwindet nicht mehr, wenn du seine Größe ziehst.
 - Breite höchstens 520, Rechtsklick auf den Ziehgriff setzt die Größe zurück.
+
+## Tavernenzauber 2.0
+- **Alles neu, alle fangen neu an:** 10 Starterkarten. Wer schon Karten hatte, bekommt dafür den Holo-„Greifenveteran“.
+- **60 Karten in 6 Familien + 8 Legendäre** (Onyxia, Nefarian, Ragnaros, Majordomus, Hakkar, Jin'do, König Mosh, Teufelssaurier).
+- **Der Wirt passt zur Zone unter dir** – Farley mit Wildtieren, Gryshka mit Orcs und Kriegsbestien, Skindle mit Gnomentechnik, der Kultist mit Untoten, Belm mit Drachkin, Saelienne mit Elementaren.
+- **Hausregeln:** Gleich, Kette, Sturz, Verdeckt – steht unter dem Feld.
+- **Elementfelder:** Feuer, Frost, Natur – passende Karte +1, andere −1.
+- **Paare** (Kettensymbol): beide besitzen und beide aufs Feld legen, dann gibt es einen Bonus.
+- **Beute nur im Flug:** Nach einem Sieg ziehst du 1 aus 3 verdeckten Karten. Höchstens 3 neue Karten am Tag, Doppelte geben 4 Splitter. 10 Splitter machen eine Karte zur Holo-Karte (Umschalt-Klick in der Sammlung), 40 schalten eine Legendäre frei.
+- **Kein Durchwürfeln mehr:** 1 Neustart pro Flug, ab 2 Minuten Flug 2. Aufgeben zählt als Niederlage. Nach jedem Duell kommt der nächste Gegner von selbst.
+- Am Boden ist es Übung, ohne Beute.
