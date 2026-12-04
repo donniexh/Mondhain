@@ -705,14 +705,15 @@ local AREAS = {
                 function() return a.hideBlizzard end, function(v) a.hideBlizzard = v and true or false end)
             y = checkbox(p, y, "Mondhain-Stärkungen benutzen" .. RELOAD,
                 function() return a.enabled end, function(v) a.enabled = v and true or false end)
-            -- Ben 04.12.: Buff-Knopf der Multibox hier an/aus und zurückholen (war bei Steve weg)
-            local MB = rawget(_G, "MondhainMultiboxBuff")
-            if MB then
+            -- Ben 04.12.: Buff-Knopf gehört Mondhain (eigenständig, ohne Multibox)
+            local BB = ns.BuffButton
+            if BB then
                 y = y - 8
-                y = heading(p, y, "Buff-Knopf (Multibox)")
-                y = checkbox(p, y, "Buff-Knopf zeigen", function() return MB.IsShown() end,
-                    function(v) return MB.SetShown(v) end)
-                y = button(p, y, "Buff-Knopf in die Bildmitte holen", function() MB.Center() end)
+                y = heading(p, y, "Buff-Knopf")
+                y = checkbox(p, y, "Buff-Knopf zeigen", function() return BB:IsShown() end,
+                    function(v) return BB:SetShown(v) end)
+                y = button(p, y, "Buffs verteilen …", function() BB:TogglePanel() end)
+                y = button(p, y, "Buff-Knopf in die Bildmitte holen", function() BB:Center() end)
             end
             return y
         end,

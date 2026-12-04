@@ -27,6 +27,9 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
+## Paket v1.58 (Mondhain 0.69.8, Multibox 0.8.3) – in Arbeit
+- Buff-Knopf eigenständig in Mondhain (Modules/BuffButton.lua), nicht mehr an die Multibox gekoppelt: läuft auch ohne Multibox, Einstellungen je Charakter; beim ersten Start werden Buff-Liste, Platz, Größe und Taste aus der Multibox übernommen, der Knopf ist dabei immer an; Mondhain-Menü › Stärkungen: zeigen, „Buffs verteilen …“, Bildmitte; Multibox-Taste 4 holt ihr Ziel jetzt beim Mondhain-Knopf (gleiche Liste), im Multibox-Fenster öffnet „Buffs festlegen (Mondhain) …“ das Mondhain-Fenster, /mbx buff holt den Mondhain-Knopf; Update braucht einen Neustart des Spiels (neue Datei) (Ben 04.12.)
+
 ## Paket v1.57 (Mondhain 0.69.7, Multibox 0.8.2)
 - Buff-Knopf (Multibox) kann nicht mehr verschwinden: keine Automatik nach Klasse mehr, kein Ausschalter mehr im Rechtsklick-Fenster; an/aus und „in die Bildmitte holen“ jetzt im Mondhain-Menü unter Stärkungen; einmalig für alle wieder eingeschaltet (bei Steve war er weg) (Ben 04.12.)
 

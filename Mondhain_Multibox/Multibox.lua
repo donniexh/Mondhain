@@ -253,6 +253,11 @@ local function buffTarget()
     return best
 end
 local function macro4()
+    -- Ben 04.12.: der Buff-Knopf gehört jetzt Mondhain – Taste 4 nimmt dieselbe Liste
+    if API and API.BuffNext then
+        local ok, m, t = pcall(API.BuffNext)
+        if ok then lastBuff = t; return m or "", t end
+    end
     local t = buffTarget()
     lastBuff = t
     if t then return ("/cast [@%s] %s"):format(t.unit, t.spell), t end
@@ -455,9 +460,7 @@ local function apply()
 end
 
 -- nur Taste 4 frisch halten (Ticker/Auren), ohne Tasten neu zu binden
-local blessUpdateRef
 local function updateBuff()
-    if blessUpdateRef and not InCombatLockdown() then blessUpdateRef() end
     if not bar or not btn[4] or InCombatLockdown() then return end
     local m4, t4 = macro4()
     if m4 == last4 then return end
@@ -856,11 +859,7 @@ local function resetPositions()
     db.bar.point = { "CENTER", "UIParent", "CENTER", 0, 0 }
     db.bar.scale = nil
     if holder then holder:ClearAllPoints(); holder:SetPoint("CENTER", UIParent, "CENTER", 0, 0); holder:SetScale(1) end
-    db.blessBtn.point = { "CENTER", "UIParent", "CENTER", 0, -60 }
-    db.blessBtn.scale = nil
-    local b = _G.MondhainSegenHalter
-    if b then b:ClearAllPoints(); b:SetPoint("CENTER", UIParent, "CENTER", 0, -60); b:SetScale(1) end
-    say("Leiste und Buff-Knopf stehen wieder in der Bildmitte.")
+    say("Leiste steht wieder in der Bildmitte.")
 end
 
 ---------------------------------------------------------------------------
@@ -1121,37 +1120,15 @@ local function buildPanel()
         menu:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
         menu:Show()
     end
-    -- ganze Gruppe
-    local gl = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    gl:SetPoint("TOPLEFT", 20, y - 5)
-    gl:SetText("Ganze Gruppe")
+    -- Ben 04.12.: Buffs stellt man jetzt in Mondhain ein (Buff-Knopf, Rechtsklick)
     local gpick = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    gpick:SetSize(220, 22)
-    gpick:SetPoint("TOPLEFT", 156, y)
-    gpick:SetScript("OnClick", function(self)
-        if menu:IsShown() then menu:Hide() return end
-        openMenu(self, "*", function(n) db.buffDefault = (n ~= "none") and n or nil; apply() end)
+    gpick:SetSize(260, 22)
+    gpick:SetPoint("TOPLEFT", 16, y)
+    gpick:SetText("Buffs festlegen (Mondhain) …")
+    gpick:SetScript("OnClick", function()
+        if API and API.BuffPanel then API.BuffPanel() else say("Dafür braucht es Mondhain.") end
     end)
     y = y - 26
-    local rows = {}
-    for r = 1, 5 do
-        local row = {}
-        row.name = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        row.name:SetPoint("TOPLEFT", 20, y - 5)
-        row.name:SetWidth(130)
-        row.name:SetJustifyH("LEFT")
-        row.pick = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-        row.pick:SetSize(220, 22)
-        row.pick:SetPoint("TOPLEFT", 156, y)
-        row.pick:SetScript("OnClick", function(self)
-            local who = row.who
-            if not who then return end
-            if menu:IsShown() then menu:Hide() return end
-            openMenu(self, who, function(n) db.buffs[who] = (n ~= "group") and n or nil; apply() end)
-        end)
-        rows[r] = row
-        y = y - 24
-    end
     y = y - 10
 
     local show = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
@@ -1201,23 +1178,6 @@ local function buildPanel()
         end
         healSlot.refresh()
         mountSlot.refresh()
-        gpick:SetText(db.buffDefault or "|cff999999– kein Buff –|r")
-        for r = 1, 5 do
-            local u = UNITS[r]
-            local row = rows[r]
-            local nm = UnitExists(u) and UnitName(u) or nil
-            row.who = nm
-            if nm then
-                row.name:SetText((r == 1 and "|cffd8b26eDu|r  " or "") .. nm)
-                local v = db.buffs[nm]
-                row.pick:SetText(v == "none" and "|cff999999– kein Buff –|r"
-                    or v or ("|cff999999wie Gruppe|r" .. (db.buffDefault and (" (" .. db.buffDefault .. ")") or "")))
-                row.pick:Show()
-            else
-                row.name:SetText(r == 2 and "|cff777777(niemand in der Gruppe)|r" or "")
-                row.pick:Hide()
-            end
-        end
         local lbl = RESETS[1].label
         for _, r in ipairs(RESETS) do if r.key == db.reset then lbl = r.label end end
         resetBtn:SetText(lbl)
@@ -1229,363 +1189,7 @@ local function buildPanel()
     f:SetScript("OnShow", refreshPanel)
 end
 
----------------------------------------------------------------------------
--- Segen-Knopf (Ben 28.11.): ein einzelner Knopf, frei über den Bildschirm
--- verschiebbar (Mondhain-Bearbeitungsmodus). Linksklick = nächsten fälligen
--- Segen wirken (gleiche Liste wie Taste 4), Rechtsklick = wer bekommt was.
--- Läuft unabhängig vom Multibox-Modus.
----------------------------------------------------------------------------
-local bless, blessPanel, blessLast
-local function dueCount()
-    local n = 0
-    for _, u in ipairs(UNITS) do
-        if UnitExists(u) and UnitIsConnected(u) and not UnitIsDeadOrGhost(u) then
-            for _, spell in ipairs(buffsFor(UnitName(u) or "")) do
-                local left = auraLeft(u, spell) or -1
-                if left < REBUFF and inRange(spell, u) then n = n + 1 end
-            end
-        end
-    end
-    return n
-end
-
-local function blessUpdate()
-    if not bless or InCombatLockdown() then return end
-    local m4, t4 = macro4()
-    local key = m4 .. "|" .. dueCount()
-    -- Ben 28.11. 20:37: Knopf war weg – die Automatik hatte beim Einloggen (Zauber
-    -- noch nicht geladen) „aus“ gespeichert. Jetzt wird nur gespeichert, was du
-    -- selbst umschaltest; sonst jedes Mal neu geprüft.
-    -- 29.11.: Zauber-Erkennung war unzuverlässig → nach Klasse entscheiden
-    -- Ben 04.12.: Bei Steve war der Knopf weg. Er darf nie von selbst oder aus Versehen verschwinden:
-    -- keine Automatik nach Klasse mehr, aus nur über das Mondhain-Menü (Stärkungen › Buff-Knopf).
-    local show = db.blessBtn.show ~= false
-    bless:SetShown(show)
-    local h = _G.MondhainSegenHalter
-    if h then h:SetShown(show) end
-    if key == blessLast then return end
-    blessLast = key
-    bless:SetAttribute("macrotext", m4)
-    bless.icon:SetTexture(t4 and spellIcon(t4.spell) or ICON_DONE)
-    bless.icon:SetDesaturated(false)
-    if bless.icon.SetTexCoord then
-        if t4 then bless.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) else bless.icon:SetTexCoord(0, 1, 0, 1) end
-    end
-    local n = dueCount()
-    if type(bless.Count) == "table" then bless.Count:SetText(n > 0 and n or "") end
-    bless.target = t4
-end
-
-local function toggleBlessPanel()
-    if blessPanel then blessPanel:SetShown(not blessPanel:IsShown()) end
-end
-
--- Ben 28.11.: Taste oder Maustaste (z. B. Maustaste 4) für den Buff-Knopf
-local bindOwner, bindPending
-local function applyBlessKey()
-    if InCombatLockdown() then bindPending = true return end
-    bindPending = nil
-    bindOwner = bindOwner or CreateFrame("Frame")
-    ClearOverrideBindings(bindOwner)
-    local key = db.blessBtn.key
-    if key and key ~= "" and _G.MondhainSegenKnopf then
-        SetOverrideBindingClick(bindOwner, true, key, "MondhainSegenKnopf", "LeftButton")
-    end
-end
-local KEYNAME = { BUTTON3 = "Mitte", BUTTON4 = "Maus 4", BUTTON5 = "Maus 5", MOUSEWHEELUP = "Rad hoch", MOUSEWHEELDOWN = "Rad runter" }
-local function keyLabel(k)
-    if not k or k == "" then return "keine" end
-    local mods, base = k:match("^(.-)([^%-]+)$")
-    mods = (mods or ""):gsub("CTRL%-", "Strg+"):gsub("ALT%-", "Alt+"):gsub("SHIFT%-", "Umschalt+")
-    return mods .. (KEYNAME[base] or (base:match("^BUTTON(%d+)$") and ("Maus " .. base:match("%d+"))) or base)
-end
-local function withMods(k)
-    local m = ""
-    if IsAltKeyDown() then m = m .. "ALT-" end
-    if IsControlKeyDown() then m = m .. "CTRL-" end
-    if IsShiftKeyDown() then m = m .. "SHIFT-" end
-    return m .. k
-end
-
-local function buildBlessPanel()
-    local f = CreateFrame("Frame", "MondhainSegenFenster", UIParent, "BackdropTemplate")
-    blessPanel = f
-    f:SetSize(500, 292)
-    f:SetPoint("CENTER", 0, 80)
-    f:SetFrameStrata("DIALOG")
-    f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-    f:SetBackdropColor(0.06, 0.05, 0.04, 0.96)
-    f:SetBackdropBorderColor(0.95, 0.70, 0.25, 1)
-    f:EnableMouse(true)
-    f:SetMovable(true)
-    f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", f.StartMoving)
-    f:SetScript("OnDragStop", f.StopMovingOrSizing)
-    f:SetClampedToScreen(true)
-    tinsert(UISpecialFrames, "MondhainSegenFenster")
-    f:Hide()
-    local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", 14, -12)
-    title:SetText("Buffs verteilen")
-    local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-    close:SetPoint("TOPRIGHT", 2, 2)
-    local hint = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    hint:SetPoint("TOPLEFT", 14, -36)
-    hint:SetText("Knopf drücken = wer seinen Buff nicht (mehr) hat oder unter 30 s, bekommt ihn.")
-    local h1 = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    h1:SetPoint("TOPLEFT", 168, -54); h1:SetText("Buff 1")
-    local h2 = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    h2:SetPoint("TOPLEFT", 330, -54); h2:SetText("Buff 2 (z. B. Dornen)")
-
-    local menu = CreateFrame("Frame", nil, f, "BackdropTemplate")
-    menu:SetFrameStrata("FULLSCREEN_DIALOG")
-    menu:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-    menu:SetBackdropColor(0.06, 0.05, 0.04, 0.98)
-    menu:SetBackdropBorderColor(0.55, 0.40, 0.15, 1)
-    menu:EnableMouse(true)
-    menu:Hide()
-    menu.items = {}
-    local function openMenu(anchor, who, onPick)
-        local list = (who == "*") and { "none" } or { "group", "none" }
-        local base = #list
-        for _, n in ipairs(BUFF_CANDIDATES) do if spellIcon(n) then list[#list + 1] = n end end
-        if #list == base then for _, n in ipairs(BUFF_CANDIDATES) do list[#list + 1] = n end end
-        for _, it in ipairs(menu.items) do it:Hide() end
-        for k, n in ipairs(list) do
-            local it = menu.items[k]
-            if not it then
-                it = CreateFrame("Button", nil, menu)
-                it:SetSize(200, 18)
-                it.ic = it:CreateTexture(nil, "ARTWORK")
-                it.ic:SetSize(14, 14)
-                it.ic:SetPoint("LEFT", 4, 0)
-                it.t = it:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-                it.t:SetPoint("LEFT", 22, 0)
-                it:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight", "ADD")
-                menu.items[k] = it
-            end
-            it:SetPoint("TOPLEFT", 4, -4 - (k - 1) * 18)
-            it.ic:SetTexture(spellIcon(n))
-            it.t:SetText(n == "group" and "|cff999999– wie Gruppe –|r" or n == "none" and "|cff999999– kein Buff –|r" or n)
-            it:SetScript("OnClick", function() menu:Hide(); onPick(n) end)
-            it:Show()
-        end
-        menu:SetSize(208, 8 + #list * 18)
-        menu:ClearAllPoints()
-        menu:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
-        menu:Show()
-    end
-
-    local y = -70
-    local gl = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    gl:SetPoint("TOPLEFT", 16, y - 5)
-    gl:SetText("Ganze Gruppe")
-    local gpick = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    gpick:SetSize(156, 22)
-    gpick:SetPoint("TOPLEFT", 164, y)
-    gpick:SetScript("OnClick", function(self)
-        if menu:IsShown() then menu:Hide() return end
-        openMenu(self, "*", function(n) db.buffDefault = (n ~= "none") and n or nil; apply(); f.refresh() end)
-    end)
-    local gpick2 = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    gpick2:SetSize(156, 22)
-    gpick2:SetPoint("TOPLEFT", 326, y)
-    gpick2:SetScript("OnClick", function(self)
-        if menu:IsShown() then menu:Hide() return end
-        openMenu(self, "*", function(n) db.buffDefault2 = (n ~= "none") and n or nil; apply(); f.refresh() end)
-    end)
-    y = y - 30
-    local rows = {}
-    for r = 1, 5 do
-        local row = {}
-        row.name = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        row.name:SetPoint("TOPLEFT", 16, y - 5)
-        row.name:SetWidth(148)
-        row.name:SetJustifyH("LEFT")
-        row.pick = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-        row.pick:SetSize(156, 22)
-        row.pick:SetPoint("TOPLEFT", 164, y)
-        row.pick:SetScript("OnClick", function(self)
-            if not row.who then return end
-            if menu:IsShown() then menu:Hide() return end
-            openMenu(self, row.who, function(n) db.buffs[row.who] = (n ~= "group") and n or nil; apply(); f.refresh() end)
-        end)
-        row.pick2 = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-        row.pick2:SetSize(156, 22)
-        row.pick2:SetPoint("TOPLEFT", 326, y)
-        row.pick2:SetScript("OnClick", function(self)
-            if not row.who then return end
-            if menu:IsShown() then menu:Hide() return end
-            openMenu(self, row.who, function(n) db.buffs2[row.who] = (n ~= "group") and n or nil; apply(); f.refresh() end)
-        end)
-        rows[r] = row
-        y = y - 26
-    end
-    -- Ben 04.12.: kein Ausschalter mehr hier (aus Versehen weggeklickt) – an/aus im Mondhain-Menü
-    local st = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    st:SetPoint("TOPLEFT", 16, y - 10)
-    st:SetText("Verschieben: Mondhain-Bearbeitungsmodus · An/aus: Mondhain-Menü › Stärkungen")
-
-    -- Taste festlegen: Knopf drücken, dann gewünschte Taste/Maustaste
-    local kb = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    kb:SetSize(220, 22)
-    kb:SetPoint("TOPLEFT", 16, y - 32)
-    local kt = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    kt:SetPoint("LEFT", kb, "RIGHT", 8, 0)
-    kt:SetText("Rechtsklick: Taste löschen")
-    local catcher = CreateFrame("Button", nil, kb)
-    catcher:SetAllPoints(kb)
-    catcher:SetFrameLevel((kb:GetFrameLevel() or 0) + 2)
-    catcher:Hide()
-    local function stopCatch()
-        catcher:Hide()
-        catcher:EnableKeyboard(false)
-        kb:SetText("Taste: " .. keyLabel(db.blessBtn.key))
-    end
-    local function setKey(k)
-        db.blessBtn.key = k
-        applyBlessKey()
-        stopCatch()
-        say("Buff-Knopf liegt jetzt auf: " .. keyLabel(k))
-    end
-    catcher:RegisterForClicks("AnyUp")
-    catcher:SetScript("OnClick", function(_, mouse)
-        local map = { LeftButton = "BUTTON1", RightButton = "BUTTON2", MiddleButton = "BUTTON3", Button4 = "BUTTON4", Button5 = "BUTTON5" }
-        local k = map[mouse] or mouse:upper()
-        if (k == "BUTTON1" or k == "BUTTON2") and not (IsAltKeyDown() or IsControlKeyDown() or IsShiftKeyDown()) then
-            say("Links-/Rechtsklick nur mit Alt, Strg oder Umschalt.")
-            return
-        end
-        setKey(withMods(k))
-    end)
-    catcher:SetScript("OnMouseWheel", function(_, d) setKey(withMods(d > 0 and "MOUSEWHEELUP" or "MOUSEWHEELDOWN")) end)
-    catcher:SetScript("OnKeyDown", function(_, key)
-        if key == "ESCAPE" then stopCatch() return end
-        if key:match("^[LR]?SHIFT$") or key:match("^[LR]?CTRL$") or key:match("^[LR]?ALT$") then return end
-        setKey(withMods(key))
-    end)
-    kb:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    kb:SetScript("OnClick", function(_, mouse)
-        if InCombatLockdown() then say("Im Kampf nicht möglich.") return end
-        if mouse == "RightButton" then setKey(nil) return end
-        kb:SetText("|cffffd100Taste drücken … (Esc = abbrechen)|r")
-        catcher:Show()
-        catcher:EnableKeyboard(true)
-        catcher:EnableMouseWheel(true)
-    end)
-    kb:SetText("Taste: " .. keyLabel(db.blessBtn.key))
-
-    f.refresh = function()
-        gpick:SetText(db.buffDefault or "|cff999999– kein Buff –|r")
-        gpick2:SetText(db.buffDefault2 or "|cff999999– kein Buff –|r")
-        for r = 1, 5 do
-            local u = UNITS[r]
-            local row = rows[r]
-            local nm = UnitExists(u) and UnitName(u) or nil
-            row.who = nm
-            if nm then
-                row.name:SetText((r == 1 and "|cffd8b26eDu|r  " or "") .. nm)
-                local v = db.buffs[nm]
-                row.pick:SetText(v == "none" and "|cff999999– kein Buff –|r" or v or "|cff999999wie Gruppe|r")
-                local v2 = db.buffs2[nm]
-                row.pick2:SetText(v2 == "none" and "|cff999999– kein Buff –|r" or v2 or "|cff999999wie Gruppe|r")
-                row.pick:Show(); row.pick2:Show()
-            else
-                row.name:SetText(r == 2 and "|cff777777(niemand in der Gruppe)|r" or "")
-                row.pick:Hide(); row.pick2:Hide()
-            end
-        end
-        if not InCombatLockdown() then blessLast = nil; blessUpdate() end
-    end
-    f:SetScript("OnShow", f.refresh)
-    f:SetScript("OnHide", function() menu:Hide(); stopCatch() end)
-end
-
-local function buildBless()
-    local b = CreateFrame("Button", "MondhainSegenKnopf", UIParent, "SecureActionButtonTemplate")
-    bless = b
-    b:SetSize(48, 48)
-    b:SetFrameStrata("MEDIUM")
-    if API and API.SkinButton then
-        API.SkinButton(b, 48)
-    else
-        b.icon = b:CreateTexture(nil, "ARTWORK")
-        b.icon:SetAllPoints()
-    end
-    b:RegisterForClicks("AnyUp", "AnyDown")
-    b:SetAttribute("useOnKeyDown", GetCVarBool and GetCVarBool("ActionButtonUseKeyDown") or false)
-    b:SetAttribute("type", "macro")
-    b:SetAttribute("macrotext", "")
-    b:SetAttribute("type2", "mbxnone")
-    if API and API.NoSelfCast then API.NoSelfCast(b) end
-    b:HookScript("OnClick", function(_, mouse, down)
-        if mouse == "RightButton" and not down then toggleBlessPanel() end
-    end)
-    -- 29.11.: wie die Leiste über einen leeren Halter verschieben
-    local h = CreateFrame("Frame", "MondhainSegenHalter", UIParent)
-    h:SetSize(48, 48)
-    h:SetFrameStrata("MEDIUM")
-    h.IsProtected = function() return true end
-    local p = db.blessBtn.point
-    h:SetPoint(p[1], UIParent, p[3], p[4], p[5])
-    b:SetPoint("CENTER", h, "CENTER", 0, 0)
-    hooksecurefunc(h, "SetScale", function(_, sc) if not InCombatLockdown() then b:SetScale(sc or 1) end end)
-    if API and API.MakeMovable then
-        API.MakeMovable(h, db.blessBtn, "Buff-Knopf")
-        h.mhRightClick = toggleBlessPanel
-    else
-        b:SetMovable(true)
-        b:RegisterForDrag("LeftButton")
-        b:SetScript("OnDragStart", function() if IsShiftKeyDown() and not InCombatLockdown() then b:StartMoving() end end)
-        b:SetScript("OnDragStop", function()
-            b:StopMovingOrSizing()
-            local a, _, rp, x, yy = b:GetPoint()
-            db.blessBtn.point = { a, "UIParent", rp, x, yy }
-        end)
-    end
-    b:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:AddLine("Buff-Knopf", 1, 0.82, 0.25)
-        local t = self.target
-        if t then GameTooltip:AddLine(("Nächster: %s – %s"):format(t.name or "?", t.spell), 1, 1, 1)
-        else GameTooltip:AddLine("Alle haben ihre Buffs.", 0.6, 1, 0.6) end
-        GameTooltip:AddLine("Linksklick: Buff wirken", 0.7, 0.7, 0.7)
-        GameTooltip:AddLine("Rechtsklick: wer bekommt was", 0.7, 0.7, 0.7)
-        GameTooltip:Show()
-    end)
-    b:SetScript("OnLeave", GameTooltip_Hide)
-    local ok, err = pcall(buildBlessPanel)
-    if not ok then say("|cffff5555Fehler (Buff-Fenster):|r " .. tostring(err)) end
-    blessLast = nil
-    blessUpdate()
-    pcall(applyBlessKey)
-end
-
--- Ben 04.12.: Schalter im Mondhain-Menü (Stärkungen › Buff-Knopf)
-MondhainMultiboxBuff = {
-    IsShown = function() return db and db.blessBtn and db.blessBtn.show ~= false or false end,
-    SetShown = function(v)
-        if not db or InCombatLockdown() then say("Im Kampf nicht möglich.") return false end
-        db.blessBtn.show = v and true or false
-        if not _G.MondhainSegenKnopf then pcall(buildBless) end
-        blessLast = nil
-        blessUpdate()
-        return true
-    end,
-    Center = function()
-        if not db or InCombatLockdown() then say("Im Kampf nicht möglich.") return false end
-        db.blessBtn.show = true
-        db.blessBtn.point = { "CENTER", "UIParent", "CENTER", 0, -60 }
-        db.blessBtn.scale = nil
-        if not _G.MondhainSegenKnopf then pcall(buildBless) end
-        local h = _G.MondhainSegenHalter
-        if h then h:ClearAllPoints(); h:SetPoint("CENTER", UIParent, "CENTER", 0, -60); h:SetScale(1) end
-        blessLast = nil
-        blessUpdate()
-        say("Buff-Knopf steht in der Bildmitte.")
-        return true
-    end,
-}
+-- Segen-/Buff-Knopf: seit Ben 04.12. eigenständig in Mondhain (Modules/BuffButton.lua).
 
 ---------------------------------------------------------------------------
 -- Start
@@ -1619,10 +1223,6 @@ ev:SetScript("OnEvent", function(_, event, unit, _, spellID)
         if db.keys[4] == nil then db.keys[4] = "4" end
         db.buffs = db.buffs or {}
         db.buffs2 = db.buffs2 or {}
-        -- Ben 04.12.: einmal für alle wieder einschalten (war bei Steve weg)
-        if not db.blessBtn.fix0412 then
-            db.blessBtn.show, db.blessBtn.userSet, db.blessBtn.fix0412 = true, nil, true
-        end
         API = MondhainAPI
         -- Ben 27.11. 06:14: im Kampf eingeloggt → Knöpfe ließen sich nicht
         -- einrichten (leer, nicht verschiebbar). Dann erst nach dem Kampf bauen.
@@ -1636,8 +1236,6 @@ ev:SetScript("OnEvent", function(_, event, unit, _, spellID)
             try("Leiste", buildBar)
             try("Fenster", buildPanel)
             try("Belegung", apply)
-            try("Segen-Knopf", buildBless)
-            blessUpdateRef = blessUpdate
             if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(1, updateBuff) end
         end
         if InCombatLockdown() then
@@ -1650,8 +1248,6 @@ ev:SetScript("OnEvent", function(_, event, unit, _, spellID)
         if unit == "player" or (unit and unit:find("^party%d")) then updateBuff() end
     elseif event == "GROUP_ROSTER_UPDATE" then
         if db and bar then apply() end
-        if blessPanel and blessPanel:IsShown() then blessPanel.refresh() end
-        if blessUpdateRef then blessLast = nil; blessUpdateRef() end
     elseif event == "PLAYER_REGEN_DISABLED" then
         -- fires noch vor der Kampfsperre: Kampf-Belegung setzen
         inFight = true
@@ -1666,7 +1262,6 @@ ev:SetScript("OnEvent", function(_, event, unit, _, spellID)
     elseif event == "PLAYER_REGEN_ENABLED" then
         inFight = false
         if db and bar then pending = true end
-        if bindPending then applyBlessKey() end
         if initLater then local f = initLater; initLater = nil; f() return end
         if not db or not bar then return end
         onReset("combat")
@@ -1739,18 +1334,13 @@ SlashCmdList.MONDHAINMULTIBOX = function(msg)
         if holder then dragStart(holder, db.bar, true) end
         return
     elseif msg == "buff" or msg == "knopf" then
-        -- Ben 29.11.: Buff-Knopf zurückholen, wenn er weg ist
-        if InCombatLockdown() then say("Im Kampf nicht möglich.") return end
-        db.blessBtn.show, db.blessBtn.userSet = true, true
-        db.blessBtn.point = { "CENTER", "UIParent", "CENTER", 0, -60 }
-        local h = _G.MondhainSegenHalter
-        if h then h:ClearAllPoints(); h:SetPoint("CENTER", UIParent, "CENTER", 0, -60) end
-        if not _G.MondhainSegenKnopf then pcall(buildBless) end
-        blessLast = nil
-        if blessUpdateRef then blessUpdateRef() end
-        if _G.MondhainSegenKnopf then _G.MondhainSegenKnopf:Show() end
-        toggleBlessPanel()
-        say("Buff-Knopf ist wieder da (Bildmitte). Rechtsklick darauf = Einstellungen.")
+        -- Ben 04.12.: der Buff-Knopf gehört Mondhain
+        if API and API.BuffCenter then
+            API.BuffCenter()
+            if API.BuffPanel then API.BuffPanel() end
+        else
+            say("Der Buff-Knopf gehört zu Mondhain – Mondhain ist nicht geladen.")
+        end
         return
     elseif msg == "reihe" then
         db.queue = db.queue == false

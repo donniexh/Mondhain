@@ -1327,7 +1327,7 @@ end)
 -- Beim Laden werden die Teile des Charakters eingesetzt, beim Abmelden wieder
 -- in sein Fach gelegt (die Module merken davon nichts).
 ---------------------------------------------------------------------------
-local CHAR_KEYS = { "tracker", "watch", "itemBar", "mouseover" }
+local CHAR_KEYS = { "tracker", "watch", "itemBar", "mouseover", "buffButton" }   -- buffButton: Ben 04.12.
 -- einzelne Felder in sonst gemeinsamen Bereichen (Gewand; Wandeltasten, Ben 30.11. 20:18)
 local CHAR_SUB = {
     branch = { "palette", "palettePicked", "paletteAuto", "crest" },
