@@ -18,7 +18,9 @@ local BLUE, RED = { 0.2, 0.55, 1 }, { 1, 0.25, 0.25 }
 local PINK, CYAN, YELL, GREEN = { 1, 0.18, 0.75 }, { 0.15, 0.95, 1 }, { 1, 0.92, 0.15 }, { 0.3, 1, 0.4 }
 local ORANGE = { 1, 0.6, 0.15 }
 
-local W, H = 640, 480                         -- Paket 2: Platz für 7 Handkarten als Fächer
+local W, H = 900, 640                         -- groß: Felder 140, Handkarten 88 (Ben 04.12.)
+local LAYOUT = 2                              -- bei neuer Fenstergröße hochzählen → einmal mittig
+local SCALE_MIN, SCALE_MAX = 0.7, 1.5
 local HAND = 7
 local MEDIA = "Interface\\AddOns\\Greifzeit_Raetsel\\Media\\Tavernenzauber\\"
 local RAR_FILE = { "Rahmen_grau", "Rahmen_gruen", "Rahmen_blau", "Rahmen_lila", "Rahmen_orange", "Rahmen_uralt" }
@@ -717,9 +719,11 @@ local function cardFrame(parent, size, withModel)
     f.lock:SetTexture(MEDIA .. "Sym_Schloss")
     f.lock:Hide()
     f.n = {}
-    local fs = math.max(9, math.floor(R * 0.16))
+    -- Zahlen: auf dem Feld 20, Handkarten 16, kleine Karten (Sammlung, Anleitung) nach Größe
+    local fs = size >= 120 and 20 or size >= 80 and 16 or math.max(9, math.floor(R * 0.16))
     for d = 1, 4 do
         local t = txt(top, fs, { 1, 1, 1 }, "THICKOUTLINE")
+        t:SetShadowColor(0, 0, 0, 1); t:SetShadowOffset(1.5, -1.5)
         t:SetPoint("CENTER", top, "TOPLEFT", R * MED[d][1], -R * MED[d][2])
         f.n[d] = t
     end
@@ -929,19 +933,47 @@ end
 local function build()
     win = CreateFrame("Frame", "GreifzeitDuell", UIParent, "BackdropTemplate")
     win:SetSize(W, H)
+    -- neue Fenstergröße: beim ersten Öffnen mittig und in Normalgröße
+    if db.duellLayout ~= LAYOUT then
+        db.duellPoint, db.duellScale, db.duellLayout = nil, nil, LAYOUT
+    end
+    win:SetScale(db.duellScale or 1)
     local p = db.duellPoint
-    if p then win:SetPoint(p[1], UIParent, p[3], p[4], p[5]) else win:SetPoint("CENTER", 0, 60) end
+    if p then win:SetPoint(p[1], UIParent, p[3], p[4], p[5]) else win:SetPoint("CENTER", 0, 0) end
     win:SetFrameStrata("HIGH")
     win:SetClampedToScreen(true)
     win:SetMovable(true)
     win:EnableMouse(true)
     win:RegisterForDrag("LeftButton")
+    local function savePoint()
+        local a, _, c, x, y = win:GetPoint(1)
+        db.duellPoint = { a, "UIParent", c, x, y }
+    end
     win:SetScript("OnDragStart", win.StartMoving)
     win:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
-        local a, _, c, x, y = self:GetPoint(1)
-        db.duellPoint = { a, "UIParent", c, x, y }
+        savePoint()
     end)
+    -- Größe: Strg + Mausrad (0,7–1,5), Mitte bleibt stehen; Rechtsklick auf den Titel = zurück
+    local function setScale(s)
+        s = math.max(SCALE_MIN, math.min(SCALE_MAX, math.floor(s * 20 + 0.5) / 20))
+        local old = win:GetScale()
+        local cx, cy = win:GetCenter()
+        win:SetScale(s)
+        if cx then
+            -- GetCenter liefert Fensterkoordinaten (mit alter Skalierung) → umrechnen, damit die Mitte bleibt
+            local k = old / s
+            win:ClearAllPoints()
+            win:SetPoint("CENTER", UIParent, "BOTTOMLEFT", cx * k, cy * k)
+        end
+        db.duellScale = (s ~= 1) and s or nil
+        savePoint()
+    end
+    win:EnableMouseWheel(true)
+    win:SetScript("OnMouseWheel", function(_, delta)
+        if IsControlKeyDown and IsControlKeyDown() then setScale(win:GetScale() + delta * 0.05) end
+    end)
+    win.setScale = setScale
     win:SetBackdrop({ bgFile = WHITE8, edgeFile = WHITE8, edgeSize = 3 })
     win:SetBackdropColor(0.05, 0.03, 0.02, 0.97)
     win:SetBackdropBorderColor(YELL[1], YELL[2], YELL[3], 1)
@@ -958,13 +990,31 @@ local function build()
     win.title = txt(win, 22, YELL, "THICKOUTLINE")
     win.title:SetPoint("TOP", 0, -12)
     win.title:SetText("TAVERNENZAUBER")
+    -- Titel: Rechtsklick setzt die Größe zurück; Ziehen verschiebt weiter das Fenster
+    local tbtn = CreateFrame("Button", nil, win)
+    tbtn:SetPoint("TOPLEFT", win.title, "TOPLEFT", -10, 4)
+    tbtn:SetPoint("BOTTOMRIGHT", win.title, "BOTTOMRIGHT", 10, -4)
+    tbtn:RegisterForClicks("RightButtonUp")
+    tbtn:RegisterForDrag("LeftButton")
+    tbtn:SetScript("OnDragStart", function() win:StartMoving() end)
+    tbtn:SetScript("OnDragStop", function() win:GetScript("OnDragStop")(win) end)
+    tbtn:SetScript("OnClick", function() setScale(1) end)
+    tbtn:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine("Tavernenzauber")
+        GameTooltip:AddLine("Strg + Mausrad: Größe ändern", 1, 1, 1)
+        GameTooltip:AddLine("Rechtsklick: Größe zurücksetzen", 1, 1, 1)
+        GameTooltip:AddLine("Ziehen: verschieben", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    tbtn:SetScript("OnLeave", GameTooltip_Hide)
     win.score = txt(win, 18, { 1, 1, 1 }, "THICKOUTLINE")
     win.score:SetPoint("TOP", win.title, "BOTTOM", 0, -4)
-    win.rule = txt(win, 11, YELL)
-    win.rule:SetPoint("BOTTOM", 0, 68)
+    win.rule = txt(win, 13, YELL)
+    win.rule:SetPoint("BOTTOM", 0, 84)
     win.rule:SetWidth(W - 40)
-    win.msg = txt(win, 12, CYAN)
-    win.msg:SetPoint("BOTTOM", 0, 46)
+    win.msg = txt(win, 14, CYAN)
+    win.msg:SetPoint("BOTTOM", 0, 56)
     win.msg:SetWidth(W - 40)
 
     local close = CreateFrame("Button", nil, win, "UIPanelCloseButton")
@@ -1005,14 +1055,14 @@ local function build()
     win.shieldLock:SetTexture(MEDIA .. "Sym_Schloss")
 
     -- Brett 3 × 3
-    local S, G = 84, 6
+    local S, G, BY = 140, 8, -78          -- Feld 140, Karte darin 132
     local bx = (W - (3 * S + 2 * G)) / 2
     win.cells = {}
     for k = 1, 9 do
         local r, c = math.floor((k - 1) / 3), (k - 1) % 3
         local slot = CreateFrame("Button", nil, win, "BackdropTemplate")
         slot:SetSize(S, S)
-        slot:SetPoint("TOPLEFT", bx + c * (S + G), -70 - r * (S + G))
+        slot:SetPoint("TOPLEFT", bx + c * (S + G), BY - r * (S + G))
         slot.bg = slot:CreateTexture(nil, "BACKGROUND")
         slot.bg:SetAllPoints()
         slot.bg:SetTexture(MEDIA .. "Feld_Zelle")
@@ -1022,15 +1072,15 @@ local function build()
         -- Elementfeld: eigenes Feldbild, über der Karte das Element klein in der Ecke
         slot.elemBig = slot:CreateTexture(nil, "ARTWORK")
         slot.elemBig:SetAllPoints()
-        slot.card = cardFrame(slot, S, true)
-        slot.card:SetAllPoints()
+        slot.card = cardFrame(slot, S - 8, true)
+        slot.card:SetPoint("CENTER")
         slot.card:EnableMouse(false)
         local top = CreateFrame("Frame", nil, slot)
         top:SetAllPoints()
         top:SetFrameLevel(slot.card:GetFrameLevel() + 6)
         slot.elemSmall = top:CreateTexture(nil, "OVERLAY")
-        slot.elemSmall:SetSize(22, 22)
-        slot.elemSmall:SetPoint("TOPRIGHT", 7, 7)
+        slot.elemSmall:SetSize(30, 30)
+        slot.elemSmall:SetPoint("TOPRIGHT", 6, 6)
         slot:SetScript("OnEnter", function(self)
             local e = game and game.elem[k]
             local c = game and game.board[k]
@@ -1048,8 +1098,8 @@ local function build()
     end
 
     -- Effekt-Schriftzug
-    win.fx = txt(win, 24, YELL, "THICKOUTLINE")
-    win.fx:SetPoint("CENTER", win, "TOP", 0, -70 - (3 * S + 2 * G) / 2)
+    win.fx = txt(win, 32, YELL, "THICKOUTLINE")
+    win.fx:SetPoint("CENTER", win, "TOP", 0, BY - (3 * S + 2 * G) / 2)
     win.fx:SetAlpha(0)
     local fxHolder = CreateFrame("Frame", nil, win)
     fxHolder:SetFrameLevel(win:GetFrameLevel() + 25)
@@ -1063,8 +1113,8 @@ local function build()
 
     -- Banner Sieg/Niederlage über dem Feld
     win.banner = fxHolder:CreateTexture(nil, "ARTWORK")
-    win.banner:SetSize(320, 160)
-    win.banner:SetPoint("CENTER", win, "TOP", 0, -70 - (3 * S + 2 * G) / 2)
+    win.banner:SetSize(440, 220)
+    win.banner:SetPoint("CENTER", win, "TOP", 0, BY - (3 * S + 2 * G) / 2)
     win.banner:Hide()
     win.bannerAg = win.banner:CreateAnimationGroup()
     local b1 = win.bannerAg:CreateAnimation("Alpha"); b1:SetFromAlpha(0); b1:SetToAlpha(1); b1:SetDuration(0.25)
@@ -1095,8 +1145,8 @@ local function build()
     dark:SetFrameLevel(win:GetFrameLevel() + 70)
     dark.bg = dark:CreateTexture(nil, "BACKGROUND"); dark.bg:SetAllPoints(); dark.bg:SetColorTexture(0, 0, 0, 0.85)
     dark.eye = dark:CreateTexture(nil, "ARTWORK")
-    dark.eye:SetSize(150, 150)
-    dark.eye:SetPoint("CENTER", win, "TOP", 0, -70 - (3 * S + 2 * G) / 2)
+    dark.eye:SetSize(210, 210)
+    dark.eye:SetPoint("CENTER", win, "TOP", 0, BY - (3 * S + 2 * G) / 2)
     dark.eye:SetTexture(I .. "Spell_Shadow_EvilEye")
     dark.eye:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     dark.eye:SetVertexColor(1, 0.2, 0.2)
@@ -1106,7 +1156,7 @@ local function build()
     dark.glowEye:SetTexture(MEDIA .. "Holo_Funkeln")
     dark.glowEye:SetTexCoord(0, 0.25, 0, 0.25)
     dark.glowEye:SetBlendMode("ADD"); dark.glowEye:SetVertexColor(1, 0.1, 0.1)
-    dark.word = txt(dark, 20, { 1, 0.25, 0.3 }, "THICKOUTLINE")
+    dark.word = txt(dark, 26, { 1, 0.25, 0.3 }, "THICKOUTLINE")
     dark.word:SetPoint("TOP", dark.eye, "BOTTOM", 0, -6)
     dark.word:SetText("C'THUN ERWACHT")
     dark:SetAlpha(0)
@@ -1120,9 +1170,9 @@ local function build()
     dark:Hide()
     win.dark, win.darkAg = dark, dag
 
-    -- Hände als Fächer: links du, rechts der Gegner. 7 Karten, sichtbarer Streifen 38 px;
-    -- die Karte unter der Maus und die gewählte rücken 14 px zum Brett und liegen oben.
-    local STRIP, HY = 38, -62
+    -- Hände: links du, rechts der Gegner. 7 Karten à 88 px in 2 Spalten (außen 4, innen 3,
+    -- versetzt), ohne Überlappung. Karte unter der Maus / gewählte rückt 6 px zum Brett.
+    local HS, HG, HY, HX = 88, 6, -80, 18
     local base = win:GetFrameLevel() + 2
     local function setLevel(f, L)
         f:SetFrameLevel(L)
@@ -1132,16 +1182,19 @@ local function build()
     end
     local function lay(f)
         local up = f.hover or f.chosen
-        local dx = (f.side == "blue" and 1 or -1) * ((up and 14 or 0) + ((f.i % 2 == 0) and 8 or 0))
+        local inner = f.i > 4
+        local row = inner and (f.i - 5) or (f.i - 1)
+        local x = HX + (inner and (HS + HG) or 0) + (up and 6 or 0)
+        local y = HY - row * (HS + HG) - (inner and (HS + HG) / 2 or 0)
+        local s = f.side == "blue" and 1 or -1
         f:ClearAllPoints()
-        f:SetPoint(f.side == "blue" and "TOPLEFT" or "TOPRIGHT", (f.side == "blue" and 16 or -16) + dx,
-            HY - (f.i - 1) * STRIP)
+        f:SetPoint(f.side == "blue" and "TOPLEFT" or "TOPRIGHT", s * x, y)
         setLevel(f, base + f.i * 5 + (up and 60 or 0))
     end
     win.layHand = lay
     win.hand = { blue = {}, red = {} }
     for i = 1, HAND do
-        local hb = cardFrame(win, 62, true)
+        local hb = cardFrame(win, HS, true)
         hb.side, hb.i = "blue", i
         lay(hb)
         hb:SetScript("OnClick", function(self)
@@ -1158,7 +1211,7 @@ local function build()
         end)
         hb:SetScript("OnLeave", function(self) self.hover = nil; lay(self); GameTooltip:Hide() end)
         win.hand.blue[i] = hb
-        local hr = cardFrame(win, 62, true)
+        local hr = cardFrame(win, HS, true)
         hr.side, hr.i = "red", i
         lay(hr)
         hr:SetScript("OnEnter", function(self)
@@ -1175,18 +1228,18 @@ local function build()
 
     local function btn(text, x, w, col, fn)
         local bt = CreateFrame("Button", nil, win, "BackdropTemplate")
-        bt:SetSize(w, 26)
+        bt:SetSize(w, 30)
         bt:SetPoint("BOTTOM", x, 12)
         bt:SetBackdrop({ bgFile = WHITE8, edgeFile = WHITE8, edgeSize = 2 })
         bt:SetBackdropColor(col[1] * 0.15, col[2] * 0.15, col[3] * 0.15, 0.95)
         bt:SetBackdropBorderColor(col[1], col[2], col[3], 1)
-        local t = txt(bt, 12, col); t:SetPoint("CENTER"); t:SetText(text); bt.label = t
+        local t = txt(bt, 14, col); t:SetPoint("CENTER"); t:SetText(text); bt.label = t
         bt:SetHighlightTexture(WHITE8)
         bt:GetHighlightTexture():SetVertexColor(col[1], col[2], col[3], 0.25)
         bt:SetScript("OnClick", fn)
         return bt
     end
-    win.newBtn = btn("NEUES DUELL", -248, 112, GREEN, function() onNewButton() end)
+    win.newBtn = btn("NEUES DUELL", -320, 146, GREEN, function() onNewButton() end)
     win.newBtn:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         if game and not game.over and game.ranked then
@@ -1203,12 +1256,16 @@ local function build()
         GameTooltip:Show()
     end)
     win.newBtn:SetScript("OnLeave", GameTooltip_Hide)
-    win.rulesBtn = btn("REGELN", -124, 112, YELL, function() mod_toggleRules() end)
-    win.collBtn = btn("SAMMLUNG", 0, 112, PINK, function() mod_toggleColl() end)
-    win.tutBtn = btn("ANLEITUNG", 124, 112, CYAN, function()
-        if GreifzeitRaetsel.duellTutorial then GreifzeitRaetsel.duellTutorial() end
+    win.rulesBtn = btn("REGELN", -160, 146, YELL, function() mod_toggleRules() end)
+    win.collBtn = btn("SAMMLUNG", 0, 146, PINK, function() mod_toggleColl() end)
+    win.tutBtn = btn("ANLEITUNG", 160, 146, CYAN, function()
+        if GreifzeitRaetsel.duellTutorial then GreifzeitRaetsel.duellTutorial()
+        else
+            -- neue Datei (DuellTutorial.lua) lädt WoW erst nach einem Neustart des Spiels
+            print("|cffffd100Tavernenzauber:|r Die Anleitung ist noch nicht geladen – WoW einmal ganz beenden und neu starten (/reload reicht für neue Dateien nicht).")
+        end
     end)
-    win.pvpBtn = btn("HERAUSFORDERN", 248, 112, ORANGE, function() if pvpChallenge then pvpChallenge() end end)
+    win.pvpBtn = btn("HERAUSFORDERN", 320, 146, ORANGE, function() if pvpChallenge then pvpChallenge() end end)
     win.pvpBtn:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine("Duell gegen einen Spieler")
@@ -1232,12 +1289,12 @@ local function build()
     rw.sub = txt(rw, 11, CYAN); rw.sub:SetPoint("TOP", rw.head, "BOTTOM", 0, -4)
     rw.cards = {}
     for i = 1, 3 do
-        local f = cardFrame(rw, 80, true)
-        f:SetPoint("CENTER", rw, "CENTER", (i - 2) * 92, 6)
+        local f = cardFrame(rw, 120, true)
+        f:SetPoint("CENTER", rw, "CENTER", (i - 2) * 136, 0)
         f:SetScript("OnClick", function() if rw.pick then rw.pick(i) end end)
         rw.cards[i] = f
     end
-    rw.res = txt(rw, 12, { 1, 1, 1 }); rw.res:SetPoint("BOTTOM", 0, 18); rw.res:SetWidth(280)
+    rw.res = txt(rw, 12, { 1, 1, 1 }); rw.res:SetPoint("BOTTOM", 0, 18); rw.res:SetWidth(420)
     rw:Hide()
     win.reward = rw
 end
@@ -1306,14 +1363,14 @@ local function buildColl()
     c:SetBackdropColor(0.05, 0.03, 0.02, 0.98)
     c:EnableMouse(true)
     c.head = txt(c, 18, PINK, "THICKOUTLINE"); c.head:SetPoint("TOP", 0, -10)
-    c.info = txt(c, 11, CYAN); c.info:SetPoint("TOP", c.head, "BOTTOM", 0, -4)
+    c.info = txt(c, 13, CYAN); c.info:SetPoint("TOP", c.head, "BOTTOM", 0, -4)
     -- je Familie eine Reihe (nach Seltenheit), unten die Legendären und C'Thun
-    local S, G = 36, 4
-    local x0 = 150
-    local y0 = -50
+    local S, G = 54, 6
+    local x0 = 200
+    local y0 = -56
     local pos = {}
     for r, fam in ipairs(FAMILIES) do
-        local lab = txt(c, 11, { 0.9, 0.85, 0.7 }, "OUTLINE")
+        local lab = txt(c, 13, { 0.9, 0.85, 0.7 }, "OUTLINE")
         lab:SetPoint("RIGHT", c, "TOPLEFT", x0 - 8, y0 - (r - 1) * (S + G) - S / 2)
         lab:SetText(fam.name)
         local ids = {}
@@ -1328,7 +1385,7 @@ local function buildColl()
         for col, id in ipairs(ids) do pos[id] = { r - 1, col - 1 } end
     end
     local LR = #FAMILIES
-    local lab = txt(c, 11, RAR_COL[5], "OUTLINE")
+    local lab = txt(c, 13, RAR_COL[5], "OUTLINE")
     lab:SetPoint("RIGHT", c, "TOPLEFT", x0 - 8, y0 - LR * (S + G) - S / 2)
     lab:SetText("Legendär")
     local col = 0
@@ -1394,8 +1451,8 @@ local function buildColl()
         f:SetScript("OnLeave", GameTooltip_Hide)
         c.cards[id] = f
     end
-    c.hand = txt(c, 11, YELL); c.hand:SetPoint("BOTTOM", 0, 24)
-    c.how = txt(c, 10, { 0.85, 0.8, 0.7 }, "")
+    c.hand = txt(c, 13, YELL); c.hand:SetPoint("BOTTOM", 0, 28)
+    c.how = txt(c, 12, { 0.85, 0.8, 0.7 }, "")
     c.how:SetPoint("BOTTOM", 0, 8)
     c.how:SetText("Neue Karten: im Flug gewinnen » 1 aus 3 verdeckten Karten des Wirts. Doppelte » 4 Splitter.")
     c:Hide()
@@ -1441,11 +1498,11 @@ local function buildRules()
     local head = txt(r, 20, YELL, "THICKOUTLINE"); head:SetPoint("TOP", 0, -10); head:SetText("REGELN")
     local y = -42
     for _, line in ipairs(RULES) do
-        local t = txt(r, 11, { 0.9, 0.86, 0.78 }, "")
+        local t = txt(r, 13, { 0.9, 0.86, 0.78 }, "")
         t:SetPoint("TOPLEFT", 20, y)
         t:SetWidth(W - 46); t:SetJustifyH("LEFT")
         t:SetText(line)
-        y = y - (line == " " and 7 or math.max(15, math.ceil((t:GetStringHeight() or 13) + 3)))
+        y = y - (line == " " and 8 or math.max(18, math.ceil((t:GetStringHeight() or 15) + 4)))
     end
     r:Hide()
     win.rules = r

@@ -25,7 +25,8 @@ Mondhain 0.69.6, How to Quest 0.13.1, Greifzeit – Rätsel 0.12.0
 - **Neue Grafik:** Kartenrahmen, Tisch, Felder, Schilder, Banner. **Holo-Karten zeigen die Kreatur als 3D-Figur**, die sich bewegt – bei 68 von 70 Karten, meist Bosse wie Vaelastrasz, Baron Totenschwur oder Garr. Fehlende Figuren kannst du selbst nachtragen: Kreatur ins Ziel nehmen und `/tavernenzauber modell <Karte>` eingeben. `/tavernenzauber ohne` zeigt, welche noch fehlen, `/tavernenzauber modelle` zeigt alle Figuren auf einen Blick.
 - **Ahn'Qiraj:** Die 9 Karten ohne Figur sind jetzt Ahn'Qiraj-Bosse (Skeram, Sartura, Fankriss, Viscidus, Huhuran, Ouro, die Zwillingsimperatoren, Auge von C'Thun) – mit Figur. Deine Karten mit diesen Nummern behältst du.
 - **C'Thun:** Wer alle 9 Ahn'Qiraj-Karten hat, bekommt C'Thun (A/A/A/A). Liegen 3 deiner Ahn'Qiraj auf dem Feld: C'Thun wählen, eine davon anklicken – sie opfern sich, C'Thun erscheint. Einmal pro Spiel.
-- **7 Karten auf der Hand** statt 5, als Fächer. Die Karte unter der Maus rückt vor.
+- **7 Karten auf der Hand** statt 5, in zwei Spalten.
+- **Tavernenzauber größer:** größere Karten und Zahlen. Mit **Strg + Mausrad** über dem Fenster stellst du die Größe ein, Rechtsklick auf den Titel setzt sie zurück.
 - **Comic-Anleitung „für Dummies“:** geht beim ersten Spiel auf, sonst Knopf **ANLEITUNG**.
 - **Gegen andere Spieler:** Spieler ins Ziel nehmen, **HERAUSFORDERN** drücken (oder `/tavernenzauber duell <Name>`). Beide brauchen Greifzeit – Rätsel. Ihr spielt mit euren eigenen Karten, ohne Beute.
 - Die Sammlung ist jetzt nach Familien sortiert.

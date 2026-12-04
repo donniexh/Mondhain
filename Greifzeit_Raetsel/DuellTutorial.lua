@@ -299,6 +299,7 @@ local function showPage(n)
         a = CreateFrame("Frame", nil, tut.artBox)
         a:SetPoint("TOPLEFT", 4, -4); a:SetPoint("BOTTOMRIGHT", -4, 4)
         a:SetFrameLevel(tut.artBox:GetFrameLevel() + 2)
+        a:SetScale(1.3)                         -- Bilder sind für den kleinen Kasten gebaut
         p.art(a)
         tut.arts[page] = a
     end
@@ -316,11 +317,11 @@ end
 
 local function navButton(parent, text, col)
     local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
-    b:SetSize(130, 30)
+    b:SetSize(150, 34)
     b:SetBackdrop({ bgFile = WHITE8, edgeFile = WHITE8, edgeSize = 3 })
     b:SetBackdropColor(col[1], col[2], col[3], 1)
     b:SetBackdropBorderColor(INK[1], INK[2], INK[3], 1)
-    b.label = ink(b, 14, INK)
+    b.label = ink(b, 16, INK)
     b.label:SetPoint("CENTER")
     b.label:SetText(text)
     b:SetHighlightTexture(WHITE8)
@@ -344,13 +345,13 @@ local function build(win)
 
     -- Titelkasten (gelb, schräg wirkt er durch den Schatten)
     local tb = panel(f, { 1, 0.86, 0.2 })
-    tb:SetHeight(28)
+    tb:SetHeight(34)
     tb:SetPoint("TOPLEFT", 14, -12)
     tb:SetFrameLevel(f:GetFrameLevel() + 8)
     local shadow = f:CreateTexture(nil, "ARTWORK")
     shadow:SetColorTexture(INK[1], INK[2], INK[3], 1)
     shadow:SetPoint("TOPLEFT", tb, "TOPLEFT", 4, -4); shadow:SetPoint("BOTTOMRIGHT", tb, "BOTTOMRIGHT", 4, -4)
-    f.title = ink(tb, 15, INK)
+    f.title = ink(tb, 18, INK)
     f.title:SetPoint("LEFT", 12, 0)
     f.titleBox = tb
 
@@ -360,21 +361,21 @@ local function build(win)
 
     -- links: Sprecher mit Sprechblase
     local left = panel(f)
-    left:SetPoint("TOPLEFT", 14, -50); left:SetPoint("BOTTOMRIGHT", f, "BOTTOMLEFT", 318, 58)
+    left:SetPoint("TOPLEFT", 14, -56); left:SetPoint("BOTTOMRIGHT", f, "BOTTOMLEFT", 390, 64)
     left:SetFrameLevel(f:GetFrameLevel() + 2)
     local face = left:CreateTexture(nil, "ARTWORK")
-    face:SetSize(62, 62)
+    face:SetSize(72, 72)
     face:SetPoint("BOTTOMLEFT", 22, 26)
     if face.SetMask then face:SetMask("Interface\\CHARACTERFRAME\\TempPortraitAlphaMask") end
     f.face = face
     local ring = left:CreateTexture(nil, "OVERLAY")
-    ring:SetSize(90, 90); ring:SetPoint("CENTER", face, "CENTER", 0, -7)
+    ring:SetSize(104, 104); ring:SetPoint("CENTER", face, "CENTER", 0, -8)
     ring:SetTexture(M .. "Portraitrahmen")
-    f.who = ink(left, 13, INK)
+    f.who = ink(left, 16, INK)
     f.who:SetPoint("LEFT", face, "RIGHT", 18, -4)
 
     local bub = CreateFrame("Frame", nil, left, "BackdropTemplate")
-    bub:SetPoint("TOPLEFT", 12, -12); bub:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -12, 112)
+    bub:SetPoint("TOPLEFT", 12, -12); bub:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -12, 128)
     bub:SetBackdrop({ bgFile = WHITE8, edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14,
         insets = { left = 3, right = 3, top = 3, bottom = 3 } })
     bub:SetBackdropColor(1, 1, 1, 1)
@@ -389,7 +390,7 @@ local function build(win)
     local t2 = tail:CreateTexture(nil, "ARTWORK", nil, 1); t2:SetPoint("TOPLEFT", 3, -3); t2:SetPoint("BOTTOMRIGHT", -3, 3)
     t2:SetColorTexture(1, 1, 1, 1)
     if t1.SetRotation then t1:SetRotation(math.rad(45)); t2:SetRotation(math.rad(45)) end
-    bub.text = ink(bub, 13, INK)
+    bub.text = ink(bub, 16, INK)
     bub.text:SetPoint("TOPLEFT", 14, -14); bub.text:SetPoint("BOTTOMRIGHT", -14, 10)
     bub.text:SetJustifyH("LEFT"); bub.text:SetJustifyV("TOP")
     bub.text:SetSpacing(2)
@@ -397,7 +398,7 @@ local function build(win)
 
     -- rechts: das Bild
     local art = panel(f)
-    art:SetPoint("TOPLEFT", f, "TOPLEFT", 330, -50); art:SetPoint("BOTTOMRIGHT", -14, 58)
+    art:SetPoint("TOPLEFT", f, "TOPLEFT", 404, -56); art:SetPoint("BOTTOMRIGHT", -14, 64)
     art:SetFrameLevel(f:GetFrameLevel() + 2)
     art:SetClipsChildren(true)
     f.artBox = art
@@ -412,7 +413,7 @@ local function build(win)
     f.next:SetScript("OnClick", function()
         if page == #PAGES then f:Hide() else showPage(page + 1) end
     end)
-    f.count = ink(f, 12, INK)
+    f.count = ink(f, 14, INK)
     f.count:SetPoint("BOTTOM", 0, 36)
     f.dots = {}
     for i = 1, #PAGES do
