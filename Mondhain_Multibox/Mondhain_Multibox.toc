@@ -2,7 +2,7 @@
 ## Title: Mondhain – Multibox (privat)
 ## Notes: Nur für Ben und Steve: Tasten 1–3 werden Assist + Zauberfolge, Folgen, Heilen auf den Anführer
 ## Author: Ben
-## Version: 0.8.1
+## Version: 0.8.2
 ## OptionalDeps: Mondhain
 ## SavedVariablesPerCharacter: MondhainMultiboxDB
 

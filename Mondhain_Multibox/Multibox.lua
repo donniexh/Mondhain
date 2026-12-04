@@ -1257,13 +1257,12 @@ local function blessUpdate()
     -- noch nicht geladen) „aus“ gespeichert. Jetzt wird nur gespeichert, was du
     -- selbst umschaltest; sonst jedes Mal neu geprüft.
     -- 29.11.: Zauber-Erkennung war unzuverlässig → nach Klasse entscheiden
-    local show = db.blessBtn.show
-    if not db.blessBtn.userSet then
-        local _, class = UnitClass("player")
-        show = (class == "DRUID" or class == "PALADIN" or class == "PRIEST" or class == "MAGE")
-            or (db.buffDefault or db.buffDefault2) and true or false
-    end
-    bless:SetShown(show ~= false)
+    -- Ben 04.12.: Bei Steve war der Knopf weg. Er darf nie von selbst oder aus Versehen verschwinden:
+    -- keine Automatik nach Klasse mehr, aus nur über das Mondhain-Menü (Stärkungen › Buff-Knopf).
+    local show = db.blessBtn.show ~= false
+    bless:SetShown(show)
+    local h = _G.MondhainSegenHalter
+    if h then h:SetShown(show) end
     if key == blessLast then return end
     blessLast = key
     bless:SetAttribute("macrotext", m4)
@@ -1422,19 +1421,10 @@ local function buildBlessPanel()
         rows[r] = row
         y = y - 26
     end
-    local show = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
-    show:SetSize(24, 24)
-    show:SetPoint("TOPLEFT", 12, y - 4)
-    local st = show:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    st:SetPoint("LEFT", show, "RIGHT", 4, 0)
-    st:SetText("Buff-Knopf zeigen (verschieben im Mondhain-Bearbeitungsmodus)")
-    show:SetScript("OnClick", function(self)
-        if InCombatLockdown() then self:SetChecked(db.blessBtn.show ~= false) return end
-        db.blessBtn.show = self:GetChecked() and true or false
-        db.blessBtn.userSet = true
-        blessLast = nil
-        blessUpdate()
-    end)
+    -- Ben 04.12.: kein Ausschalter mehr hier (aus Versehen weggeklickt) – an/aus im Mondhain-Menü
+    local st = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    st:SetPoint("TOPLEFT", 16, y - 10)
+    st:SetText("Verschieben: Mondhain-Bearbeitungsmodus · An/aus: Mondhain-Menü › Stärkungen")
 
     -- Taste festlegen: Knopf drücken, dann gewünschte Taste/Maustaste
     local kb = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
@@ -1505,7 +1495,6 @@ local function buildBlessPanel()
                 row.pick:Hide(); row.pick2:Hide()
             end
         end
-        show:SetChecked(_G.MondhainSegenKnopf and _G.MondhainSegenKnopf:IsShown() or false)
         if not InCombatLockdown() then blessLast = nil; blessUpdate() end
     end
     f:SetScript("OnShow", f.refresh)
@@ -1572,6 +1561,32 @@ local function buildBless()
     pcall(applyBlessKey)
 end
 
+-- Ben 04.12.: Schalter im Mondhain-Menü (Stärkungen › Buff-Knopf)
+MondhainMultiboxBuff = {
+    IsShown = function() return db and db.blessBtn and db.blessBtn.show ~= false or false end,
+    SetShown = function(v)
+        if not db or InCombatLockdown() then say("Im Kampf nicht möglich.") return false end
+        db.blessBtn.show = v and true or false
+        if not _G.MondhainSegenKnopf then pcall(buildBless) end
+        blessLast = nil
+        blessUpdate()
+        return true
+    end,
+    Center = function()
+        if not db or InCombatLockdown() then say("Im Kampf nicht möglich.") return false end
+        db.blessBtn.show = true
+        db.blessBtn.point = { "CENTER", "UIParent", "CENTER", 0, -60 }
+        db.blessBtn.scale = nil
+        if not _G.MondhainSegenKnopf then pcall(buildBless) end
+        local h = _G.MondhainSegenHalter
+        if h then h:ClearAllPoints(); h:SetPoint("CENTER", UIParent, "CENTER", 0, -60); h:SetScale(1) end
+        blessLast = nil
+        blessUpdate()
+        say("Buff-Knopf steht in der Bildmitte.")
+        return true
+    end,
+}
+
 ---------------------------------------------------------------------------
 -- Start
 ---------------------------------------------------------------------------
@@ -1604,6 +1619,10 @@ ev:SetScript("OnEvent", function(_, event, unit, _, spellID)
         if db.keys[4] == nil then db.keys[4] = "4" end
         db.buffs = db.buffs or {}
         db.buffs2 = db.buffs2 or {}
+        -- Ben 04.12.: einmal für alle wieder einschalten (war bei Steve weg)
+        if not db.blessBtn.fix0412 then
+            db.blessBtn.show, db.blessBtn.userSet, db.blessBtn.fix0412 = true, nil, true
+        end
         API = MondhainAPI
         -- Ben 27.11. 06:14: im Kampf eingeloggt → Knöpfe ließen sich nicht
         -- einrichten (leer, nicht verschiebbar). Dann erst nach dem Kampf bauen.

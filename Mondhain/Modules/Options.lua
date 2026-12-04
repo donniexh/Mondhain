@@ -705,6 +705,15 @@ local AREAS = {
                 function() return a.hideBlizzard end, function(v) a.hideBlizzard = v and true or false end)
             y = checkbox(p, y, "Mondhain-Stärkungen benutzen" .. RELOAD,
                 function() return a.enabled end, function(v) a.enabled = v and true or false end)
+            -- Ben 04.12.: Buff-Knopf der Multibox hier an/aus und zurückholen (war bei Steve weg)
+            local MB = rawget(_G, "MondhainMultiboxBuff")
+            if MB then
+                y = y - 8
+                y = heading(p, y, "Buff-Knopf (Multibox)")
+                y = checkbox(p, y, "Buff-Knopf zeigen", function() return MB.IsShown() end,
+                    function(v) return MB.SetShown(v) end)
+                y = button(p, y, "Buff-Knopf in die Bildmitte holen", function() MB.Center() end)
+            end
             return y
         end,
     },
