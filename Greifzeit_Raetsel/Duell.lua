@@ -979,7 +979,11 @@ local function build()
         f.tex = f:CreateTexture(nil, "ARTWORK")
         f.tex:SetSize(46 * 0.7, 46 * 0.7)
         f.tex:SetPoint("CENTER", f, "TOP", 0, -46 * 0.41)
-        if f.tex.SetMask then f.tex:SetMask("Interface\\CHARACTERFRAME\\TempPortraitAlphaMask") end
+        -- tex = Porträt (SetPortraitTexture ist schon rund, verträgt keine Maske); icon = Symbol, rund maskiert
+        f.icon = f:CreateTexture(nil, "ARTWORK")
+        f.icon:SetAllPoints(f.tex)
+        if f.icon.SetMask then pcall(f.icon.SetMask, f.icon, "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask") end
+        f.icon:Hide()
         f.ring = f:CreateTexture(nil, "OVERLAY")
         f.ring:SetAllPoints()
         f.ring:SetTexture(MEDIA .. "Portraitrahmen")
@@ -1478,9 +1482,21 @@ local function zoneWirt()
     return WIRT_KEYS[rnd(#WIRT_KEYS)]
 end
 
+-- Gesicht im Ring: Einheit (Porträt) oder Symbol
+local function setFace(pf, unit, icon)
+    if unit then
+        pf.icon:Hide(); pf.tex:Show()
+        pf.tex:SetTexCoord(0, 1, 0, 1)
+        pcall(SetPortraitTexture, pf.tex, unit)
+    else
+        pf.tex:Hide(); pf.icon:Show()
+        pf.icon:SetTexture(I .. icon)
+        pf.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    end
+end
+
 local function setFaces(g)
-    SetPortraitTexture(win.pBlue.tex, "player")
-    win.pBlue.tex:SetTexCoord(0, 1, 0, 1)
+    setFace(win.pBlue, "player")
     win.nBlue:SetText("DU")
     local w = WIRTE[g.wirtKey]
     local inn
@@ -1489,12 +1505,10 @@ local function setFaces(g)
         if n and not (issecretvalue and issecretvalue(n)) then inn = n end
     end
     if inn then
-        SetPortraitTexture(win.pRed.tex, "target")
-        win.pRed.tex:SetTexCoord(0, 1, 0, 1)
+        setFace(win.pRed, "target")
         g.wirt = inn
     else
-        win.pRed.tex:SetTexture(I .. w.icon)
-        win.pRed.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        setFace(win.pRed, nil, w.icon)
         g.wirt = w.name
     end
     win.nRed:SetText(g.wirt:upper())
@@ -1935,7 +1949,12 @@ newGame = function()
     for j = 1, 3 do win.reward.cards[j]:SetAlpha(1) end
     if win.coll and win.coll:IsShown() then mod_toggleColl() end
     if win.rules and win.rules:IsShown() then mod_toggleRules() end
-    setFaces(g)
+    -- Gesichter dürfen das Spiel nie aufhalten (Fehler landet trotzdem in BugSack)
+    local ok, err = pcall(setFaces, g)
+    if not ok then
+        g.wirt = g.wirt or WIRTE[wirtKey].name
+        if geterrorhandler then geterrorhandler()(err) end
+    end
     refresh()
     flash(ri[1]:upper(), YELL)
     -- einmal die Comic-Anleitung (statt der Regeln), sonst nach dem Umbau einmal die Regeln
@@ -2092,14 +2111,11 @@ local function startPvp(o)
     if win.coll and win.coll:IsShown() then mod_toggleColl() end
     if win.rules and win.rules:IsShown() then mod_toggleRules() end
     -- Gesichter
-    SetPortraitTexture(win.pBlue.tex, "player")
+    setFace(win.pBlue, "player")
     win.nBlue:SetText("DU")
     local tn = UnitExists("target") and UnitIsPlayer("target") and plain(GetUnitName and GetUnitName("target", true) or UnitName("target"))
-    if tn and tn == o.foeShort then
-        SetPortraitTexture(win.pRed.tex, "target"); win.pRed.tex:SetTexCoord(0, 1, 0, 1)
-    else
-        win.pRed.tex:SetTexture(I .. "Achievement_PVP_A_01"); win.pRed.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    end
+    if tn and tn == o.foeShort then setFace(win.pRed, "target")
+    else setFace(win.pRed, nil, "Achievement_PVP_A_01") end
     win.nRed:SetText(o.foeShort:upper())
     local ri = RULES_INFO[g.rule]
     g.say = (g.turn == "blue" and "Spieler-Duell gegen %s – du fängst an." or "Spieler-Duell gegen %s – %s fängt an.")
