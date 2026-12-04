@@ -1192,6 +1192,19 @@ local function build()
         setLevel(f, base + f.i * 5 + (up and 60 or 0))
     end
     win.layHand = lay
+    -- Karte am Mauszeiger beim Ziehen
+    local ghost = cardFrame(win, HS)
+    ghost:EnableMouse(false)
+    ghost:SetFrameStrata("TOOLTIP")
+    ghost:SetAlpha(0.9)
+    ghost:SetScript("OnUpdate", function(self)
+        local x, y = GetCursorPosition()
+        local s = self:GetEffectiveScale()
+        self:ClearAllPoints()
+        self:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x / s, y / s)
+    end)
+    ghost:Hide()
+    win.ghost = ghost
     win.hand = { blue = {}, red = {} }
     for i = 1, HAND do
         local hb = cardFrame(win, HS, true)
@@ -1199,6 +1212,30 @@ local function build()
         lay(hb)
         hb:SetScript("OnClick", function(self)
             if self.slot and win.onHandClick then win.onHandClick(self.slot) end
+        end)
+        -- Ziehen & Ablegen: Karte aufs Feld ziehen (Klick – Klick geht weiter)
+        hb:RegisterForDrag("LeftButton")
+        hb:SetScript("OnDragStart", function(self)
+            if not (self.slot and game and game.turn == "blue" and not game.over) then return end
+            if game.sel ~= self.slot and win.onHandClick then win.onHandClick(self.slot) end
+            if game.sel ~= self.slot then return end          -- z. B. C'Thun ohne 3 Ahn'Qiraj
+            local id = game.hand.blue[self.slot]
+            if not id then return end
+            GameTooltip:Hide()
+            win.dragFrom = self
+            self:SetAlpha(0.35)
+            paint(win.ghost, id, "blue")
+            win.ghost:Show()
+        end)
+        hb:SetScript("OnDragStop", function(self)
+            if win.dragFrom ~= self then return end
+            win.dragFrom = nil
+            win.ghost:Hide()
+            self:SetAlpha(1)
+            for k = 1, 9 do
+                local cell = win.cells[k]
+                if cell:IsVisible() and cell:IsMouseOver() then place(k) return end
+            end
         end)
         hb:SetScript("OnEnter", function(self)
             local id = self.slot and game and game.hand.blue[self.slot]
@@ -1802,23 +1839,54 @@ local function finish(g)
 end
 
 local doMove
+local nextTurn
+
+-- Fehler beim Spielen: an BugSack und kurz in den Chat (damit Ben sie sieht), Spiel läuft weiter
+local shownErr = {}
+local function report(err)
+    err = tostring(err)
+    if geterrorhandler then pcall(geterrorhandler(), err) end
+    if not shownErr[err] then
+        shownErr[err] = true
+        print("|cffff4040Tavernenzauber-Fehler:|r " .. err)
+    end
+end
+local function safe(fn)
+    return function(...)
+        local ok, err = pcall(fn, ...)
+        if not ok then report(err) end
+    end
+end
+
+-- Zug des Wirts. Geht dabei etwas schief, darf das Spiel nicht auf „Wirt ist dran“ hängen bleiben:
+-- Fehler an BugSack, Zug geht an dich zurück.
+local function aiTurn(g, delay)
+    C_Timer.After(delay, function()
+        if game ~= g or g.over or g.turn ~= "red" then return end
+        local ok, err = pcall(function()
+            local m = aiMove(g)
+            if m then doMove("red", m.slot, m.k) else finish(g) end
+        end)
+        if not ok then
+            report(err)
+            if game == g and not g.over and g.turn == "red" then
+                g.turn = "blue"
+                refresh()
+            end
+        end
+    end)
+end
 
 -- Wer ist dran? Normal abwechselnd; kann eine Seite nichts tun, zieht die andere weiter.
 -- Feld voll oder keiner kann mehr → Ende.
-local function nextTurn(g, who)
+nextTurn = function(g, who)
     if boardFull(g) then finish(g) return end
     local other = (who == "blue") and "red" or "blue"
     if canMove(g, other) then g.turn = other
     elseif canMove(g, who) then g.turn = who
     else finish(g) return end
     refresh()
-    if g.turn == "red" and not g.pvp then
-        C_Timer.After(0.8, function()
-            if game ~= g or g.over or g.turn ~= "red" then return end
-            local m = aiMove(g)
-            if m then doMove("red", m.slot, m.k) end
-        end)
-    end
+    if g.turn == "red" and not g.pvp then aiTurn(g, 0.8) end
 end
 
 local function summonFx()
@@ -1915,6 +1983,7 @@ place = function(k)
     game.sel = nil
     doMove("blue", s, k)
 end
+place = safe(place)
 
 ---------------------------------------------------------------------------
 -- Neues Spiel
@@ -2000,7 +2069,7 @@ newGame = function()
         .. (" Hausregel |cffffffff%s|r: %s"):format(ri[1], ri[2])
     if next(redHolo) and g.open then g.say = g.say .. " |cffffd100Holo-Karte dabei!|r" end
     if not win then build() end
-    win.onHandClick = handClick
+    win.onHandClick = safe(handClick)
     win:Show()
     win.reward:Hide()
     for j = 1, 3 do win.reward.cards[j]:SetAlpha(1) end
@@ -2010,7 +2079,7 @@ newGame = function()
     local ok, err = pcall(setFaces, g)
     if not ok then
         g.wirt = g.wirt or WIRTE[wirtKey].name
-        if geterrorhandler then geterrorhandler()(err) end
+        report(err)
     end
     refresh()
     flash(ri[1]:upper(), YELL)
@@ -2036,11 +2105,7 @@ newGame = function()
         refresh()
     end
     if g.turn == "red" then
-        C_Timer.After(0.9, function()
-            if game ~= g or g.over then return end
-            local m = aiMove(g)
-            if m then doMove("red", m.slot, m.k) end
-        end)
+        aiTurn(g, 0.9)
     end
 end
 
@@ -2162,7 +2227,7 @@ local function startPvp(o)
     }
     game = g
     if not win then build() end
-    win.onHandClick = handClick
+    win.onHandClick = safe(handClick)
     win:Show()
     win.reward:Hide()
     if win.coll and win.coll:IsShown() then mod_toggleColl() end
