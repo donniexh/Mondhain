@@ -2,7 +2,7 @@
 ## Title: Greifzeit – Rätsel
 ## Notes: Spiele für lange Flüge: Runenschloss, Tavernenzauber, Wo ist das?, Murlocs hauen, Gnomengarten.
 ## Author: Ben
-## Version: 0.12.0
+## Version: 0.12.1
 ## Dependencies: Greifzeit
 ## SavedVariables: GreifzeitRaetselDB
 

@@ -720,6 +720,8 @@ local function aiMove(g, side)
         local cells = summonCells(g, foe)
         if #cells >= 2 then for _, k in ipairs(cells) do foeQ[k] = true end end
     end
+    -- Ben 04.12.: leichte Wirte verschätzen sich öfter (bis zu einem ganzen Stich)
+    local noise = g.smart and 6 or math.floor(25 + 80 * (1 - ((db and db.duellSkill) or 0.3)))
     for slot, id in pairs(g.hand[side]) do
         for k = 1, CELLS do
             if not g.board[k] and id ~= CTHUN then
@@ -735,7 +737,7 @@ local function aiMove(g, side)
                     if n and not b2[n] then exposed = exposed + (10 - effValue(g, b2, k, d)) end
                 end
                 -- der Wirt ist kein Großmeister: etwas Zufall im Urteil
-                local sc = gain * 100 - exposed - power(id) * 0.5 + rnd(g.smart and 6 or 25)
+                local sc = gain * 100 - exposed - power(id) * 0.5 + rnd(noise)
                 for q in pairs(foeQ) do if b2[q] and b2[q].owner == side then sc = sc + 60 end end
                 moves[#moves + 1] = { slot = slot, k = k, sc = sc }
             end
@@ -744,7 +746,8 @@ local function aiMove(g, side)
     if #moves == 0 then return end
     table.sort(moves, function(a, b) return a.sc > b.sc end)
     -- der Wirt spielt nur manchmal den besten Zug; wie oft, hängt von der Schwierigkeit ab
-    local smart = g.smart or (0.45 + 0.5 * ((db and db.duellSkill) or 0.3))     -- Bosse: immer höchste Stufe
+    -- Ben 04.12.: war zu hart – Wirte spielen deutlich seltener den besten Zug
+    local smart = g.smart or (0.15 + 0.7 * ((db and db.duellSkill) or 0.3))     -- Bosse: immer höchste Stufe
     if math.random() < smart then return moves[1] end
     local half = math.max(1, math.ceil(#moves / 2))
     return moves[rnd(half)]
@@ -1648,7 +1651,7 @@ local function paintColl()
     end
     c.head:SetText(("SAMMLUNG  %d / %d  ·  LEGENDÄR %d / 8%s"):format(normal, nNormal, legend,
         tz.cards[CTHUN] and "  ·  |cffcc264dC'THUN|r" or ""))
-    local wins = db.duellWins or 0
+    local wins = tz.wins or 0   -- Ben 04.12.: Siege seit Neustart der Sammlung
     local cap = math.min(4, 2 + math.floor(wins / 5))
     c.info:SetText(("|T" .. MEDIA .. "Sym_Splitter:14|t |cffffd100%d|r Splitter · %s · Wirt spielt bis |cff%s%s|r")
         :format(tz.splinters, dayText(), RAR_HEX[cap], RAR_NAME[cap]))
@@ -2290,7 +2293,8 @@ local function finish(g)
         snd("UI_QUEST_ROLLING_FORWARD_01")
         if g.ranked then
             db.duellWins = (db.duellWins or 0) + 1
-            db.duellSkill = math.min(1, (db.duellSkill or 0.3) + 0.08)
+            tz.wins = (tz.wins or 0) + 1
+            db.duellSkill = math.min(1, (db.duellSkill or 0.3) + 0.05)   -- Ben 04.12.: vorher +0.08
             TZ()                                  -- Tageswechsel um 4 Uhr
             tz.dayWins = (tz.dayWins or 0) + 1
             local extra = {}
@@ -2485,12 +2489,14 @@ place = safe(place)
 -- begrenzt auf die Stufe (alle 5 Siege eine höher). Ein Köder, den du noch nicht hast.
 local function wirtHand(w, blue, n)
     n = n or HAND
-    local wins = db.duellWins or 0
+    -- Ben 04.12.: Stufe zählt die Siege seit dem Neustart der Sammlung (vorher alle Siege
+    -- seit jeher – alte Spieler bekamen gleich lila Karten gegen ihre grauen/grünen)
+    local wins = tz.wins or 0
     local cap = math.min(4, 2 + math.floor(wins / 5))
     local mySum = 0
     for _, id in ipairs(blue) do mySum = mySum + (id == CTHUN and 20 or power(id)) end
     local skill = db.duellSkill or 0.3
-    local target = mySum * (0.86 + 0.18 * skill)
+    local target = mySum * (0.72 + 0.26 * skill)   -- Ben 04.12.: vorher 0.86 + 0.18
     local pool = {}
     for _, id in ipairs(w.deck) do if CARDS[id].rarity <= cap then pool[#pool + 1] = id end end
     if #pool < n then pool = {} for _, id in ipairs(w.deck) do pool[#pool + 1] = id end end
