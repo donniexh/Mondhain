@@ -21,7 +21,12 @@ local ORANGE = { 1, 0.6, 0.15 }
 local W, H = 900, 640                         -- groß: Felder 140, Handkarten 88 (Ben 04.12.)
 local LAYOUT = 2                              -- bei neuer Fenstergröße hochzählen → einmal mittig
 local SCALE_MIN, SCALE_MAX = 0.7, 1.5
-local HAND = 7
+local HAND = 7                                -- 3×3: 7 Karten je Seite
+local HAND_MAX = 8                            -- 4×4 (Bosse): 8 Karten, 8. Deckplatz
+local W3, H3, W4, H4 = 900, 640, 1150, 780    -- Fenster für 3×3 / 4×4
+-- Feldgröße des laufenden Spiels (3×3 normal, 4×4 bei großen Bossen)
+local DIM, CELLS = 3, 9
+local function setDim(n) DIM, CELLS = n, n * n end
 local MEDIA = "Interface\\AddOns\\Greifzeit_Raetsel\\Media\\Tavernenzauber\\"
 local RAR_FILE = { "Rahmen_grau", "Rahmen_gruen", "Rahmen_blau", "Rahmen_lila", "Rahmen_orange", "Rahmen_uralt" }
 local FAM_FILE = { wild = "Fam_Wildtiere", drache = "Fam_Drachkin", untot = "Fam_Untote", element = "Fam_Elementare",
@@ -181,8 +186,28 @@ local IS_QIRAJI = {}
 for _, id in ipairs(QIRAJI) do IS_QIRAJI[id] = true end
 IS_QIRAJI[CTHUN] = true
 
--- 10 Starterkarten: grau/grün, gemischte Familien
-local START = { 2, 11, 21, 32, 41, 51, 4, 24, 35, 54 }
+-- 10 Starterkarten: nur grau/grün, gemischte Familien – nie Legendäre, nie C'Thun (Nachtrag Paket 3)
+local START = {}
+for _, id in ipairs({ 2, 11, 21, 32, 41, 51, 4, 24, 35, 54 }) do
+    if CARDS[id].rarity <= 2 and CARDS[id].family ~= "qiraji" then START[#START + 1] = id end
+end
+-- Veteranengeschenk beim Neustart duell3: eine gewöhnliche Karte als Holo mit Siegel
+local VET_GIFT = 11                           -- Drachenwelpling (grau)
+
+-- Legendäre: nur drei direkt kaufbar, der Rest nur zufällig (Wirt im Flug 3 %, Boss 6 %)
+local LEGEND_BUY = { [61] = true, [63] = true, [67] = true }      -- Onyxia, Ragnaros, König Mosh
+local LEGEND_PRICE = 2500
+local LEGEND_RANDOM = { 62, 64, 66, 65, 68 }  -- Nefarian, Majordomus, Jin'do, Hakkar, Teufelssaurier
+local LEGEND_DUP = 200                        -- schon besessen → Splitter
+
+-- Tagesfortschritt (Reset 04:00 Ortszeit): Kartenwahl bei Sieg 1–3 und 10, 20 … 50, höchstens 8
+local CARD_WINS = { [1] = true, [2] = true, [3] = true, [10] = true, [20] = true, [30] = true, [40] = true, [50] = true }
+local DAY_CAP = 8
+local WIN_SPLINTERS = 2                       -- Sieg ohne Kartenwahl
+local function tzDay() return date("%Y-%m-%d", time() - 4 * 3600) end
+local function nextCardAt(w)
+    for _, n in ipairs({ 1, 2, 3, 10, 20, 30, 40, 50 }) do if n > w then return n end end
+end
 
 -- Paare: wirken, wenn beide Karten besessen und beide für dieselbe Seite auf dem Feld liegen
 local PAIRS = {
@@ -238,6 +263,99 @@ zones("kultist", { 1420, 1421, 1422, 1423, 1431, 1430, 1424, 1416 })
 zones("belm", { 1427, 1428, 1445 })
 zones("saelienne", { 1451, 1452, 1447, 1450 })
 
+-- Regeln eines Spiels: g.rules = { gleich = true, kette = true, sturz = true }, g.open = Wirtshand offen.
+-- Normale Wirte: Grundregeln, Hand offen. Bosse: Hand verdeckt, außer die Regel „Offen“ gehört zum Set.
+local WILD_POOL = { "gleich", "kette", "verdeckt", "sturz" }
+local function makeRules(list, openDefault)
+    local rules, open = {}, openDefault
+    for _, r in ipairs(list or {}) do
+        if r == "offen" then open = true
+        elseif r == "verdeckt" then open = false
+        else rules[r] = true end
+    end
+    return rules, open, list or {}
+end
+local function rulesName(g)
+    local t = {}
+    for _, r in ipairs(g.ruleList or {}) do t[#t + 1] = RULES_INFO[r] and RULES_INFO[r][1] or r end
+    return #t > 0 and table.concat(t, " + ") or "Grundregeln"
+end
+local function rulesHelp(g)
+    local t = {}
+    for _, r in ipairs(g.ruleList or {}) do if RULES_INFO[r] then t[#t + 1] = RULES_INFO[r][2] end end
+    return table.concat(t, " ")
+end
+
+---------------------------------------------------------------------------
+-- Seltene Bosse aus Instanzen (Paket 4): Einladung beim Öffnen in der Instanz,
+-- Spiel im nächsten Flug über HERAUSFORDERN
+---------------------------------------------------------------------------
+local BOSSES = {
+    { key = "vancleef", inst = "Todesminen", ids = { 36 }, names = { "todesminen", "deadmines" },
+      name = "Edwin VanCleef", npc = 639, icon = "Ability_Rogue_SliceDice", rules = { "verdeckt" }, dim = 3,
+      fams = { "mechanik", "wild" } },
+    { key = "arugal", inst = "Burg Schattenfang", ids = { 33 }, names = { "schattenfang", "shadowfang" },
+      name = "Erzmagier Arugal", npc = 4275, icon = "Spell_Shadow_ShadowBolt", rules = { "kette" }, dim = 3,
+      fams = { "untot", "wild" } },
+    { key = "thermaplugg", inst = "Gnomeregan", ids = { 90 }, names = { "gnomeregan" },
+      name = "Robogenieur Thermaplugg", npc = 7800, icon = "Trade_Engineering", rules = { "gleich" }, dim = 3,
+      fams = { "mechanik" } },
+    { key = "weisstraehne", inst = "Scharlachrotes Kloster", ids = { 189, 1001, 1004 }, names = { "scharlach", "scarlet" },
+      name = "Hochinquisitorin Weißsträhne", she = true, npc = 3977, icon = "Spell_Holy_Resurrection", rules = { "offen" }, dim = 3,
+      fams = { "untot" } },
+    { key = "archaedas", inst = "Uldaman", ids = { 70 }, names = { "uldaman" },
+      name = "Archaedas", npc = 2748, icon = "Spell_Nature_EarthElemental_Totem", rules = { "sturz" }, dim = 3,
+      fams = { "element", "mechanik" } },
+    { key = "ukorz", inst = "Zul'Farrak", ids = { 209 }, names = { "zul'farrak", "zulfarrak" },
+      name = "Häuptling Ukorz Sandskalp", npc = 7267, icon = "INV_Misc_Head_Troll_01", rules = { "kette", "offen" }, dim = 3,
+      fams = { "wild", "daemon" } },
+    { key = "theradras", inst = "Maraudon", ids = { 349 }, names = { "maraudon" },
+      name = "Prinzessin Theradras", she = true, npc = 12201, icon = "Spell_Nature_Earthquake", rules = { "gleich", "offen" }, dim = 3,
+      fams = { "element" } },
+    { key = "eranikus", inst = "Versunkener Tempel", ids = { 109 }, names = { "atal'hakkar", "versunken", "sunken" },
+      name = "Eranikus' Schemen", npc = 5709, icon = "INV_Misc_Head_Dragon_Green", rules = { "verdeckt", "kette" }, dim = 3,
+      fams = { "drache" } },
+    { key = "gordok", inst = "Düsterbruch", ids = { 429 }, names = { "düsterbruch", "dire maul" },
+      name = "König Gordok", npc = 11501, icon = "Ability_Warrior_BattleShout", rules = { "sturz", "offen" }, dim = 3,
+      fams = { "daemon" } },
+    { key = "thaurissan", inst = "Schwarzfelstiefen", ids = { 230 }, names = { "schwarzfelstiefen", "blackrock depths" },
+      name = "Imperator Dagran Thaurissan", npc = 9019, icon = "Spell_Fire_Incinerate", rules = { "sturz", "verdeckt" }, dim = 4,
+      fams = { "element", "drache" } },
+    { key = "baron", inst = "Stratholme", ids = { 329 }, names = { "stratholme" },
+      name = "Baron Totenschwur", npc = 10440, icon = "Spell_Shadow_DeathPact", rules = { "kette", "gleich" }, dim = 4,
+      fams = { "untot" } },
+    { key = "gandling", inst = "Scholomance", ids = { 289 }, names = { "scholomance" },
+      name = "Dunkelmeister Gandling", npc = 1853, icon = "Spell_Shadow_Possession", rules = { "verdeckt", "kette" }, dim = 4,
+      fams = { "untot" } },
+    { key = "drakkisath", inst = "Schwarzfelsspitze", ids = { 229 }, names = { "schwarzfelsspitze", "blackrock spire" },
+      name = "General Drakkisath", npc = 10363, icon = "INV_Misc_Head_Dragon_Black", rules = { "sturz", "gleich" }, dim = 4,
+      fams = { "drache" } },
+    { key = "skeram", inst = "Ahn'Qiraj", ids = { 509, 531 }, names = { "ahn'qiraj", "ahnqiraj" },
+      name = "Prophet Skeram", npc = 15263, icon = "Spell_Shadow_MindSteal", rules = { "kette", "verdeckt" }, dim = 4,
+      fams = { "qiraji" } },
+}
+local BOSS = {}
+for _, b in ipairs(BOSSES) do
+    BOSS[b.key] = b
+    -- Bossdeck: bis 15 Karten der Familien, die stärksten zuerst (mehr blau/lila), ohne Legendäre/C'Thun
+    local ids = {}
+    for _, fam in ipairs(b.fams) do
+        for id, c in ipairs(CARDS) do
+            if c.family == fam and c.rarity <= 4 then ids[#ids + 1] = id end
+        end
+    end
+    table.sort(ids, function(x, y)
+        if CARDS[x].rarity ~= CARDS[y].rarity then return CARDS[x].rarity > CARDS[y].rarity end
+        return x < y
+    end)
+    b.deck = {}
+    for i = 1, math.min(15, #ids) do b.deck[i] = ids[i] end
+    b.theme = {}
+    for _, fam in ipairs(b.fams) do b.theme[#b.theme + 1] = FAM_NAME[fam] end
+    b.theme = table.concat(b.theme, " + ")
+end
+local INVITE_DAYS = 7
+
 local db, tz, win, game
 
 local function txt(parent, size, c, outline)
@@ -256,21 +374,27 @@ local function power(id) local c = CARDS[id]; return c[3] + c[4] + c[5] + c[6] e
 ---------------------------------------------------------------------------
 local function TZ()
     db = Kit.db()
-    if not db.duell2 then
-        local veteran = type(db.duellDeck) == "table" and #db.duellDeck > 0
-        db.tz = { cards = {}, holo = {}, splinters = 0, day = "", dayNew = 0, hand = {} }
+    -- Nachtrag Paket 3: einmaliger Neustart der Sammlung für alle (Flag duell3). Splitter bleiben;
+    -- wer schon Karten hatte, bekommt eine gewöhnliche Karte als Holo mit Veteranensiegel.
+    if not db.duell3 then
+        local old = db.tz
+        local veteran = (type(old) == "table" and type(old.cards) == "table" and next(old.cards) ~= nil)
+            or (type(db.duellDeck) == "table" and #db.duellDeck > 0)
+        local spl = type(old) == "table" and tonumber(old.splinters) or 0
+        db.tz = { cards = {}, holo = {}, splinters = spl, day = "", dayNew = 0, dayWins = 0, hand = {} }
         for _, id in ipairs(START) do db.tz.cards[id] = true end
         if veteran then
-            db.tz.cards[VET] = true
-            db.tz.holo[VET] = true
+            db.tz.cards[VET_GIFT] = true
+            db.tz.holo[VET_GIFT] = true
             db.tz.veteranNew = true
             db.tz.veteran = true
         end
-        db.tzQiraji = true
+        if not db.duell2 then
+            db.duellWins, db.duellLosses, db.duellSkill = 0, 0, 0.3
+            db.duellRulesSeen = nil
+        end
         db.duellDeck, db.duellHand, db.duellHolo = nil, nil, nil
-        db.duellWins, db.duellLosses, db.duellSkill = 0, 0, 0.3
-        db.duellRulesSeen = nil
-        db.duell2 = true
+        db.tzQiraji, db.duell2, db.duell3 = true, true, true
     end
     tz = db.tz
     db.tzModels = db.tzModels or {}
@@ -290,13 +414,24 @@ local function TZ()
     end
     tz.cards, tz.holo, tz.hand = tz.cards or {}, tz.holo or {}, tz.hand or {}
     tz.splinters = tz.splinters or 0
-    local today = Kit.today()
-    if tz.day ~= today then tz.day, tz.dayNew = today, 0 end
-    -- C'Thun kommt von selbst, sobald alle 9 Ahn'Qiraj-Karten da sind
-    if not tz.cards[CTHUN] then
-        local all = true
-        for _, id in ipairs(QIRAJI) do if not tz.cards[id] then all = false end end
-        if all then tz.cards[CTHUN] = true; tz.whisper = true end
+    local today = tzDay()
+    if tz.day ~= today then tz.day, tz.dayNew, tz.dayWins = today, 0, 0 end
+    tz.dayNew, tz.dayWins = tz.dayNew or 0, tz.dayWins or 0
+    -- C'Thun gehört nur dem, der alle 9 Ahn'Qiraj-Karten hat: sonst weg, sonst kommt er von selbst
+    local all = true
+    for _, id in ipairs(QIRAJI) do if not tz.cards[id] then all = false end end
+    if tz.cards[CTHUN] and not all then
+        tz.cards[CTHUN], tz.holo[CTHUN] = nil, nil
+        for i = #tz.hand, 1, -1 do if tz.hand[i] == CTHUN then table.remove(tz.hand, i) end end
+    elseif all and not tz.cards[CTHUN] then
+        tz.cards[CTHUN] = true; tz.whisper = true
+    end
+    -- Einladungen der Bosse: 7 Tage gültig
+    db.rareInvites = db.rareInvites or {}
+    db.rareInviteDay = db.rareInviteDay or {}
+    db.tzBoss = db.tzBoss or {}
+    for key, t in pairs(db.rareInvites) do
+        if not BOSS[key] or type(t) ~= "number" or time() - t > INVITE_DAYS * 86400 then db.rareInvites[key] = nil end
     end
     return tz
 end
@@ -325,18 +460,18 @@ end
 ---------------------------------------------------------------------------
 -- Nachbar von Feld k in Richtung d (1 oben, 2 rechts, 3 unten, 4 links)
 local function neighbor(k, d)
-    local r, c = math.floor((k - 1) / 3), (k - 1) % 3
+    local r, c = math.floor((k - 1) / DIM), (k - 1) % DIM
     if d == 1 then r = r - 1 elseif d == 2 then c = c + 1 elseif d == 3 then r = r + 1 else c = c - 1 end
-    if r < 0 or r > 2 or c < 0 or c > 2 then return nil end
-    return r * 3 + c + 1
+    if r < 0 or r >= DIM or c < 0 or c >= DIM then return nil end
+    return r * DIM + c + 1
 end
 local OPP = { 3, 4, 1, 2 }
 -- Diagonalen: Versatz und die zwei Kanten, die zur Ecke zeigen
 local DIAG = { { -1, 1, 1, 2 }, { 1, 1, 3, 2 }, { 1, -1, 3, 4 }, { -1, -1, 1, 4 } }
 local function diag(k, i)
-    local r, c = math.floor((k - 1) / 3) + DIAG[i][1], (k - 1) % 3 + DIAG[i][2]
-    if r < 0 or r > 2 or c < 0 or c > 2 then return nil end
-    return r * 3 + c + 1
+    local r, c = math.floor((k - 1) / DIM) + DIAG[i][1], (k - 1) % DIM + DIAG[i][2]
+    if r < 0 or r >= DIM or c < 0 or c >= DIM then return nil end
+    return r * DIM + c + 1
 end
 local function adjacent(a, b) for d = 1, 4 do if neighbor(a, d) == b then return true end end return false end
 
@@ -348,7 +483,7 @@ end
 -- Paar aktiv für side? Liefert true und die beiden Felder
 local function pairActive(board, side, p)
     local ka, kb
-    for k = 1, 9 do
+    for k = 1, CELLS do
         local c = board[k]
         if c and c.owner == side then
             if c.id == p.a then ka = k elseif c.id == p.b then kb = k end
@@ -390,7 +525,7 @@ local function bonded(board, k)
     return false
 end
 
-local function beats(a, b, rule) if rule == "sturz" then return a >= b end return a > b end
+local function beats(a, b, sturz) if sturz then return a >= b end return a > b end
 
 -- Legt nichts, sondern wertet die frisch gelegte Karte auf Feld k aus (Brett wird verändert).
 -- pick(n) wählt zufällig 1..n (für die KI-Vorschau fest).
@@ -439,7 +574,7 @@ local function resolve(g, board, k, side, pick)
     for d = 1, 4 do
         local n = neighbor(k, d)
         local o = n and board[n]
-        if o and o.owner ~= side and beats(effValue(g, board, k, d), effValue(g, board, n, OPP[d]), g.rule) then
+        if o and o.owner ~= side and beats(effValue(g, board, k, d), effValue(g, board, n, OPP[d]), g.rules.sturz) then
             first[#first + 1] = n
         end
     end
@@ -455,7 +590,7 @@ local function resolve(g, board, k, side, pick)
             end
         end
     end
-    if g.rule == "gleich" then
+    if g.rules.gleich then
         local same = {}
         for d = 1, 4 do
             local n = neighbor(k, d)
@@ -482,7 +617,7 @@ local function resolve(g, board, k, side, pick)
     end
     local queue = {}
     for _, n in ipairs(first) do if flip(n) then queue[#queue + 1] = n end end
-    if g.rule == "kette" then
+    if g.rules.kette then
         local i, direct = 1, #queue
         while i <= #queue do
             local q = queue[i]
@@ -502,7 +637,7 @@ end
 
 local function score(g)
     local b, r = 0, 0
-    for k = 1, 9 do
+    for k = 1, CELLS do
         local c = g.board[k]
         if c then if c.owner == "blue" then b = b + 1 else r = r + 1 end end
     end
@@ -510,11 +645,11 @@ local function score(g)
     for _ in pairs(g.hand.red) do r = r + 1 end
     return b, r
 end
-local function boardFull(g) for k = 1, 9 do if not g.board[k] then return false end end return true end
+local function boardFull(g) for k = 1, CELLS do if not g.board[k] then return false end end return true end
 
 local function copyBoard(board)
     local o = {}
-    for k = 1, 9 do
+    for k = 1, CELLS do
         local c = board[k]
         if c then o[k] = { id = c.id, owner = c.owner, holo = c.holo, mod = c.mod } end
     end
@@ -525,7 +660,7 @@ end
 local function summonCells(g, side)
     local list = {}
     if g.summoned and g.summoned[side] then return list end
-    for k = 1, 9 do
+    for k = 1, CELLS do
         local c = g.board[k]
         if c and c.owner == side and IS_QIRAJI[c.id] and c.id ~= CTHUN then list[#list + 1] = k end
     end
@@ -551,7 +686,7 @@ end
 -- Beschwörung: k = angeklicktes Ahn'Qiraj-Feld; die zwei schwächsten anderen verschwinden
 local function summonApply(board, k, side)
     local others = {}
-    for q = 1, 9 do
+    for q = 1, CELLS do
         local c = board[q]
         if q ~= k and c and c.owner == side and IS_QIRAJI[c.id] and c.id ~= CTHUN then others[#others + 1] = q end
     end
@@ -576,7 +711,7 @@ local function aiMove(g, side)
     side = side or "red"
     local moves = {}
     local before = 0
-    for k = 1, 9 do if g.board[k] and g.board[k].owner == side then before = before + 1 end end
+    for k = 1, CELLS do if g.board[k] and g.board[k].owner == side then before = before + 1 end end
     -- Beschwörung verhindern: hat der Gegner C'Thun in der Hand und schon 2+ Ahn'Qiraj liegen,
     -- sind seine Ahn'Qiraj-Karten besonders lohnende Ziele
     local foe = (side == "red") and "blue" or "red"
@@ -586,13 +721,13 @@ local function aiMove(g, side)
         if #cells >= 2 then for _, k in ipairs(cells) do foeQ[k] = true end end
     end
     for slot, id in pairs(g.hand[side]) do
-        for k = 1, 9 do
+        for k = 1, CELLS do
             if not g.board[k] and id ~= CTHUN then
                 local b2 = copyBoard(g.board)
                 b2[k] = { id = id, owner = side, mod = 0 }
                 resolve(g, b2, k, side, function() return 1 end)
                 local mine = 0
-                for q = 1, 9 do if b2[q] and b2[q].owner == side then mine = mine + 1 end end
+                for q = 1, CELLS do if b2[q] and b2[q].owner == side then mine = mine + 1 end end
                 local gain = mine - before - 1
                 local exposed = 0
                 for d = 1, 4 do
@@ -600,7 +735,7 @@ local function aiMove(g, side)
                     if n and not b2[n] then exposed = exposed + (10 - effValue(g, b2, k, d)) end
                 end
                 -- der Wirt ist kein Großmeister: etwas Zufall im Urteil
-                local sc = gain * 100 - exposed - power(id) * 0.5 + rnd(25)
+                local sc = gain * 100 - exposed - power(id) * 0.5 + rnd(g.smart and 6 or 25)
                 for q in pairs(foeQ) do if b2[q] and b2[q].owner == side then sc = sc + 60 end end
                 moves[#moves + 1] = { slot = slot, k = k, sc = sc }
             end
@@ -609,7 +744,7 @@ local function aiMove(g, side)
     if #moves == 0 then return end
     table.sort(moves, function(a, b) return a.sc > b.sc end)
     -- der Wirt spielt nur manchmal den besten Zug; wie oft, hängt von der Schwierigkeit ab
-    local smart = 0.45 + 0.5 * ((db and db.duellSkill) or 0.3)
+    local smart = g.smart or (0.45 + 0.5 * ((db and db.duellSkill) or 0.3))     -- Bosse: immer höchste Stufe
     if math.random() < smart then return moves[1] end
     local half = math.max(1, math.ceil(#moves / 2))
     return moves[rnd(half)]
@@ -888,7 +1023,7 @@ local function paint(f, id, owner, hidden, holo, eff)
     f.fam:SetTexture(MEDIA .. FAM_FILE[card.family]); f.fam:Show()
     if card.element then f.elem:SetTexture(MEDIA .. ELEM[card.element].file); f.elem:Show() else f.elem:Hide() end
     f.chain:SetShown(PAIR_OF[id] ~= nil)
-    f.seal:SetShown(id == VET and tz and tz.veteran and true or false)
+    f.seal:SetShown(id == VET_GIFT and holo and tz and tz.veteran and true or false)
     setHolo(f, holo and true or false, id)
 end
 
@@ -919,7 +1054,7 @@ local function snd(name)
 end
 
 local refresh, place, newGame, onNewButton
-local mod_toggleColl, mod_toggleRules, pvpChallenge
+local mod_toggleColl, mod_toggleRules, pvpChallenge, showBossPick
 
 -- großer Schriftzug über dem Feld (Effekte)
 local function flash(text, col)
@@ -981,8 +1116,7 @@ local function build()
     local table_ = win:CreateTexture(nil, "BACKGROUND", nil, 1)
     table_:SetPoint("TOPLEFT", 3, -3); table_:SetPoint("BOTTOMRIGHT", -3, 3)
     table_:SetTexture(MEDIA .. "Tisch")
-    local cut = (1 - (H - 6) / (W - 6)) / 2
-    table_:SetTexCoord(0, 1, cut, 1 - cut)
+    win.table_ = table_
     local dim = win:CreateTexture(nil, "BACKGROUND", nil, 2)
     dim:SetAllPoints(table_)
     dim:SetColorTexture(0, 0, 0, 0.25)
@@ -1054,15 +1188,14 @@ local function build()
     win.shieldLock:SetPoint("CENTER", win.shield, "CENTER", 0, -2)
     win.shieldLock:SetTexture(MEDIA .. "Sym_Schloss")
 
-    -- Brett 3 × 3
+    -- Brett 3 × 3 oder 4 × 4 (16 Felder angelegt, win.layout zeigt die nötigen)
     local S, G, BY = 140, 8, -78          -- Feld 140, Karte darin 132
-    local bx = (W - (3 * S + 2 * G)) / 2
+    win.boardC = CreateFrame("Frame", nil, win)      -- Mitte des Bretts (für Schriftzug, Banner, Auge)
+    win.boardC:SetSize(1, 1)
     win.cells = {}
-    for k = 1, 9 do
-        local r, c = math.floor((k - 1) / 3), (k - 1) % 3
+    for k = 1, 16 do
         local slot = CreateFrame("Button", nil, win, "BackdropTemplate")
         slot:SetSize(S, S)
-        slot:SetPoint("TOPLEFT", bx + c * (S + G), BY - r * (S + G))
         slot.bg = slot:CreateTexture(nil, "BACKGROUND")
         slot.bg:SetAllPoints()
         slot.bg:SetTexture(MEDIA .. "Feld_Zelle")
@@ -1099,7 +1232,7 @@ local function build()
 
     -- Effekt-Schriftzug
     win.fx = txt(win, 32, YELL, "THICKOUTLINE")
-    win.fx:SetPoint("CENTER", win, "TOP", 0, BY - (3 * S + 2 * G) / 2)
+    win.fx:SetPoint("CENTER", win.boardC, "CENTER")
     win.fx:SetAlpha(0)
     local fxHolder = CreateFrame("Frame", nil, win)
     fxHolder:SetFrameLevel(win:GetFrameLevel() + 25)
@@ -1114,7 +1247,7 @@ local function build()
     -- Banner Sieg/Niederlage über dem Feld
     win.banner = fxHolder:CreateTexture(nil, "ARTWORK")
     win.banner:SetSize(440, 220)
-    win.banner:SetPoint("CENTER", win, "TOP", 0, BY - (3 * S + 2 * G) / 2)
+    win.banner:SetPoint("CENTER", win.boardC, "CENTER")
     win.banner:Hide()
     win.bannerAg = win.banner:CreateAnimationGroup()
     local b1 = win.bannerAg:CreateAnimation("Alpha"); b1:SetFromAlpha(0); b1:SetToAlpha(1); b1:SetDuration(0.25)
@@ -1123,7 +1256,7 @@ local function build()
     win.bannerAg:SetScript("OnFinished", function() win.banner:Hide() end)
 
     -- C'Thun: Felder zum Beschwören leuchten rot
-    for k = 1, 9 do
+    for k = 1, 16 do
         local slot = win.cells[k]
         local gl = CreateFrame("Frame", nil, slot)
         gl:SetAllPoints()
@@ -1146,7 +1279,7 @@ local function build()
     dark.bg = dark:CreateTexture(nil, "BACKGROUND"); dark.bg:SetAllPoints(); dark.bg:SetColorTexture(0, 0, 0, 0.85)
     dark.eye = dark:CreateTexture(nil, "ARTWORK")
     dark.eye:SetSize(210, 210)
-    dark.eye:SetPoint("CENTER", win, "TOP", 0, BY - (3 * S + 2 * G) / 2)
+    dark.eye:SetPoint("CENTER", win.boardC, "CENTER")
     dark.eye:SetTexture(I .. "Spell_Shadow_EvilEye")
     dark.eye:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     dark.eye:SetVertexColor(1, 0.2, 0.2)
@@ -1206,7 +1339,7 @@ local function build()
     ghost:Hide()
     win.ghost = ghost
     win.hand = { blue = {}, red = {} }
-    for i = 1, HAND do
+    for i = 1, HAND_MAX do
         local hb = cardFrame(win, HS, true)
         hb.side, hb.i = "blue", i
         lay(hb)
@@ -1232,7 +1365,7 @@ local function build()
             win.dragFrom = nil
             win.ghost:Hide()
             self:SetAlpha(1)
-            for k = 1, 9 do
+            for k = 1, CELLS do
                 local cell = win.cells[k]
                 if cell:IsVisible() and cell:IsMouseOver() then place(k) return end
             end
@@ -1253,7 +1386,7 @@ local function build()
         lay(hr)
         hr:SetScript("OnEnter", function(self)
             local id = self.slot and game and game.hand.red[self.slot]
-            if not id or not game.open then return end
+            if not id or not (game.open or id == game.legend) then return end
             self.hover = true; lay(self)
             GameTooltip:SetOwner(self, "ANCHOR_LEFT")
             cardTooltip(id)
@@ -1302,9 +1435,18 @@ local function build()
             print("|cffffd100Tavernenzauber:|r Die Anleitung ist noch nicht geladen – WoW einmal ganz beenden und neu starten (/reload reicht für neue Dateien nicht).")
         end
     end)
-    win.pvpBtn = btn("HERAUSFORDERN", 320, 146, ORANGE, function() if pvpChallenge then pvpChallenge() end end)
+    win.pvpBtn = btn("HERAUSFORDERN", 320, 146, ORANGE, function()
+        if showBossPick and showBossPick() then return end     -- eingeladene Bosse zuerst zur Auswahl
+        if pvpChallenge then pvpChallenge() end
+    end)
     win.pvpBtn:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        local n = 0
+        for _ in pairs(db.rareInvites or {}) do n = n + 1 end
+        if n > 0 then
+            GameTooltip:AddLine((n == 1 and "Einladung: 1 Boss wartet" or ("Einladungen: %d Bosse warten"):format(n))
+                .. " – im Flug herausfordern", 1, 0.82, 0.3)
+        end
         GameTooltip:AddLine("Duell gegen einen Spieler")
         GameTooltip:AddLine("Spieler ins Ziel nehmen und klicken (oder /tavernenzauber duell <Name>). "
             .. "Beide brauchen Greifzeit – Rätsel. Ihr spielt mit euren eigenen Sammlungen, ohne Beute.", 1, 1, 1, true)
@@ -1334,11 +1476,163 @@ local function build()
     rw.res = txt(rw, 12, { 1, 1, 1 }); rw.res:SetPoint("BOTTOM", 0, 18); rw.res:SetWidth(420)
     rw:Hide()
     win.reward = rw
+
+    -- Auftritt eines Bosses / Einladungssiegel: Porträt fährt groß ein, goldener Schimmer
+    local GOLD = { 1, 0.82, 0.3 }
+    local ap = CreateFrame("Frame", nil, win)
+    ap:SetAllPoints()
+    ap:SetFrameLevel(win:GetFrameLevel() + 80)
+    ap.bg = ap:CreateTexture(nil, "BACKGROUND"); ap.bg:SetAllPoints(); ap.bg:SetColorTexture(0, 0, 0, 0.7)
+    local hd = CreateFrame("Frame", nil, ap)
+    hd:SetSize(220, 220)
+    ap.holder = hd
+    ap.model = CreateFrame("PlayerModel", nil, hd)
+    ap.model:SetPoint("CENTER", 0, 10); ap.model:SetSize(170, 170)
+    ap.icon = hd:CreateTexture(nil, "ARTWORK")
+    ap.icon:SetPoint("CENTER", hd, "TOP", 0, -220 * 0.41); ap.icon:SetSize(220 * 0.7, 220 * 0.7)
+    if ap.icon.SetMask then pcall(ap.icon.SetMask, ap.icon, "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask") end
+    ap.ring = hd:CreateTexture(nil, "OVERLAY"); ap.ring:SetAllPoints()
+    ap.ring:SetTexture(MEDIA .. "Portraitrahmen"); ap.ring:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
+    ap.seal = hd:CreateTexture(nil, "OVERLAY", nil, 2); ap.seal:SetSize(150, 150); ap.seal:SetPoint("CENTER", 0, 14)
+    ap.seal:SetTexture(MEDIA .. "Siegel_Veteran")
+    ap.shine = hd:CreateTexture(nil, "OVERLAY", nil, 3); ap.shine:SetSize(260, 260); ap.shine:SetPoint("CENTER", 0, 14)
+    ap.shine:SetTexture(MEDIA .. "Holo_Funkeln"); ap.shine:SetBlendMode("ADD"); ap.shine:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
+    ap.word = txt(ap, 26, GOLD, "THICKOUTLINE"); ap.word:SetPoint("TOP", hd, "BOTTOM", 0, -8)
+    ap.sub = txt(ap, 15, { 1, 1, 1 }); ap.sub:SetPoint("TOP", ap.word, "BOTTOM", 0, -6); ap.sub:SetWidth(620)
+    ap:EnableMouse(true)
+    ap:SetScript("OnMouseDown", function() ap.t = math.max(ap.t or 0, 2.3) end)    -- Klick = schneller weg
+    ap:SetScript("OnUpdate", function(self, el)
+        self.t = (self.t or 0) + el
+        local t = self.t
+        local inn = math.min(1, t / 0.6)
+        local ease = 1 - (1 - inn) ^ 3
+        hd:SetScale(0.35 + 0.65 * ease)
+        hd:ClearAllPoints()
+        hd:SetPoint("CENTER", win.boardC, "CENTER", (1 - ease) * 420 / hd:GetScale(), 40 / hd:GetScale())
+        local fr = math.floor(t * 18) % 16                        -- goldenes Funkeln (Flipbook 4×4)
+        ap.shine:SetTexCoord((fr % 4) / 4, (fr % 4 + 1) / 4, math.floor(fr / 4) / 4, (math.floor(fr / 4) + 1) / 4)
+        local a = t < 2.6 and 1 or math.max(0, 1 - (t - 2.6) / 0.5)
+        self:SetAlpha(a)
+        if t > 3.1 then self:Hide() end
+    end)
+    ap:Hide()
+    win.appear = function(o)
+        ap.t = 0
+        ap:SetAlpha(1)
+        local hasModel = false
+        if o.npc and ap.model.SetCreature then
+            ap.model:ClearModel(); ap.model:SetCreature(o.npc)
+            if ap.model.SetPortraitZoom then ap.model:SetPortraitZoom(0.6) end
+            hasModel = true
+        end
+        ap.model:SetShown(hasModel and not o.seal)
+        ap.icon:SetTexture(I .. (o.icon or "INV_Misc_QuestionMark"))
+        ap.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        ap.icon:SetShown(o.seal or not hasModel)
+        ap.icon:SetDesaturated(o.seal and true or false)
+        ap.seal:SetShown(o.seal and true or false)
+        ap.word:SetText(o.title or "")
+        ap.sub:SetText(o.sub or "")
+        ap:Show()
+        snd(o.seal and "UI_GARRISON_MISSION_COMPLETE_ENCOUNTER_CHANCE" or "UI_LEGENDARY_LOOT_TOAST")
+        snd("RAID_WARNING")
+    end
+
+    -- Auswahl unter HERAUSFORDERN: eingeladene Bosse (Goldrahmen) + Spieler-Duell
+    local bp = CreateFrame("Frame", nil, win, "BackdropTemplate")
+    bp:SetSize(560, 420)
+    bp:SetPoint("CENTER", win.boardC, "CENTER")
+    bp:SetFrameLevel(win:GetFrameLevel() + 60)
+    bp:SetBackdrop({ bgFile = WHITE8, edgeFile = WHITE8, edgeSize = 2 })
+    bp:SetBackdropColor(0.04, 0.03, 0.02, 0.97)
+    bp:SetBackdropBorderColor(GOLD[1], GOLD[2], GOLD[3], 1)
+    bp:EnableMouse(true)
+    bp.head = txt(bp, 18, GOLD, "THICKOUTLINE"); bp.head:SetPoint("TOP", 0, -12); bp.head:SetText("HERAUSFORDERN")
+    bp.sub = txt(bp, 12, CYAN); bp.sub:SetPoint("TOP", bp.head, "BOTTOM", 0, -4)
+    bp.rows = {}
+    for i = 1, 4 do
+        local r = CreateFrame("Button", nil, bp)
+        r:SetSize(520, 64)
+        r:SetPoint("TOP", 0, -52 - (i - 1) * 70)
+        r.hl = r:CreateTexture(nil, "BACKGROUND"); r.hl:SetAllPoints(); r.hl:SetColorTexture(1, 0.82, 0.3, 0.08)
+        r:SetHighlightTexture(WHITE8); r:GetHighlightTexture():SetVertexColor(1, 0.82, 0.3, 0.15)
+        r.icon = r:CreateTexture(nil, "ARTWORK"); r.icon:SetSize(64 * 0.7, 64 * 0.7)
+        r.icon:SetPoint("CENTER", r, "TOPLEFT", 36, -64 * 0.41)
+        if r.icon.SetMask then pcall(r.icon.SetMask, r.icon, "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask") end
+        r.ring = r:CreateTexture(nil, "OVERLAY"); r.ring:SetSize(64, 64); r.ring:SetPoint("LEFT", 4, 0)
+        r.ring:SetTexture(MEDIA .. "Portraitrahmen"); r.ring:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
+        r.name = txt(r, 15, GOLD, "THICKOUTLINE"); r.name:SetPoint("TOPLEFT", 80, -10)
+        r.info = txt(r, 12, { 0.9, 0.86, 0.78 }); r.info:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -4)
+        r.info:SetJustifyH("LEFT")
+        bp.rows[i] = r
+    end
+    local function bpBtn(text, x, col, fn)
+        local bt = CreateFrame("Button", nil, bp, "BackdropTemplate")
+        bt:SetSize(220, 30); bt:SetPoint("BOTTOM", x, 14)
+        bt:SetBackdrop({ bgFile = WHITE8, edgeFile = WHITE8, edgeSize = 2 })
+        bt:SetBackdropColor(col[1] * 0.15, col[2] * 0.15, col[3] * 0.15, 0.95)
+        bt:SetBackdropBorderColor(col[1], col[2], col[3], 1)
+        local t = txt(bt, 14, col); t:SetPoint("CENTER"); t:SetText(text)
+        bt:SetHighlightTexture(WHITE8); bt:GetHighlightTexture():SetVertexColor(col[1], col[2], col[3], 0.25)
+        bt:SetScript("OnClick", fn)
+        return bt
+    end
+    bpBtn("SPIELER HERAUSFORDERN", -120, ORANGE, function() bp:Hide(); if pvpChallenge then pvpChallenge() end end)
+    bpBtn("ZURÜCK", 120, YELL, function() bp:Hide() end)
+    bp:Hide()
+    win.bossPick = bp
+
+    -- Größe je Feld: 3×3 900×640, 4×4 1150×780 (Felder bleiben 140). Mitte bleibt stehen.
+    win.dim = 0                                   -- 0 = noch nicht gesetzt (erstes layout zentriert nicht neu)
+    win.layout = function(n)
+        local w, h = (n == 4) and W4 or W3, (n == 4) and H4 or H3
+        if win.dim ~= n then
+            local cx, cy = win:GetCenter()
+            win:SetSize(w, h)
+            if cx and win.dim ~= 0 then
+                win:ClearAllPoints()
+                win:SetPoint("CENTER", UIParent, "BOTTOMLEFT", cx, cy)
+            end
+            win.dim = n
+        end
+        local cut = (1 - (h - 6) / (w - 6)) / 2
+        win.table_:SetTexCoord(0, 1, cut, 1 - cut)
+        win.rule:SetWidth(w - 40); win.msg:SetWidth(w - 40)
+        local span = n * S + (n - 1) * G
+        local bx = (w - span) / 2
+        win.boardC:ClearAllPoints()
+        win.boardC:SetPoint("CENTER", win, "TOP", 0, BY - span / 2)
+        for k = 1, 16 do
+            local slot = win.cells[k]
+            if k <= n * n then
+                local r, c = math.floor((k - 1) / n), (k - 1) % n
+                slot:ClearAllPoints()
+                slot:SetPoint("TOPLEFT", bx + c * (S + G), BY - r * (S + G))
+                slot:Show()
+            else
+                slot:Hide()
+            end
+        end
+        rw:ClearAllPoints()
+        rw:SetPoint("TOPLEFT", win.cells[1], "TOPLEFT", -14, 14)
+        rw:SetPoint("BOTTOMRIGHT", win.cells[n * n], "BOTTOMRIGHT", 14, -14)
+    end
+    win.layout(3)
 end
 
 ---------------------------------------------------------------------------
 -- Sammlung: 6 Familien × 10, darunter die Legendären und die Sonderkarte
 ---------------------------------------------------------------------------
+-- „Heute: 17 Siege · nächste Karte bei 20 · 5/8 Karten“
+local function dayText()
+    local w, n = tz.dayWins or 0, tz.dayNew or 0
+    local nx = nextCardAt(w)
+    if n >= DAY_CAP or not nx then
+        return ("Heute: %d Siege · %d/%d Karten · ab jetzt nur Splitter"):format(w, n, DAY_CAP)
+    end
+    return ("Heute: %d Siege · nächste Karte bei %d · %d/%d Karten"):format(w, nx, n, DAY_CAP)
+end
+
 local function inHand(id)
     for i, v in ipairs(tz.hand) do if v == id then return i end end
 end
@@ -1356,10 +1650,9 @@ local function paintColl()
         tz.cards[CTHUN] and "  ·  |cffcc264dC'THUN|r" or ""))
     local wins = db.duellWins or 0
     local cap = math.min(4, 2 + math.floor(wins / 5))
-    local nextIn = 5 - wins % 5
-    c.info:SetText(("|T" .. MEDIA .. "Sym_Splitter:14|t |cffffd100%d|r Splitter · Heute %d / 3 neue Karten · Siege %d · Wirt spielt bis |cff%s%s|r%s")
-        :format(tz.splinters, tz.dayNew or 0, wins, RAR_HEX[cap], RAR_NAME[cap],
-            cap < 4 and (" (nächste Stufe in " .. nextIn .. ")") or ""))
+    c.info:SetText(("|T" .. MEDIA .. "Sym_Splitter:14|t |cffffd100%d|r Splitter · %s · Wirt spielt bis |cff%s%s|r")
+        :format(tz.splinters, dayText(), RAR_HEX[cap], RAR_NAME[cap]))
+    c.wild:SetText(db.tzWild and "WILDE REGELN: |cff7fff7fAN|r" or "WILDE REGELN: |cffaaaaaaAUS|r")
     for id, f in ipairs(c.cards) do
         local card = CARDS[id]
         local have = tz.cards[id]
@@ -1388,8 +1681,39 @@ local function paintColl()
         end
     end
     c.hand:SetText(#tz.hand > 0
-        and ("Feste Hand: %d / " .. HAND .. " (Rest wird gelost) – Rechtsklick: alle raus"):format(#tz.hand)
-        or "Klick auf eine Karte: in deine feste Hand (bis " .. HAND .. "). Sonst wird gelost.")
+        and ("Feste Hand: %d / " .. HAND_MAX .. " (8. Platz nur bei 4×4, Rest wird gelost) – Rechtsklick: alle raus"):format(#tz.hand)
+        or "Klick auf eine Karte: in deine feste Hand (bis " .. HAND_MAX .. ", der 8. Platz nur bei 4×4). Sonst wird gelost.")
+end
+
+-- Gästebuch: alle Bosse als Porträts. Unbekannt = Schatten · eingeladen = Siegel · besiegt = farbig
+local function paintGuest()
+    local gb = win.coll.guest
+    local won = 0
+    for i, b in ipairs(BOSSES) do
+        local p = gb.cells[i]
+        local st = db.tzBoss[b.key] or {}
+        local invited = db.rareInvites[b.key] ~= nil
+        p.icon:SetTexture(I .. b.icon); p.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        if st.won then
+            won = won + 1
+            p.icon:SetDesaturated(false); p.icon:SetVertexColor(1, 1, 1)
+            p.ring:SetVertexColor(1, 0.82, 0.3)
+            p.name:SetText(b.name); p.name:SetTextColor(1, 0.82, 0.3)
+            p.state:SetText(("besiegt ×%d"):format(st.won))
+        elseif st.seen or invited then
+            p.icon:SetDesaturated(true); p.icon:SetVertexColor(0.6, 0.6, 0.6)
+            p.ring:SetVertexColor(0.7, 0.6, 0.4)
+            p.name:SetText(b.name); p.name:SetTextColor(0.85, 0.8, 0.7)
+            p.state:SetText(invited and "eingeladen" or "Einladung abgelaufen")
+        else
+            p.icon:SetDesaturated(true); p.icon:SetVertexColor(0.08, 0.08, 0.08)
+            p.ring:SetVertexColor(0.35, 0.35, 0.35)
+            p.name:SetText("???"); p.name:SetTextColor(0.5, 0.5, 0.5)
+            p.state:SetText(b.inst)
+        end
+        p.seal:SetShown(invited and not st.won)
+    end
+    gb.head:SetText(("GÄSTEBUCH  %d / %d besiegt"):format(won, #BOSSES))
 end
 
 local function buildColl()
@@ -1441,8 +1765,8 @@ local function buildColl()
             if b == "RightButton" then
                 wipe(tz.hand)
             elseif not tz.cards[id] then
-                if card.rarity == 5 and tz.splinters >= 40 then
-                    tz.splinters = tz.splinters - 40
+                if LEGEND_BUY[id] and tz.splinters >= LEGEND_PRICE then
+                    tz.splinters = tz.splinters - LEGEND_PRICE
                     tz.cards[id] = true
                     snd("IG_QUEST_LIST_COMPLETE")
                 end
@@ -1455,7 +1779,7 @@ local function buildColl()
             else
                 local h = inHand(id)
                 if h then table.remove(tz.hand, h)
-                elseif #tz.hand < HAND then tz.hand[#tz.hand + 1] = id end
+                elseif #tz.hand < HAND_MAX then tz.hand[#tz.hand + 1] = id end
             end
             paintColl()
         end)
@@ -1477,8 +1801,13 @@ local function buildColl()
                     1, 0.3, 0.35, true)
             elseif card.rarity == 5 then
                 cardTooltip(id)
-                GameTooltip:AddLine(("Freischalten: Klick für 40 Splitter (du hast %d)"):format(tz.splinters), 1, 0.82, 0.3, true)
-                GameTooltip:AddLine("Legendäre gibt es nie als Beute.", 0.7, 0.7, 0.7, true)
+                if LEGEND_BUY[id] then
+                    GameTooltip:AddLine(("Kaufen: Klick für %d Splitter (du hast %d)"):format(LEGEND_PRICE, tz.splinters),
+                        1, 0.82, 0.3, true)
+                else
+                    GameTooltip:AddLine("Nicht käuflich. Nur mit Glück: Manchmal hat ein Wirt im Flug (3 %) oder ein Boss (6 %) "
+                        .. "sie dabei – gewinnst du, gehört sie dir.", 1, 0.82, 0.3, true)
+                end
             else
                 GameTooltip:AddLine(("Noch nicht gesammelt (%s, %s)"):format(RAR_NAME[card.rarity], FAM_NAME[card.family]))
                 GameTooltip:AddLine("Schlag im Flug einen Wirt, der diese Familie spielt.", 1, 1, 1, true)
@@ -1491,7 +1820,97 @@ local function buildColl()
     c.hand = txt(c, 13, YELL); c.hand:SetPoint("BOTTOM", 0, 28)
     c.how = txt(c, 12, { 0.85, 0.8, 0.7 }, "")
     c.how:SetPoint("BOTTOM", 0, 8)
-    c.how:SetText("Neue Karten: im Flug gewinnen » 1 aus 3 verdeckten Karten des Wirts. Doppelte » 4 Splitter.")
+    c.how:SetText("Neue Karten: im Flug gewinnen – Kartenwahl bei Sieg 1, 2, 3 und 10, 20 … 50 des Tages (höchstens 8). "
+        .. "Sonst Splitter, Doppelte » 4 Splitter.")
+    c.how:SetWidth(W3 - 40)
+
+    -- oben rechts: Wilde Regeln (Einstellung) und Gästebuch
+    local function topBtn(pt, x, w, col, fn)
+        local bt = CreateFrame("Button", nil, c, "BackdropTemplate")
+        bt:SetSize(w, 22); bt:SetPoint(pt, x, -6)
+        bt:SetBackdrop({ bgFile = WHITE8, edgeFile = WHITE8, edgeSize = 2 })
+        bt:SetBackdropColor(col[1] * 0.15, col[2] * 0.15, col[3] * 0.15, 0.95)
+        bt:SetBackdropBorderColor(col[1], col[2], col[3], 1)
+        bt.label = txt(bt, 12, col); bt.label:SetPoint("CENTER")
+        bt:SetHighlightTexture(WHITE8); bt:GetHighlightTexture():SetVertexColor(col[1], col[2], col[3], 0.25)
+        bt:SetScript("OnClick", fn)
+        return bt
+    end
+    local wb = topBtn("TOPRIGHT", -10, 170, YELL, function()
+        db.tzWild = not db.tzWild or nil
+        snd("IG_MAINMENU_OPTION_CHECKBOX_ON")
+        paintColl()
+    end)
+    c.wild = wb.label
+    wb:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine("Wilde Regeln")
+        GameTooltip:AddLine("Normale Wirte spielen mit den Grundregeln. Mit Wilden Regeln würfelt jedes Spiel 1–2 Regeln "
+            .. "(Gleich, Kette, Verdeckt, Sturz) – Ansage beim Start. Bonus: +2 Splitter pro Sieg.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    wb:SetScript("OnLeave", GameTooltip_Hide)
+
+    -- Gästebuch (eigener Reiter über der Sammlung)
+    local gb = CreateFrame("Frame", nil, c)
+    gb:SetAllPoints()
+    gb:SetFrameLevel(c:GetFrameLevel() + 20)
+    gb.bg = gb:CreateTexture(nil, "BACKGROUND"); gb.bg:SetAllPoints(); gb.bg:SetColorTexture(0.05, 0.03, 0.02, 1)
+    gb:EnableMouse(true)
+    gb.head = txt(gb, 18, { 1, 0.82, 0.3 }, "THICKOUTLINE"); gb.head:SetPoint("TOP", 0, -10)
+    local how = txt(gb, 12, CYAN); how:SetPoint("TOP", gb.head, "BOTTOM", 0, -4)
+    how:SetText("Spiel in einer Instanz öffnen = Einladung des Bosses. Im nächsten Flug über HERAUSFORDERN.")
+    gb.cells = {}
+    local PS, COLS = 84, 7
+    for i, b in ipairs(BOSSES) do
+        local r, col2 = math.floor((i - 1) / COLS), (i - 1) % COLS
+        local p = CreateFrame("Frame", nil, gb)
+        p:SetSize(PS, PS)
+        p:SetPoint("TOP", gb, "TOP", (col2 - (COLS - 1) / 2) * 120, -78 - r * 190)
+        p.icon = p:CreateTexture(nil, "ARTWORK"); p.icon:SetSize(PS * 0.7, PS * 0.7)
+        p.icon:SetPoint("CENTER", p, "TOP", 0, -PS * 0.41)
+        if p.icon.SetMask then pcall(p.icon.SetMask, p.icon, "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask") end
+        p.ring = p:CreateTexture(nil, "OVERLAY"); p.ring:SetAllPoints(); p.ring:SetTexture(MEDIA .. "Portraitrahmen")
+        p.seal = p:CreateTexture(nil, "OVERLAY", nil, 2); p.seal:SetSize(40, 40); p.seal:SetPoint("BOTTOMRIGHT", 8, -4)
+        p.seal:SetTexture(MEDIA .. "Siegel_Veteran")
+        p.name = txt(p, 11, { 1, 1, 1 }); p.name:SetPoint("TOP", p, "BOTTOM", 0, -4); p.name:SetWidth(116)
+        p.state = txt(p, 10, { 0.75, 0.75, 0.75 }, ""); p.state:SetPoint("TOP", p.name, "BOTTOM", 0, -2); p.state:SetWidth(116)
+        p:EnableMouse(true)
+        p:SetScript("OnEnter", function(self)
+            local st = db.tzBoss[b.key] or {}
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            if st.won or st.seen or db.rareInvites[b.key] then
+                GameTooltip:AddLine(b.name, 1, 0.82, 0.3)
+                local g0 = {}
+                g0.ruleList = b.rules
+                GameTooltip:AddLine(("%s · %s · Feld %d×%d · %s"):format(b.inst, rulesName(g0), b.dim, b.dim, b.theme), 1, 1, 1, true)
+                if st.won or st.lost then
+                    GameTooltip:AddLine(("Siege %d · Niederlagen %d"):format(st.won or 0, st.lost or 0), 0.7, 0.9, 0.7)
+                end
+                if db.rareInvites[b.key] then
+                    local left = math.max(0, INVITE_DAYS * 86400 - (time() - db.rareInvites[b.key]))
+                    GameTooltip:AddLine(("Einladung gilt noch %d Tag(e)."):format(math.ceil(left / 86400)), 0.5, 1, 0.5)
+                end
+            else
+                GameTooltip:AddLine("Unbekannter Gast", 0.7, 0.7, 0.7)
+                GameTooltip:AddLine(("Öffne Tavernenzauber in: %s"):format(b.inst), 1, 1, 1, true)
+            end
+            GameTooltip:Show()
+        end)
+        p:SetScript("OnLeave", GameTooltip_Hide)
+        gb.cells[i] = p
+    end
+    gb:Hide()
+    c.guest = gb
+    local gbtn = topBtn("TOPLEFT", 10, 130, { 1, 0.82, 0.3 }, function()
+        gb:SetShown(not gb:IsShown())
+        if gb:IsShown() then paintGuest() end
+        c.guestLabel:SetText(gb:IsShown() and "KARTEN" or "GÄSTEBUCH")
+    end)
+    gbtn:SetFrameLevel(gb:GetFrameLevel() + 5)
+    wb:SetFrameLevel(gb:GetFrameLevel() + 5)
+    c.guestLabel = gbtn.label
+    c.guestLabel:SetText("GÄSTEBUCH")
     c:Hide()
     win.coll = c
 end
@@ -1506,24 +1925,25 @@ local RULES = {
     "|cffcc264dC'Thun|r (alle 9 Ahn'Qiraj-Karten gesammelt): liegen 3 deiner Ahn'Qiraj-Karten, C'Thun wählen",
     "und eine davon anklicken – sie opfern sich, C'Thun (A/A/A/A) erscheint. Einmal pro Spiel.",
     " ",
-    "|cffffd100Hausregeln|r – jeder Wirt hat eine, sie steht unter dem Feld:",
-    "•  |cffffffffGleich|r: Zwei oder mehr Kanten genau gleich wie die Nachbarn → diese drehen.",
-    "•  |cffffffffKette|r: Gedrehte Karten drehen ihrerseits schwächere Nachbarn.",
-    "•  |cffffffffSturz|r: Auch gleiche Werte drehen.    •  |cffffffffVerdeckt|r: Wirtshand verdeckt.",
+    "|cffffd100Regeln|r – normale Wirte spielen mit den Grundregeln (Hand offen). Zusatzregeln haben die Bosse,",
+    "oder du schaltest in der Sammlung |cffffffffWilde Regeln|r an (1–2 zufällige Regeln je Spiel, +2 Splitter pro Sieg):",
+    "•  |cffffffffGleich|r: Zwei oder mehr Kanten genau gleich wie die Nachbarn → diese drehen.   •  |cffffffffKette|r: Gedrehte drehen schwächere Nachbarn.",
+    "•  |cffffffffSturz|r: Auch gleiche Werte drehen.   •  |cffffffffVerdeckt|r / |cffffffffOffen|r: Hand des Gegners verdeckt / offen.",
     "|cffffd100Elementfelder|r: Feuer/Frost/Natur – passende Karte +1 auf alle Kanten, andere −1.",
-    "|cffffd100Paare|r (Kettensymbol): beide besessen und beide auf dem Feld → Bonus (Tooltip).",
-    "|cff338cffBlaue Karten|r: +1 an der Kante zu einer Karte gleicher Familie.",
+    "|cffffd100Paare|r (Kettensymbol): beide besessen und beide auf dem Feld → Bonus.   |cff338cffBlaue Karten|r: +1 zur gleichen Familie.",
     " ",
-    "|cffffd100Beute – nur im Flug|r (am Boden ist es Übung)",
-    "•  Sieg: Du ziehst 1 aus 3 verdeckten Karten des Wirts. Höchstens 3 neue Karten am Tag.",
-    "•  Doppelte und alles über 3 am Tag: 4 Splitter. 10 Splitter: Karte wird Holo.",
-    "•  40 Splitter: eine Legendäre freischalten (in der Sammlung).",
-    "•  Neustarts pro Flug: 1, ab 2 Minuten Flugzeit 2. Aufgeben zählt als Niederlage.",
-    "•  Nach jedem Duell kommt von selbst der nächste Gegner – passend zur Zone unter dir.",
+    "|cffffd100Beute – nur im Flug|r (am Boden ist es Übung). Tag = ab 4 Uhr morgens.",
+    "•  Kartenwahl (1 aus 3 verdeckten) bei Sieg 1, 2, 3 und 10, 20, 30, 40, 50 des Tages – höchstens 8 Karten. Sonst +2 Splitter.",
+    "•  Doppelte: 4 Splitter. 10 Splitter: Karte wird Holo. Legendäre kaufen (nur Onyxia, Ragnaros, König Mosh): 2500 Splitter.",
+    "•  Die anderen Legendären nur mit Glück: Hat der Wirt eine dabei (wird angesagt) und du gewinnst, gehört sie dir.",
+    "•  Neustarts pro Flug: 1, ab 2 Minuten Flugzeit 2. Aufgeben zählt als Niederlage. Danach kommt der nächste Gegner.",
     " ",
-    "|cffffd100Stufen|r  |cff9e9e9egrau|r · |cff40d959grün|r · |cff338cffblau|r · |cffb861fflila|r · |cffff8c1alegendär|r · |cffcc264duralt|r",
-    "Alle 5 Siege spielt der Wirt eine Stufe höher.",
+    "|cffffd100Bosse|r: Öffne das Spiel in einer Instanz → der Boss lädt dich ein (7 Tage). Im nächsten Flug unter",
+    "HERAUSFORDERN: feste Regeln, starke Decks, große Bosse auf 4×4 mit 8 Karten. Sieg: Kartenwahl + 50 Splitter. Gästebuch in der Sammlung.",
+    " ",
+    "|cffffd100Stufen|r  |cff9e9e9egrau|r · |cff40d959grün|r · |cff338cffblau|r · |cffb861fflila|r · |cffff8c1alegendär|r · |cffcc264duralt|r   –  alle 5 Siege spielt der Wirt eine Stufe höher.",
 }
+
 
 local function buildRules()
     local r = CreateFrame("Frame", nil, win, "BackdropTemplate")
@@ -1621,7 +2041,7 @@ refresh = function()
     if not win or not game then return end
     local b, r = score(game)
     win.score:SetText(("|cff3399ff%d|r  :  |cffff4040%d|r"):format(b, r))
-    for k = 1, 9 do
+    for k = 1, CELLS do
         local slot = win.cells[k]
         local c = game.board[k]
         local e = game.elem[k]
@@ -1636,12 +2056,12 @@ refresh = function()
     -- Hand zusammengeschoben anzeigen (gelegte Karten hinterlassen keine Lücke)
     local function slots(h)
         local s = {}
-        for i = 1, HAND do if h[i] then s[#s + 1] = i end end
+        for i = 1, HAND_MAX do if h[i] then s[#s + 1] = i end end
         return s
     end
     local sb, sr = slots(game.hand.blue), slots(game.hand.red)
     local blueHolo = game.blueHolo or tz.holo
-    for i = 1, HAND do
+    for i = 1, HAND_MAX do
         local hb = win.hand.blue[i]
         local slot = sb[i]
         local id = slot and game.hand.blue[slot]
@@ -1655,7 +2075,7 @@ refresh = function()
         local rslot = sr[i]
         local rid = rslot and game.hand.red[rslot]
         hr.slot = rslot
-        paint(hr, rid, "red", not game.open, rid and game.redHolo[rid])
+        paint(hr, rid, "red", not (game.open or (rid and rid == game.legend)), rid and game.redHolo[rid])
         if not rid then hr.hover = nil end
         win.layHand(hr)
     end
@@ -1664,26 +2084,34 @@ refresh = function()
     if game.sel and game.hand.blue[game.sel] == CTHUN and game.turn == "blue" and not game.over then
         for _, k in ipairs(summonCells(game, "blue")) do glow[k] = true end
     end
-    for k = 1, 9 do
+    for k = 1, CELLS do
         local gl = win.cells[k].glow
         if glow[k] then if not gl:IsShown() then gl:Show(); gl.ag:Play() end
         elseif gl:IsShown() then gl.ag:Stop(); gl:Hide() end
     end
-    local ri = RULES_INFO[game.rule]
     local mode = game.ranked and "|cff7fff7fIM FLUG – mit Beute|r" or "|cffff9933ÜBUNG (am Boden) – keine Beute|r"
-    local theme = WIRTE[game.wirtKey].theme
+    local theme = game.boss and BOSS[game.boss].theme or WIRTE[game.wirtKey].theme
     if game.pvp then
         mode = "|cffffd100SPIELER-DUELL – ohne Beute|r"
         theme = (game.turn == "blue" and not game.over) and "|cff7fff7fdu bist dran|r"
             or (not game.over and ("|cffff6060" .. game.wirt .. " ist dran|r") or "vorbei")
+    elseif game.boss then
+        mode = "|cffffd100BOSS – " .. BOSS[game.boss].inst .. "|r"
     end
-    win.rule:SetText(("Hausregel: |cffffffff%s|r · %s · %s"):format(ri[1], theme, mode))
-    -- Schild der Hausregel (Verdeckt = Schild „Offen“ abgedunkelt mit Schloss)
-    local sh = game.rule == "verdeckt" and "offen" or game.rule
-    win.shield:SetTexture(MEDIA .. "Schild_" .. sh:sub(1, 1):upper() .. sh:sub(2))
-    win.shield:SetVertexColor(game.rule == "verdeckt" and 0.45 or 1, game.rule == "verdeckt" and 0.45 or 1,
-        game.rule == "verdeckt" and 0.45 or 1)
-    win.shieldLock:SetShown(game.rule == "verdeckt")
+    win.rule:SetText(("%s: |cffffffff%s|r · %s · %s"):format(game.boss and "Bossregeln" or (game.wild and "Wilde Regeln" or "Regeln"),
+        rulesName(game), theme, mode))
+    -- Schild der ersten Regel (Verdeckt = Schild „Offen“ abgedunkelt mit Schloss); Grundregeln: kein Schild
+    local sh = game.ruleList and game.ruleList[1]
+    if sh then
+        local closed = sh == "verdeckt"
+        if closed then sh = "offen" end
+        win.shield:SetTexture(MEDIA .. "Schild_" .. sh:sub(1, 1):upper() .. sh:sub(2))
+        win.shield:SetVertexColor(closed and 0.45 or 1, closed and 0.45 or 1, closed and 0.45 or 1)
+        win.shield:Show()
+        win.shieldLock:SetShown(closed)
+    else
+        win.shield:Hide(); win.shieldLock:Hide()
+    end
     win.msg:SetText(game.say or "")
     if game.over then
         win.newBtn.label:SetText(game.pvp and "ZUM WIRT" or "WEITER")
@@ -1714,37 +2142,55 @@ end
 local function scheduleNext(g, sec)
     C_Timer.After(sec, function()
         if game == g and g.over and not g.picking and win and win:IsShown()
-            and not (win.coll and win.coll:IsShown()) and not (win.rules and win.rules:IsShown()) then
+            and not (win.coll and win.coll:IsShown()) and not (win.rules and win.rules:IsShown())
+            and not (win.bossPick and win.bossPick:IsShown()) then
             newGame()
         end
     end)
 end
 
--- Belohnung für Karte id (Beute aus der Wahl): neu (≤3 am Tag) oder 4 Splitter
+-- Belohnung für Karte id (Beute aus der Wahl): neu, Holo-Aufwertung oder 4 Splitter.
+-- Der Tagesdeckel (8 Wahlen) wird beim Sieg geprüft, nicht hier.
 local function grant(id, holo)
-    if not tz.cards[id] and (tz.dayNew or 0) < 3 then
+    if not tz.cards[id] then
         tz.cards[id] = true
-        tz.dayNew = (tz.dayNew or 0) + 1
         if holo then tz.holo[id] = true end
         return "new"
     end
-    if holo and tz.cards[id] and not tz.holo[id] then
+    if holo and not tz.holo[id] then
         tz.holo[id] = true
         return "holo"
     end
     tz.splinters = tz.splinters + 4
-    return tz.cards[id] and "dup" or "cap"
+    return "dup"
 end
 
-local function showReward(g)
+-- Legendäre aus der Hand des Gegners: zusätzlich, auch über dem Tagesdeckel; schon da → 200 Splitter
+local function grantLegend(id)
+    if tz.cards[id] then
+        tz.splinters = tz.splinters + LEGEND_DUP
+        return ("Legendär: „%s“ hast du schon » |cffffd100+%d Splitter|r"):format(CARDS[id][1], LEGEND_DUP)
+    end
+    tz.cards[id] = true
+    return ("|cffff8c1aLEGENDÄR: „%s“ gehört jetzt dir!|r"):format(CARDS[id][1])
+end
+
+-- opts.free = Bosswahl (zählt nicht zum Tagesdeckel), opts.pool = Kartenliste, opts.extra = Zusatzzeile
+local function showReward(g, opts)
+    opts = opts or {}
     local rw = win.reward
     g.picking = true
-    local pool = {}
-    for _, id in ipairs(g.redStart) do pool[#pool + 1] = id end
+    local pool, seen = {}, {}
+    for _, id in ipairs(opts.pool or g.redStart) do
+        if not seen[id] and id ~= g.legend and CARDS[id].rarity <= 4 then pool[#pool + 1] = id; seen[id] = true end
+    end
     local three = {}
-    for i = 1, 3 do three[i] = table.remove(pool, rnd(#pool)) end
-    rw.sub:SetText(("Heute schon %d / 3 neue Karten · Splitter: %d"):format(tz.dayNew or 0, tz.splinters))
-    rw.res:SetText("")
+    for i = 1, 3 do three[i] = (#pool > 0) and table.remove(pool, rnd(#pool)) or three[1] end
+    if not opts.free then tz.dayNew = (tz.dayNew or 0) + 1 end
+    rw.head:SetText(opts.free and "BOSS BESIEGT! WÄHLE EINE KARTE" or "SIEG! WÄHLE EINE KARTE")
+    rw.sub:SetText(opts.free and ("Bossbeute (zählt nicht zum Tagesdeckel) · Splitter: %d"):format(tz.splinters)
+        or (dayText() .. (" · Splitter: %d"):format(tz.splinters)))
+    rw.res:SetText(opts.extra or "")
     for i = 1, 3 do paint(rw.cards[i], three[i], "red", true) end
     rw.pick = function(i)
         rw.pick = nil
@@ -1757,19 +2203,18 @@ local function showReward(g)
             rw.cards[j]:SetAlpha(j == i and 1 or 0.4)
         end
         local name = CARDS[id][1]
+        local line
         if res == "new" then
-            rw.res:SetText(("Neu: %s„%s“!"):format(holo and "HOLO-Karte " or "", name))
+            line = ("Neu: %s„%s“!"):format(holo and "HOLO-Karte " or "", name)
             snd("IG_QUEST_LIST_COMPLETE")
         elseif res == "holo" then
-            rw.res:SetText(("„%s“ ist bei dir jetzt HOLO!"):format(name))
+            line = ("„%s“ ist bei dir jetzt HOLO!"):format(name)
             snd("IG_QUEST_LIST_COMPLETE")
-        elseif res == "dup" then
-            rw.res:SetText(("„%s“ hast du schon » |cffffd100+4 Splitter|r (%d)"):format(name, tz.splinters))
-            snd("LOOT_WINDOW_COIN_SOUND")
         else
-            rw.res:SetText(("3 neue Karten heute erreicht » |cffffd100+4 Splitter|r (%d)"):format(tz.splinters))
+            line = ("„%s“ hast du schon » |cffffd100+4 Splitter|r (%d)"):format(name, tz.splinters)
             snd("LOOT_WINDOW_COIN_SOUND")
         end
+        rw.res:SetText(opts.extra and (opts.extra .. "\n" .. line) or line)
         g.say = "WEITER – oder gleich geht's von selbst los."
         g.picking = false
         refresh()
@@ -1777,6 +2222,7 @@ local function showReward(g)
     end
     rw:Show()
 end
+
 
 local function banner(file)
     if not (win and win.banner) then return end
@@ -1808,20 +2254,67 @@ local function finish(g)
         refresh()
         return
     end
+    -- Boss: Einladung ist verbraucht (Sieg oder Niederlage), eigene Bilanz fürs Gästebuch
+    if g.boss then
+        local bs = BOSS[g.boss]
+        db.rareInvites[g.boss] = nil
+        local st = db.tzBoss[g.boss] or {}
+        db.tzBoss[g.boss] = st
+        st.seen = true
+        if b > r then
+            st.won = (st.won or 0) + 1
+            snd("UI_QUEST_ROLLING_FORWARD_01")
+            banner("Banner_Sieg")
+            tz.splinters = tz.splinters + 50
+            local extra = "|cffffd100+50 Splitter|r"
+            if g.legend then extra = extra .. " · " .. grantLegend(g.legend) end
+            g.say = ("%s ist besiegt! Wähle eine Karte aus seinem Deck."):format(bs.name)
+            g.picking = true
+            refresh()
+            C_Timer.After(1.8, function() if game == g then showReward(g, { free = true, pool = bs.deck, extra = extra }) end end)
+            return
+        end
+        st.lost = (st.lost or 0) + 1
+        if b < r then
+            snd("IG_QUEST_FAILED"); banner("Banner_Niederlage")
+            g.say = ("%s gewinnt %d : %d. Die Einladung ist verbraucht – hol dir eine neue in %s."):format(bs.name, r, b, bs.inst)
+        else
+            snd("IG_QUEST_LOG_ABANDON_QUEST")
+            g.say = ("Unentschieden gegen %s. Die Einladung ist verbraucht."):format(bs.name)
+        end
+        refresh()
+        scheduleNext(g, 8)
+        return
+    end
     if b > r then
         snd("UI_QUEST_ROLLING_FORWARD_01")
         if g.ranked then
             db.duellWins = (db.duellWins or 0) + 1
             db.duellSkill = math.min(1, (db.duellSkill or 0.3) + 0.08)
-            g.say = "SIEG! Wähle eine der drei verdeckten Karten."
-            g.picking = true
-            refresh()
+            TZ()                                  -- Tageswechsel um 4 Uhr
+            tz.dayWins = (tz.dayWins or 0) + 1
+            local extra = {}
+            if g.wild then
+                tz.splinters = tz.splinters + 2
+                extra[#extra + 1] = "Wilde Regeln: |cffffd100+2 Splitter|r"
+            end
+            if g.legend then extra[#extra + 1] = grantLegend(g.legend) end
             banner("Banner_Sieg")
-            C_Timer.After(1.8, function() if game == g then showReward(g) end end)
-            return
+            if CARD_WINS[tz.dayWins] and (tz.dayNew or 0) < DAY_CAP then
+                g.say = "SIEG! Wähle eine der drei verdeckten Karten."
+                g.picking = true
+                refresh()
+                local ex = #extra > 0 and table.concat(extra, " · ") or nil
+                C_Timer.After(1.8, function() if game == g then showReward(g, { extra = ex }) end end)
+                return
+            end
+            tz.splinters = tz.splinters + WIN_SPLINTERS
+            extra[#extra + 1] = ("|cffffd100+%d Splitter|r"):format(WIN_SPLINTERS)
+            g.say = "SIEG! " .. table.concat(extra, " · ") .. " · " .. dayText()
+        else
+            g.say = "Sieg! (Übung – Beute gibt es nur im Flug.)"
+            banner("Banner_Sieg")
         end
-        g.say = "Sieg! (Übung – Beute gibt es nur im Flug.)"
-        banner("Banner_Sieg")
     elseif b < r then
         snd("IG_QUEST_FAILED")
         if g.ranked then
@@ -1988,9 +2481,10 @@ place = safe(place)
 ---------------------------------------------------------------------------
 -- Neues Spiel
 ---------------------------------------------------------------------------
--- Hand des Wirts: 7 aus seinem Themendeck, etwa so stark wie deine Hand,
+-- Hand des Wirts: n Karten aus seinem Themendeck, etwa so stark wie deine Hand,
 -- begrenzt auf die Stufe (alle 5 Siege eine höher). Ein Köder, den du noch nicht hast.
-local function wirtHand(w, blue)
+local function wirtHand(w, blue, n)
+    n = n or HAND
     local wins = db.duellWins or 0
     local cap = math.min(4, 2 + math.floor(wins / 5))
     local mySum = 0
@@ -1999,7 +2493,7 @@ local function wirtHand(w, blue)
     local target = mySum * (0.86 + 0.18 * skill)
     local pool = {}
     for _, id in ipairs(w.deck) do if CARDS[id].rarity <= cap then pool[#pool + 1] = id end end
-    if #pool < HAND then pool = {} for _, id in ipairs(w.deck) do pool[#pool + 1] = id end end
+    if #pool < n then pool = {} for _, id in ipairs(w.deck) do pool[#pool + 1] = id end end
     local used, red = {}, {}
     local bait
     local miss = {}
@@ -2015,8 +2509,8 @@ local function wirtHand(w, blue)
     end
     red[1], used[bait] = bait, true
     local sum = power(bait)
-    for i = 2, HAND do
-        local want = (target - sum) / (HAND + 1 - i)
+    for i = 2, n do
+        local want = (target - sum) / (n + 1 - i)
         local bestId, bestD
         for _, id in ipairs(pool) do
             if not used[id] then
@@ -2024,65 +2518,121 @@ local function wirtHand(w, blue)
                 if not bestD or d < bestD then bestId, bestD = id, d end
             end
         end
+        if not bestId then break end
         red[i], used[bestId] = bestId, true
         sum = sum + power(bestId)
     end
     return red
 end
 
-local function playerHand()
+-- Hand des Bosses: die stärksten Karten seines Decks (zwei zufällig weggelassen), keine Anpassung an dich
+local function bossHand(b, n)
+    local ids = {}
+    for _, id in ipairs(b.deck) do ids[#ids + 1] = id end
+    table.sort(ids, function(x, y) if power(x) ~= power(y) then return power(x) > power(y) end return x < y end)
+    local take = {}
+    for i = 1, math.min(#ids, n + 2) do take[i] = ids[i] end
+    while #take > n do table.remove(take, rnd(#take)) end
+    return take
+end
+
+-- feste Hand zuerst (bei 3×3 nur die ersten 7 Plätze), Rest gelost
+local function playerHand(n)
+    n = n or HAND
     local pool, fixed, blue = {}, {}, {}
     for _, id in ipairs(tz.hand) do
-        if tz.cards[id] and not fixed[id] then fixed[id] = true; blue[#blue + 1] = id end
+        if #blue < n and tz.cards[id] and not fixed[id] then fixed[id] = true; blue[#blue + 1] = id end
     end
     for id in pairs(tz.cards) do if not fixed[id] then pool[#pool + 1] = id end end
     table.sort(pool)
-    while #blue < HAND and #pool > 0 do blue[#blue + 1] = table.remove(pool, rnd(#pool)) end
+    while #blue < n and #pool > 0 do blue[#blue + 1] = table.remove(pool, rnd(#pool)) end
     return blue
+end
+
+-- Legendäre in der Gegnerhand (ersetzt seine schwächste Karte), immer sichtbar
+local function addLegend(red, chance)
+    if math.random() >= chance then return nil end
+    local id = LEGEND_RANDOM[rnd(#LEGEND_RANDOM)]
+    local weakest = 1
+    for i, v in ipairs(red) do if power(v) < power(red[weakest]) then weakest = i end end
+    red[weakest] = id
+    return id
+end
+
+local function rollElements(n)
+    local elem, free = {}, {}
+    for k = 1, n * n do free[k] = k end
+    for _ = 1, (n == 4) and (1 + rnd(2)) or rnd(2) do          -- 3×3: 1–2, 4×4: 2–3
+        elem[table.remove(free, rnd(#free))] = ELEM_KEYS[rnd(#ELEM_KEYS)]
+    end
+    return elem
+end
+
+-- gemeinsamer Start: Fenster, Feldgröße, Gesichter, Ansage, erster Zug
+local function launch(g, faces)
+    setDim(g.dim)
+    game = g
+    local nb = 0
+    for _ in pairs(g.hand.blue) do nb = nb + 1 end
+    g.handN = nb
+    if not win then build() end
+    win.layout(g.dim)
+    win.onHandClick = safe(handClick)
+    win:Show()
+    win.reward:Hide()
+    win.bossPick:Hide()
+    for j = 1, 3 do win.reward.cards[j]:SetAlpha(1) end
+    if win.coll and win.coll:IsShown() then mod_toggleColl() end
+    if win.rules and win.rules:IsShown() then mod_toggleRules() end
+    -- Gesichter dürfen das Spiel nie aufhalten (Fehler landet trotzdem in BugSack)
+    local ok, err = pcall(faces, g)
+    if not ok then
+        g.wirt = g.wirt or "Der Wirt"
+        report(err)
+    end
+    local ring = g.boss and { 1, 0.82, 0.3 } or { 0.6 + 0.4 * RED[1], 0.6 + 0.4 * RED[2], 0.6 + 0.4 * RED[3] }
+    win.pRed.ring:SetVertexColor(ring[1], ring[2], ring[3])
+    local who = g.boss and BOSS[g.boss].name or "Der Wirt"
+    g.say = (g.turn == "blue" and "Münzwurf: Du fängst an." or ("Münzwurf: " .. who .. " fängt an."))
+    if g.ruleList[1] then
+        g.say = g.say .. (" %s |cffffffff%s|r: %s"):format(g.boss and "Bossregeln" or "Wilde Regeln", rulesName(g), rulesHelp(g))
+    else
+        g.say = g.say .. " Grundregeln."
+    end
+    if next(g.redHolo) and g.open then g.say = g.say .. " |cffffd100Holo-Karte dabei!|r" end
+    if g.legend then g.say = g.say .. (" |cffff8c1a%s hat eine legendäre Karte dabei!|r"):format(g.wirt) end
+    refresh()
+    flash(g.legend and "LEGENDÄR!" or (g.ruleList[1] and rulesName(g):upper() or "DUELL!"), g.legend and ORANGE or YELL)
 end
 
 newGame = function()
     TZ()
-    local blue = playerHand()
+    local blue = playerHand(HAND)
     local wirtKey = zoneWirt()
     local w = WIRTE[wirtKey]
-    local red = wirtHand(w, blue)
+    local red = wirtHand(w, blue, HAND)
     local redStart = {}
     for i, v in ipairs(red) do redStart[i] = v end
     local redHolo = {}
     for i, id in ipairs(redStart) do
         if math.random() < (i == 1 and 0.12 or 0.04) then redHolo[id] = true end
     end
-    -- Elementfelder: 1–2
-    local elem = {}
-    local free = { 1, 2, 3, 4, 5, 6, 7, 8, 9 }
-    for _ = 1, rnd(2) do
-        local k = table.remove(free, rnd(#free))
-        elem[k] = ELEM_KEYS[rnd(#ELEM_KEYS)]
+    local ranked = flightRec() ~= nil
+    -- Legendäre nur im Flug (3 %)
+    local legend = ranked and addLegend(red, 0.03) or nil
+    -- Grundregeln; mit „Wilde Regeln“ 1–2 zufällige
+    local list = {}
+    if db.tzWild then
+        local p = {}
+        for i, r in ipairs(WILD_POOL) do p[i] = r end
+        for _ = 1, rnd(2) do list[#list + 1] = table.remove(p, rnd(#p)) end
     end
+    local rules, open = makeRules(list, true)
     local g = { board = {}, hand = { blue = blue, red = red }, redStart = redStart, redHolo = redHolo,
-        wirtKey = wirtKey, rule = w.rule, open = w.rule ~= "verdeckt", elem = elem,
-        ranked = flightRec() ~= nil, turn = (rnd(2) == 1) and "blue" or "red" }
-    game = g
-    local ri = RULES_INFO[g.rule]
-    g.say = (g.turn == "blue" and "Münzwurf: Du fängst an." or "Münzwurf: Der Wirt fängt an.")
-        .. (" Hausregel |cffffffff%s|r: %s"):format(ri[1], ri[2])
-    if next(redHolo) and g.open then g.say = g.say .. " |cffffd100Holo-Karte dabei!|r" end
-    if not win then build() end
-    win.onHandClick = safe(handClick)
-    win:Show()
-    win.reward:Hide()
-    for j = 1, 3 do win.reward.cards[j]:SetAlpha(1) end
-    if win.coll and win.coll:IsShown() then mod_toggleColl() end
-    if win.rules and win.rules:IsShown() then mod_toggleRules() end
-    -- Gesichter dürfen das Spiel nie aufhalten (Fehler landet trotzdem in BugSack)
-    local ok, err = pcall(setFaces, g)
-    if not ok then
-        g.wirt = g.wirt or WIRTE[wirtKey].name
-        report(err)
-    end
-    refresh()
-    flash(ri[1]:upper(), YELL)
+        wirtKey = wirtKey, rules = rules, open = open, ruleList = list, wild = db.tzWild and true or nil,
+        elem = rollElements(3), dim = 3, legend = legend,
+        ranked = ranked, turn = (rnd(2) == 1) and "blue" or "red" }
+    launch(g, setFaces)
     -- einmal die Comic-Anleitung (statt der Regeln), sonst nach dem Umbau einmal die Regeln
     if not db.tzTutorialSeen and GreifzeitRaetsel.duellTutorial then
         db.duellRulesSeen = true
@@ -2091,12 +2641,11 @@ newGame = function()
         db.duellRulesSeen = true
         mod_toggleRules()
     end
-    do
-        if tz.veteranNew then
-            tz.veteranNew = nil
-            g.say = "Tavernenzauber 2.0: Alle fangen neu an. Für deine alte Sammlung: das HOLO-„Auge von C'Thun“ mit Veteranensiegel!"
-            refresh()
-        end
+    if tz.veteranNew then
+        tz.veteranNew = nil
+        g.say = "Tavernenzauber: Neustart für alle – neues Starterdeck, deine Splitter bleiben. Für deine alte Sammlung: "
+            .. "der „" .. CARDS[VET_GIFT][1] .. "“ als HOLO mit Veteranensiegel!"
+        refresh()
     end
     if tz.whisper then
         tz.whisper = nil
@@ -2107,6 +2656,119 @@ newGame = function()
     if g.turn == "red" then
         aiTurn(g, 0.9)
     end
+end
+
+-- Bossspiel (nur im Flug, mit Einladung)
+local function startBoss(key)
+    TZ()
+    local b = BOSS[key]
+    if not b then return end
+    local n = (b.dim == 4) and HAND_MAX or HAND
+    local blue = playerHand(n)
+    local red = bossHand(b, n)
+    local redStart = {}
+    for i, v in ipairs(red) do redStart[i] = v end
+    local redHolo = {}
+    for _, id in ipairs(redStart) do if math.random() < 0.15 then redHolo[id] = true end end
+    local legend = addLegend(red, 0.06)
+    local rules, open = makeRules(b.rules, false)
+    local g = { board = {}, hand = { blue = blue, red = red }, redStart = redStart, redHolo = redHolo,
+        wirtKey = "farley", boss = key, rules = rules, open = open, ruleList = b.rules,
+        elem = rollElements(b.dim), dim = b.dim, legend = legend, smart = 1,
+        ranked = true, turn = (rnd(2) == 1) and "blue" or "red" }
+    launch(g, function(gg)
+        setFace(win.pBlue, "player")
+        win.nBlue:SetText("DU")
+        setFace(win.pRed, nil, b.icon)
+        gg.wirt = b.name
+        win.nRed:SetText(b.name:upper())
+    end)
+    -- Auftritt: Porträt fährt groß ein, goldener Schimmer, eigener Ton
+    win.appear({ npc = b.npc, icon = b.icon, title = b.name:upper(),
+        sub = ("%s · %s · Feld %d×%d"):format(b.inst, rulesName(g), b.dim, b.dim) })
+    if g.turn == "red" then aiTurn(g, 3.2) end
+end
+
+-- Einladung: Spiel in einer Instanz öffnen. Erkennung über die Instanz-ID, sonst über den Namen.
+local function instanceBoss()
+    if not (IsInInstance and IsInInstance()) or not GetInstanceInfo then return nil end
+    local name, _, _, _, _, _, _, id = GetInstanceInfo()
+    if issecretvalue and (issecretvalue(name) or issecretvalue(id)) then return nil end
+    for _, b in ipairs(BOSSES) do
+        for _, i in ipairs(b.ids) do if i == id then return b, name, id end end
+    end
+    local low = type(name) == "string" and name:lower() or ""
+    for _, b in ipairs(BOSSES) do
+        for _, n in ipairs(b.names) do if low:find(n, 1, true) then return b, name, id end end
+    end
+    return nil, name, id
+end
+
+local function checkInvite()
+    local b = instanceBoss()
+    if not b then return end
+    TZ()
+    local st = db.tzBoss[b.key] or {}
+    db.tzBoss[b.key] = st
+    if db.rareInvites[b.key] then
+        if game and win then game.say = ("%s erwartet dich schon – im nächsten Flug unter HERAUSFORDERN."):format(b.name); refresh() end
+        return
+    end
+    if db.rareInviteDay[b.key] == tzDay() then return end          -- höchstens eine neue Einladung pro Boss und Tag
+    db.rareInvites[b.key] = time()
+    db.rareInviteDay[b.key] = tzDay()
+    st.seen = true
+    local text = ("%s hat von dir gehört. %s erwartet dich im nächsten Flug."):format(b.name, b.she and "Sie" or "Er")
+    print("|cffffd100Tavernenzauber:|r " .. text)
+    if win and win:IsShown() then
+        win.appear({ seal = true, icon = b.icon, title = "EINLADUNG", sub = text })
+        if game then game.say = text .. " (HERAUSFORDERN, 7 Tage gültig)"; refresh() end
+    end
+end
+
+showBossPick = function()
+    TZ()
+    local list = {}
+    for key, t in pairs(db.rareInvites) do list[#list + 1] = { key = key, t = t } end
+    if #list == 0 then return false end
+    table.sort(list, function(a, b) return a.t > b.t end)
+    local bp = win.bossPick
+    local fly = flying()
+    bp.sub:SetText(fly and "Wen forderst du heraus?" or "|cffff9933Bosse nur im Flug – am Boden geht nur das Spieler-Duell.|r")
+    for i, row in ipairs(bp.rows) do
+        local e = list[i]
+        if e then
+            local b = BOSS[e.key]
+            row.icon:SetTexture(I .. b.icon); row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            row.icon:SetDesaturated(not fly)
+            row.name:SetText(b.name)
+            local left = math.max(1, math.ceil((INVITE_DAYS * 86400 - (time() - e.t)) / 86400))
+            row.info:SetText(("%s · %s · Feld %d×%d · %s · noch %d Tag(e)"):format(b.inst,
+                rulesName({ ruleList = b.rules }), b.dim, b.dim, b.theme, left))
+            row:SetScript("OnClick", function()
+                if not flying() then
+                    bp.sub:SetText("|cffff9933Erst im Flug – dann wartet " .. b.name .. " auf dich.|r")
+                    return
+                end
+                local g0 = game
+                if g0 and not g0.over then
+                    local mine = 0
+                    for _ in pairs(g0.hand.blue) do mine = mine + 1 end
+                    if g0.pvp or mine < (g0.handN or HAND) then
+                        bp.sub:SetText("|cffff9933Erst das laufende Duell beenden (oder aufgeben).|r")
+                        return
+                    end
+                end
+                bp:Hide()
+                startBoss(e.key)
+            end)
+            row:Show()
+        else
+            row:Hide()
+        end
+    end
+    bp:Show()
+    return true
 end
 
 -- Knopf links unten: Aufgeben (im Flug begrenzt, zählt als Niederlage) / Weiter / Neues Duell
@@ -2134,8 +2796,16 @@ onNewButton = function()
             end
             fr.r = fr.r + 1
         end
-        db.duellLosses = (db.duellLosses or 0) + 1
-        db.duellSkill = math.max(0, (db.duellSkill or 0.3) - 0.1)
+        if g.boss then
+            -- Boss aufgeben: Niederlage, Einladung verbraucht
+            db.rareInvites[g.boss] = nil
+            local st = db.tzBoss[g.boss] or {}
+            db.tzBoss[g.boss] = st
+            st.lost, st.seen = (st.lost or 0) + 1, true
+        else
+            db.duellLosses = (db.duellLosses or 0) + 1
+            db.duellSkill = math.max(0, (db.duellSkill or 0.3) - 0.1)
+        end
         snd("IG_QUEST_FAILED")
     end
     newGame()
@@ -2153,6 +2823,22 @@ local function open()
     else
         win:Show(); refresh()
     end
+    -- in einer Instanz: Einladung des Bosses (Fehler dürfen das Öffnen nicht stören)
+    local ok, err = pcall(checkInvite)
+    if not ok then report(err) end
+end
+
+-- /tavernenzauber ort: Instanzname + ID, damit falsche IDs gemeldet werden können
+local function showPlace()
+    local inInst, kind = false, nil
+    if IsInInstance then inInst, kind = IsInInstance() end
+    if not inInst then
+        print("|cffffd100Tavernenzauber:|r Du bist in keiner Instanz.")
+        return
+    end
+    local b, name, id = instanceBoss()
+    print(("|cffffd100Tavernenzauber:|r Instanz „%s“ · ID %s · Typ %s · Boss: %s"):format(tostring(name), tostring(id),
+        tostring(kind), b and b.name or "|cffff6060keiner zugeordnet|r"))
 end
 
 ---------------------------------------------------------------------------
@@ -2197,7 +2883,7 @@ local function decHand(s)
 end
 local function encElem(elem)
     local t = {}
-    for k = 1, 9 do if elem[k] then t[#t + 1] = k .. elem[k]:sub(1, 2) end end
+    for k = 1, CELLS do if elem[k] then t[#t + 1] = k .. elem[k]:sub(1, 2) end end
     return table.concat(t, ",")
 end
 local function decElem(s)
@@ -2217,8 +2903,10 @@ end
 local function startPvp(o)
     TZ()
     local g = { board = {}, hand = { blue = o.mine, red = o.theirs }, redStart = {}, redHolo = o.theirHolo,
-        blueHolo = o.myHolo, wirtKey = "farley", rule = o.rule, open = o.rule ~= "verdeckt", elem = o.elem,
+        blueHolo = o.myHolo, wirtKey = "farley", ruleList = { o.rule }, elem = o.elem, dim = 3,
         ranked = false, turn = o.iStart and "blue" or "red", wirt = o.foeShort }
+    g.rules, g.open = makeRules(g.ruleList, true)
+    setDim(3)
     local nr = 0
     g.pvp = {
         foe = o.foe, nonce = o.nonce,
@@ -2230,6 +2918,9 @@ local function startPvp(o)
     win.onHandClick = safe(handClick)
     win:Show()
     win.reward:Hide()
+    win.layout(3)
+    win.bossPick:Hide()
+    win.pRed.ring:SetVertexColor(0.6 + 0.4 * RED[1], 0.6 + 0.4 * RED[2], 0.6 + 0.4 * RED[3])
     if win.coll and win.coll:IsShown() then mod_toggleColl() end
     if win.rules and win.rules:IsShown() then mod_toggleRules() end
     -- Gesichter
@@ -2239,9 +2930,8 @@ local function startPvp(o)
     if tn and tn == o.foeShort then setFace(win.pRed, "target")
     else setFace(win.pRed, nil, "Achievement_PVP_A_01") end
     win.nRed:SetText(o.foeShort:upper())
-    local ri = RULES_INFO[g.rule]
     g.say = (g.turn == "blue" and "Spieler-Duell gegen %s – du fängst an." or "Spieler-Duell gegen %s – %s fängt an.")
-        :format(o.foeShort, o.foeShort) .. (" Hausregel |cffffffff%s|r: %s"):format(ri[1], ri[2])
+        :format(o.foeShort, o.foeShort) .. (" Regel |cffffffff%s|r: %s"):format(rulesName(g), rulesHelp(g))
     refresh()
     flash("DUELL!", ORANGE)
     snd("READY_CHECK")
@@ -2509,13 +3199,17 @@ SlashCmdList.TAVERNENZAUBER = function(msg)
     if low:find("^%s*modelle") then showModels()
     elseif low:find("^%s*modell%s+") then capture(msg:match("^%s*%S+%s+(.+)$"))
     elseif low:find("^%s*ohne") then listMissing()
+    elseif low:find("^%s*ort") then showPlace()
+    elseif low:find("^%s*wild") then
+        TZ(); db.tzWild = not db.tzWild or nil
+        say("Wilde Regeln: " .. (db.tzWild and "AN (1–2 zufällige Regeln je Spiel, +2 Splitter pro Sieg)" or "AUS (Grundregeln)"))
     elseif low:find("^%s*duell") then pvpChallenge(msg:match("^%s*%S+%s+(%S+)"))
     elseif low:find("^%s*tutorial") or low:find("^%s*anleitung") then
         if GreifzeitRaetsel.duellTutorial then GreifzeitRaetsel.duellTutorial() end
     elseif low:find("^%s*hilfe") then
         say("/tavernenzauber – Spiel · modelle – Figuren prüfen · modell <Karte> – Figur vom Ziel übernehmen"
             .. " (modell <Karte> - = entfernen) · ohne – Karten ohne Figur · duell <Name> – Spieler herausfordern"
-            .. " · anleitung – Comic-Anleitung")
+            .. " · anleitung – Comic-Anleitung · wild – Wilde Regeln an/aus · ort – Instanzname und ID")
     else open() end
 end
 -- für die Tests
@@ -2526,6 +3220,10 @@ GreifzeitRaetsel.duellTest = {
     game = function() return game end, finish = finish, place = function(k) place(k) end,
     doMove = function(...) return doMove(...) end, handClick = handClick, summonCells = summonCells,
     canMove = canMove, HAND = HAND, CTHUN = CTHUN, QIRAJI = QIRAJI, PAIR_OF = PAIR_OF,
+    BOSSES = BOSSES, BOSS = BOSS, startBoss = startBoss, checkInvite = checkInvite, showBossPick = function() return showBossPick() end,
+    setDim = setDim, dim = function() return DIM, CELLS end, grantLegend = grantLegend, dayText = dayText, tzDay = tzDay,
+    LEGEND_BUY = LEGEND_BUY, LEGEND_RANDOM = LEGEND_RANDOM, VET_GIFT = VET_GIFT, open = function() open() end,
+    neighbor = neighbor, makeRules = makeRules, playerHand = playerHand, bossHand = bossHand,
     win = function() return win end,
 }
 -- für die Comic-Anleitung (DuellTutorial.lua)

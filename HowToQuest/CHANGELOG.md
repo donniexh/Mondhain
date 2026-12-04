@@ -1,6 +1,6 @@
 # How to Quest – Änderungen
 
-## Nächster Patch
+## 0.13.1 (Paket v1.56)
 - Navi-Fenster: verschwand beim Größe-Ziehen (kein Rundreise → ausgeblendet) – behoben; Breite höchstens 520; Rechtsklick auf den Ziehgriff setzt Breite und Höhe zurück (Ben 03.12.)
 
 ## 0.13.0 (Paket v1.50)

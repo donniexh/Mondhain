@@ -52,9 +52,7 @@ Ben (Projektleiter) entwickelt mit Claude (Fachmann) WoW-Addons für **WoW Forev
 ## Offene Punkte
 
 - **Tavernenzauber 2.0** – Spezifikation: `docs/Tavernenzauber-2.0.md`.
-- **Noch nicht veröffentlicht (steckt schon in `HowToQuest/Tour.lua` + CHANGELOG dieser Übergabe):** How to Quest – Navi-Fenster
-  verschwand beim Größe-Ziehen; Breite begrenzt; Rechtsklick auf den Ziehgriff setzt
-  die Größe zurück. Beim nächsten Release mitnehmen.
+- **Tavernenzauber Signaturkarten:** Vorschlag `docs/Tavernenzauber-Signaturkarten-Vorschlag.md` – erst nach Bens Entscheidung einbauen. „Paket 3“ (Händler, Booster) liegt nicht im Repo.
 - Lagerfeuer-Knopf (Mondhain/Modules/CampSit.lua) beobachten: Protokoll per
   `/mh lagerfeuer` bzw. in den SavedVariables.
 - Gruppen-Auren im Schlachtzug testen; Schamane/Priester-Artefakte;

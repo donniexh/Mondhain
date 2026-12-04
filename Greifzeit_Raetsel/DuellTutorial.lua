@@ -148,8 +148,9 @@ local PAGES = {
         end,
     },
     {
-        title = "KAPITEL 5 · JEDER WIRT HAT 'NE MACKE", who = FARLEY,
-        text = "Die |cff8b1a1aHausregel|r steht unter dem Spielfeld:\n\n"
+        title = "KAPITEL 5 · REGELN MIT MACKEN", who = FARLEY,
+        text = "Wir Wirte spielen nach Grundregeln. |cff8b1a1aBosse|r bringen eigene mit – oder du schaltest "
+            .. "|cff8b1a1aWilde Regeln|r an (Sammlung):\n\n"
             .. "GLEICH – zwei Kanten exakt gleich wie die Nachbarn? Beide drehen.\n"
             .. "KETTE – Umgedrehte drehen weiter. Domino!\n"
             .. "STURZ – auch gleiche Zahlen drehen.\n"
@@ -198,7 +199,7 @@ local PAGES = {
     {
         title = "KAPITEL 7 · BEUTE GIBT'S NUR IN DER LUFT", who = FARLEY,
         text = "Am Boden ist alles nur |cff8b1a1aÜbung|r.\n\nIm Greifenflug wird's ernst: Gewinnst du, ziehst du "
-            .. "1 von 3 verdeckten Karten des Wirts. Höchstens 3 neue am Tag.\n\n"
+            .. "1 von 3 verdeckten Karten – bei Sieg 1, 2, 3 und 10, 20 … 50 des Tages. Sonst Splitter.\n\n"
             .. "Doppelte werden |cff8b1a1aSplitter|r. 10 Splitter = deine Karte wird HOLO und lebendig!",
         art = function(a)
             for i = 1, 3 do
@@ -219,7 +220,7 @@ local PAGES = {
         title = "KAPITEL 8 · DEINE SAMMLUNG", who = FARLEY,
         text = "Unter |cff8b1a1aSAMMLUNG|r siehst du alle Karten, nach Familien sortiert.\n\n"
             .. "Klick = die Karte kommt fest in deine Hand.\nUmschalt-Klick = Holo für 10 Splitter.\n\n"
-            .. "|cffb35900Legendäre|r gibt's nie als Beute – die schaltest du für 40 Splitter frei.",
+            .. "|cffb35900Legendäre|r: Onyxia, Ragnaros und König Mosh für 2500 Splitter. Die anderen nur mit Glück – wenn ein Wirt eine dabeihat.",
         art = function(a)
             local ids = { 2, 4, 5, 7, 9, 11, 14, 17, 19, 61, 62, 63 }
             for i, id in ipairs(ids) do
