@@ -2,7 +2,8 @@
 --
 -- Zählt mit, was du zwischen zwei Rasten am Lagerfeuer erlebst: Gegner, Tode,
 -- Häuten, Kräuter, Erz, Angeln, Quests, Gold, Wegstrecke, Flugzeit, Stufen.
--- Setzt du dich ans Feuer (Buff „Einladendes Lagerfeuer“ 1229739), erzählt dein
+-- Legst du dich am Feuer in den Schlafsack (Buff „Ausruhen“ 1331671 – Ben 05.12.:
+-- am Lagerfeuer liegen alle im Schlafsack, gesessen wird kaum), erzählt dein
 -- Charakter manchmal per Emote davon – alle in der Nähe sehen es. Danach beginnt
 -- die nächste Etappe bei null.
 --
@@ -12,7 +13,7 @@
 -- /lagerfeuer chance N Wahrscheinlichkeit in Prozent (Standard 35)
 
 local ADDON = ...
-local SIT_BUFF = 1229739
+local SIT_BUFF = 1331671     -- Ausruhen im Schlafsack (nur dieser Buff)
 local COOLDOWN = 600            -- höchstens alle 10 Minuten ein Spruch
 local isSecret = issecretvalue or function() return false end
 
@@ -143,7 +144,7 @@ end
 ---------------------------------------------------------------------------
 -- Am Feuer
 ---------------------------------------------------------------------------
-local sitting = false
+local sitting = nil             -- nil = noch nicht geprüft (beim Einloggen im Schlafsack kein Spruch)
 local function onRest()
     local leg = cdb.leg
     local text = line(leg)
@@ -161,8 +162,9 @@ local function checkSit()
     local fn = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID
     if not fn then return end
     local ok, d = pcall(fn, SIT_BUFF)
-    local now = ok and d ~= nil
-    if now and not sitting then onRest() end
+    if not ok then return end                       -- unlesbar: Stand halten
+    local now = d ~= nil
+    if now and sitting == false then onRest() end
     sitting = now
 end
 

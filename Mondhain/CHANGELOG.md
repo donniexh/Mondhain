@@ -25,8 +25,9 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
-## Paket v1.59 (Mondhain 0.69.9) – in Arbeit
+## Paket v1.59 (Mondhain 0.69.9, Lagerfeuergeschichten 0.2.0) – in Arbeit
 - Lagerfeuer-Knopf endlich verschiebbar: beim Aufbau stand ein falscher Befehl (Blink-Animation) – der Aufbau brach ab, bevor die Schablone angelegt und der Knopf versteckt wurde (deshalb stand er im Bearbeitungsmodus fest und blieb auch ohne Feuer sichtbar, seit 03.12.); Schablone wird jetzt als Erstes angelegt (Ben 05.12.)
+- Lagerfeuergeschichten 0.2.0: Spruch kommt jetzt beim Hinlegen in den Schlafsack (Buff „Ausruhen“, Zauber-ID 1331671 – nur dieser Buff) statt beim Hinsetzen: am Lagerfeuer liegen alle im Schlafsack, gesessen wird kaum; wer beim Einloggen schon im Schlafsack liegt, bekommt keinen Spruch; unlesbarer Buff zählt nicht als Aufstehen (Ben 05.12.)
 
 ## Paket v1.58 (Mondhain 0.69.8, Multibox 0.8.3, Greifzeit – Rätsel 0.13.0)
 - Buff-Knopf eigenständig in Mondhain (Modules/BuffButton.lua), nicht mehr an die Multibox gekoppelt: läuft auch ohne Multibox, Einstellungen je Charakter; beim ersten Start werden Buff-Liste, Platz, Größe und Taste aus der Multibox übernommen, der Knopf ist dabei immer an; Mondhain-Menü › Stärkungen: zeigen, „Buffs verteilen …“, Bildmitte; Multibox-Taste 4 holt ihr Ziel jetzt beim Mondhain-Knopf (gleiche Liste), im Multibox-Fenster öffnet „Buffs festlegen (Mondhain) …“ das Mondhain-Fenster, /mbx buff holt den Mondhain-Knopf; Update braucht einen Neustart des Spiels (neue Datei) (Ben 04.12.)

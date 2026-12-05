@@ -2,7 +2,7 @@
 ## Title: Lagerfeuergeschichten
 ## Notes: Zählt mit, was du zwischen zwei Lagerfeuern erlebst – und manchmal erzählt dein Charakter am Feuer davon.
 ## Author: Ben
-## Version: 0.1.0
+## Version: 0.2.0
 ## SavedVariables: LagerfeuerDB
 ## SavedVariablesPerCharacter: LagerfeuerCharDB
 ## IconTexture: Interface\Icons\Spell_Fire_Fire
