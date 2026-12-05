@@ -129,6 +129,7 @@ local function build()
     local p = db.point
     h:SetPoint(p[1], UIParent, p[3], p[4], p[5])
     mod.holder = h
+    if ns.MakeMovable then ns.MakeMovable(h, db, "Lagerfeuer-Knopf") end
     btn:SetPoint("CENTER", h, "CENTER", 0, 0)
     hooksecurefunc(h, "SetScale", function(_, sc) if not InCombatLockdown() then btn:SetScale(sc or 1) end end)
     btn:RegisterForClicks("AnyUp", "AnyDown")
@@ -168,7 +169,7 @@ local function build()
     local ag = glow:CreateAnimationGroup()
     local a1 = ag:CreateAnimation("Alpha"); a1:SetFromAlpha(0); a1:SetToAlpha(1); a1:SetDuration(0.25); a1:SetOrder(1)
     local a2 = ag:CreateAnimation("Alpha"); a2:SetFromAlpha(1); a2:SetToAlpha(0); a2:SetDuration(0.6); a2:SetOrder(2)
-    ag:SetLoopingType("NONE")
+    ag:SetLooping("NONE")
     btn.flash = ag
     btn:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -185,7 +186,6 @@ local function build()
         if not InCombatLockdown() then self:Hide() end
     end)
     btn:Hide()
-    if ns.MakeMovable then ns.MakeMovable(h, db, "Lagerfeuer-Knopf") end
     if db.scale then btn:SetScale(db.scale) end
     -- Umschalt + Ziehen am Knopf geht weiterhin (schiebt den Halter)
     h:SetMovable(true)
