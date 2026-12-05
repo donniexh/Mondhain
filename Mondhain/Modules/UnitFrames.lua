@@ -916,7 +916,9 @@ function mod.BuildTargetMarkers(f)
         local bt = CreateFrame("Button", nil, row, "SecureActionButtonTemplate, BackdropTemplate")
         bt:SetSize(MS, MS)
         bt:SetPoint("LEFT", (i - 1) * (MS + MG), 0)
-        bt:RegisterForClicks(down and "AnyDown" or "AnyUp")
+        -- Ben 05.12.: beides registrieren + Attribut setzen (sonst nach dem Patch tot)
+        bt:RegisterForClicks("AnyUp", "AnyDown")
+        bt:SetAttribute("useOnKeyDown", down and true or false)
         bt:SetAttribute("type", "macro")
         bt:SetAttribute("macrotext", "/tm " .. m)
         bt:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 2 })
@@ -954,6 +956,11 @@ function mod.BuildTargetMarkers(f)
             end
         end
     end
+    ns.RegisterEvent("CVAR_UPDATE", function()
+        if InCombatLockdown() then return end
+        local d = GetCVarBool and GetCVarBool("ActionButtonUseKeyDown") or false
+        for _, bt in ipairs(row.btn) do bt:SetAttribute("useOnKeyDown", d) end
+    end)
     ns.RegisterEvent("RAID_TARGET_UPDATE", light)
     ns.RegisterEvent("PLAYER_TARGET_CHANGED", light)
     f.mhMarks = row

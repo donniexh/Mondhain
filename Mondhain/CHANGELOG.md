@@ -27,6 +27,7 @@
 
 ## Paket v1.59 (Mondhain 0.69.9, Lagerfeuergeschichten 0.2.0) – in Arbeit
 - Lagerfeuer-Knopf endlich verschiebbar: beim Aufbau stand ein falscher Befehl (Blink-Animation) – der Aufbau brach ab, bevor die Schablone angelegt und der Knopf versteckt wurde (deshalb stand er im Bearbeitungsmodus fest und blieb auch ohne Feuer sichtbar, seit 03.12.); Schablone wird jetzt als Erstes angelegt (Ben 05.12.)
+- Markieren ging nicht mehr (Schnell-Markierung am Ziel und Schlachtzugleiste): die Knöpfe hörten nur auf Drücken ODER Loslassen, ohne dem Spiel zu sagen, welches gilt – passte die Annahme des Spiels nicht, passierte beim Klick nichts. Jetzt beides registriert und „auf Drücken auslösen“ ausdrücklich gesetzt (wie bei Buff-Knopf und Aktionsleisten), folgt auch einer Änderung der Einstellung (Ben 05.12.)
 - Lagerfeuergeschichten 0.2.0: Spruch kommt jetzt beim Hinlegen in den Schlafsack (Buff „Ausruhen“, Zauber-ID 1331671 – nur dieser Buff) statt beim Hinsetzen: am Lagerfeuer liegen alle im Schlafsack, gesessen wird kaum; wer beim Einloggen schon im Schlafsack liegt, bekommt keinen Spruch; unlesbarer Buff zählt nicht als Aufstehen (Ben 05.12.)
 
 ## Paket v1.58 (Mondhain 0.69.8, Multibox 0.8.3, Greifzeit – Rätsel 0.13.0)

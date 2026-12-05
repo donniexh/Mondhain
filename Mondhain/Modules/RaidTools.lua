@@ -69,10 +69,22 @@ end
 -- Ben 28.11. 20:14: weder Klick noch Umschalt+Klick taten etwas. Ursache: sichere
 -- Knöpfe lösen bei „Beim Drücken auslösen“ nur auf Druck aus, wir hörten aufs
 -- Loslassen. Jetzt passend zur Einstellung, und alles über Makros (/tm, /wm, /cwm)
+-- Ben 05.12.: Markieren ging nach dem Patch nicht mehr – das Spiel entscheidet über das
+-- Attribut useOnKeyDown, ob Drücken oder Loslassen zählt; fehlte es, passte die Annahme
+-- nicht zu unserer Registrierung. Jetzt beides registrieren und das Attribut setzen
+-- (wie Buff-Knopf und Aktionsleisten) – es löst genau einmal aus.
+local clickButtons = {}
 local function clickMode(b)
-    local down = GetCVarBool and GetCVarBool("ActionButtonUseKeyDown")
-    b:RegisterForClicks(down and "AnyDown" or "AnyUp")
+    local down = GetCVarBool and GetCVarBool("ActionButtonUseKeyDown") or false
+    b:RegisterForClicks("AnyUp", "AnyDown")
+    b:SetAttribute("useOnKeyDown", down)
+    clickButtons[#clickButtons + 1] = b
 end
+ns.RegisterEvent("CVAR_UPDATE", function()
+    if InCombatLockdown() then return end
+    local down = GetCVarBool and GetCVarBool("ActionButtonUseKeyDown") or false
+    for _, b in ipairs(clickButtons) do b:SetAttribute("useOnKeyDown", down) end
+end)
 
 local function markerButton(parent, i, size)
     local b = CreateFrame("Button", nil, parent, "SecureActionButtonTemplate, BackdropTemplate")
