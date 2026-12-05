@@ -547,7 +547,7 @@ local function layoutInner(f)
         local fr = it.f
         if fr:IsShown() then
             st.shown = st.shown + 1
-            local want = (it.debuff and c.debuffs ~= false) or (not it.debuff and c.buffs ~= false)
+            local want = (it.debuff and c.debuffs ~= false and not ns.TargetDebuffs) or (not it.debuff and c.buffs ~= false)
             if want and (c.onlyMine and it.debuff or (c.enemyDispel and enemy and not it.debuff)) then
                 local d = blizzAuraData(fr)          -- nur prüfbar, wenn lesbar
                 if d then
@@ -639,7 +639,7 @@ ownAuras = function(f)
     local enemy = false
     pcall(function() enemy = UnitCanAttack("player", u) and true or false end)
     local passes = {}
-    if c.debuffs ~= false then passes[#passes + 1] = c.onlyMine and "HARMFUL|PLAYER" or "HARMFUL" end
+    if c.debuffs ~= false and not (ns.TargetDebuffs and u == "target") then passes[#passes + 1] = c.onlyMine and "HARMFUL|PLAYER" or "HARMFUL" end
     if c.buffs ~= false then passes[#passes + 1] = "HELPFUL" end
     local n = 0
     for _, filter in ipairs(passes) do

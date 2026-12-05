@@ -128,6 +128,32 @@ local function duration(t, also, spellID)
     return (also and t.alsoDur) or t.dur or 10
 end
 
+-- Ben 05.12.: Einzel- und Gruppenversion zählen gegenseitig (Gabe ↔ Mal der Wildnis usw.)
+local SAME_FAMILIES = {
+    { { 1126, 5232, 6756, 5234, 8907, 9884, 9885, 26990 }, { 21849, 21850, 26991 } },     -- Mal / Gabe der Wildnis
+    { { 1243, 1244, 1245, 2791, 10937, 10938, 25389 }, { 21562, 21564, 25392 } },         -- Seelenstärke / Gebet
+    { { 1459, 1460, 1461, 10156, 10157, 27126 }, { 23028, 27127 } },                      -- Arkane Intelligenz / Brillanz
+    { { 14752, 14818, 14819, 27841, 25312 }, { 27681, 32999 } },                          -- Göttlicher Willen / Gebet der Willenskraft
+    { { 976, 10957, 10958, 25433 }, { 27683, 39374 } },                                   -- Schattenschutz / Gebet
+}
+local function addFamilies(t)
+    t.alsoIDs = {}
+    for _, fam in ipairs(SAME_FAMILIES) do
+        local namesA, namesB = {}, {}
+        for _, id in ipairs(fam[1]) do local n = spellName(id); if n then namesA[n] = true end end
+        for _, id in ipairs(fam[2]) do local n = spellName(id); if n then namesB[n] = true end end
+        for k = 1, 2 do
+            local mine, other = k == 1 and namesA or namesB, k == 1 and namesB or namesA
+            local hit = false
+            for n in pairs(t.names) do if mine[n] then hit = true end end
+            if hit then
+                for n in pairs(other) do if not t.names[n] then t.alsoNames[n] = true end end
+                for _, id in ipairs(fam[k == 1 and 2 or 1]) do t.alsoIDs[#t.alsoIDs + 1] = id end
+            end
+        end
+    end
+end
+
 -- Eintrag mit Namen/Symbol versorgen
 local function resolve(t)
     t.names = {}
@@ -159,6 +185,8 @@ local function resolve(t)
     end
     t.name = t.name or t.label or t.id
     t.icon = t.icon or (db.icons and db.icons[t.id]) or 134400
+    if t.kind == "buff" then addFamilies(t) end
+    t.mhIDs, t.mhIDsN = nil, nil
 end
 
 local function rebuildNames()
@@ -242,7 +270,7 @@ local function readAuras(unit, filter)
             found[name] = { exp = clean(exp) or 0, dur = clean(dur) or 0, icon = clean(icon) }
         end
     end
-    if not readable and InCombatLockdown() then return nil end
+    if not readable and ns.Restricted() then return nil end
     return found
 end
 
@@ -256,6 +284,8 @@ local function auraIDs(t)
     if t.mhIDs and (t.mhIDsN or 0) > 0 then return t.mhIDs end
     local ids, n = t.mhIDs or {}, 0
     if t.spellID then ids[t.spellID] = true end
+    for _, id in ipairs(t.also or {}) do ids[id] = true end
+    for _, id in ipairs(t.alsoIDs or {}) do ids[id] = true end
     for name in pairs(t.names or {}) do
         for _, id in ipairs(KNOWN_IDS[name] or {}) do ids[id] = true end
         if not InCombatLockdown() and C_Spell and C_Spell.GetSpellInfo then
@@ -281,7 +311,10 @@ local function auraByName(t)
     end
     if not f then return nil end
     local unknown = false
-    for n in pairs(t.names) do
+    local ask = {}
+    for n in pairs(t.names) do ask[n] = true end
+    for n in pairs(t.alsoNames or {}) do ask[n] = true end
+    for n in pairs(ask) do
         local ok, d = pcall(f, "player", n, "HELPFUL")
         if not ok then unknown = true
         elseif d then
@@ -337,8 +370,11 @@ local timers = {}   -- debuff: [Zielschlüssel][id] = { exp, dur }
 local function update()
     local now = GetTime()
     local early = now - loginAt < 8
+    -- Ben 05.12.: beim Boss-Pull (und 3 s danach) nie „fehlt“ aus einer leeren Liste schließen
+    if ns.Restricted() then mod.restrictedAt = now end
+    local careful = mod.restrictedAt and now - mod.restrictedAt < 3
     local me = (not early) and readAuras("player", "HELPFUL") or nil
-    if me and next(me) == nil and InCombatLockdown() then me = nil end
+    if me and next(me) == nil and careful then me = nil end
     local tk = targetKey()
     local tgt = tk and readAuras("target", "HARMFUL|PLAYER") or nil
     for _, t in ipairs(db.list) do
@@ -359,7 +395,7 @@ local function update()
                     st.dur = (hit.dur and hit.dur > 0) and hit.dur or st.dur
                     if hit.dur and hit.dur > 0 then db.learned[t.id .. (also and "_also" or "")] = hit.dur end
                     if hit.icon and t.custom then db.icons[t.id] = hit.icon; t.icon = hit.icon end
-                elseif InCombatLockdown() or trustTimer then
+                elseif careful or trustTimer then
                     if st.present and st.expires and st.expires > 0 and st.expires <= now then st.present = false end
                 else
                     st.present, st.expires = false, nil

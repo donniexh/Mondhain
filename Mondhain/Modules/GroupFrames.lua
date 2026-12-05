@@ -379,14 +379,34 @@ local function spellName(d)
     end
     return d.name
 end
+local function familyNames(d)
+    if d.famNames and #d.famNames > 0 then return d.famNames end
+    local out, seen = {}, {}
+    local function add(id)
+        if not C_Spell or not C_Spell.GetSpellName then return end
+        local ok, v = pcall(C_Spell.GetSpellName, id)
+        if ok and v and not isSecret(v) and not seen[v] then seen[v] = true; out[#out + 1] = v end
+    end
+    add(d.id)
+    for _, x in ipairs(d.inc or {}) do add(x) end
+    d.famNames = out
+    if #out == 0 then local nm = spellName(d); if nm then return { nm } end end
+    return out
+end
 local function safeBool(fn, u)
     local ok, v = pcall(fn, u)
     if not ok or isSecret(v) then return nil end
     return v
 end
+local restrictedAt
 function mod.Missing(b, u)
     local _, list = watchList()
     if b.missUnit ~= u then b.miss, b.missUnit = {}, u end
+    -- Ben 05.12.: beim Boss-Pull ist die Liste gesperrt (vor InCombatLockdown) – dann
+    -- und 3 s danach nur „ist da“ übernehmen, nie „fehlt“ neu melden
+    local now = GetTime()
+    if ns.Restricted() then restrictedAt = now end
+    local careful = restrictedAt and now - restrictedAt < 3
     for _, d in ipairs(list or {}) do
         if d.missing then
             local key = "m" .. d.key
@@ -396,21 +416,29 @@ function mod.Missing(b, u)
             local has = b.miss[key]
             if not known or not alive then
                 has = true
-            elseif not InCombatLockdown() then
+            elseif not careful then
                 local ids = { [d.id] = true }
                 for _, x in ipairs(d.inc or {}) do ids[x] = true end
-                has = false
+                local found, unknown, count = false, false, 0
                 ns.ForEachAura(u, "HELPFUL", function(data)
+                    count = count + 1
                     local id = data.spellId
-                    if id ~= nil and not isSecret(id) and ids[id] then has = true end
+                    if id == nil or isSecret(id) then unknown = true
+                    elseif ids[id] then found = true end
                 end)
+                if found then has = true
+                elseif not unknown then has = false end    -- unbekannt: letzter Stand bleibt
             else
-                local byName, nm = C_UnitAuras and C_UnitAuras.GetAuraDataBySpellName, spellName(d)
-                if byName and nm then
-                    local ok, data = pcall(byName, u, nm, "HELPFUL")
-                    if ok and data then has = true end
+                -- im Kampf: nach Namen fragen – Einzel- und Gruppenversion (Gabe der Wildnis)
+                local byName = C_UnitAuras and C_UnitAuras.GetAuraDataBySpellName
+                if byName then
+                    for _, nm in ipairs(familyNames(d)) do
+                        local ok, data = pcall(byName, u, nm, "HELPFUL")
+                        if ok and data then has = true break end
+                    end
                 end
             end
+            if has == nil then has = true end              -- nie gesehen und nicht lesbar: nicht warnen
             b.miss[key] = has
             local f = b.ind and b.ind[key]
             if not has then

@@ -43,6 +43,7 @@ Modules\Loot.lua
 Modules\Tracker.lua
 Modules\BlizzardFrames.lua
 Modules\BuffButton.lua
+Modules\TargetDebuffs.lua
 Modules\Options.lua
 Modules\MinimapButton.lua
 Modules\ButtonBag.lua

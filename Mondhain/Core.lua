@@ -1182,6 +1182,39 @@ end
 -- Geheime Werte (Midnight-Regeln) erkennen, ohne sie zu vergleichen
 ns.isSecret = issecretvalue or function() return false end
 
+-- Ben 05.12.: Beim Boss-Pull sperrt Forever die Auren schon („Encounter“), bevor der
+-- Kampf zählt. Dann sind Auren-Listen leer/geheim – das heißt NICHT „Buff fehlt“.
+-- Alle „fehlt“-Prüfungen fragen deshalb hier statt nur InCombatLockdown().
+local RESTRICT_KEYS = { "Combat", "Encounter", "ChallengeMode" }
+local RESTRICT_CVARS = { "addonCombatRestrictionsForced", "addonEncounterRestrictionsForced" }
+function ns.Restricted()
+    if InCombatLockdown() then return true end
+    local R, E = C_RestrictedActions, Enum and Enum.AddOnRestrictionType
+    if R and R.GetAddOnRestrictionState and E then
+        for _, k in ipairs(RESTRICT_KEYS) do
+            if E[k] ~= nil then
+                local ok, s = pcall(R.GetAddOnRestrictionState, E[k])
+                if ok and type(s) == "number" and not ns.isSecret(s) and s > 0 then return true end
+            end
+        end
+    end
+    if C_CVar and C_CVar.GetCVarBool then
+        for _, cv in ipairs(RESTRICT_CVARS) do
+            local ok, v = pcall(C_CVar.GetCVarBool, cv)
+            if ok and v == true then return true end
+        end
+    end
+    if IsEncounterInProgress then
+        local ok, v = pcall(IsEncounterInProgress)
+        if ok and v == true then return true end
+    end
+    if UnitAffectingCombat then
+        local ok, v = pcall(UnitAffectingCombat, "player")
+        if ok and v == true then return true end
+    end
+    return false
+end
+
 -- 30.11. (Ben: Einheitenfenster im Kampf eingefroren): Auren wie ElvUI über
 -- „Plätze“ lesen (C_UnitAuras.GetAuraSlots/GetAuraDataBySlot) – die liefern im
 -- Kampf weiter Daten (Felder ggf. verschlüsselt); sonst die alte Liste.
@@ -1873,6 +1906,8 @@ SlashCmdList.MONDHAIN = function(msg)
         ns.Performance()
     elseif msg == "rahmen" then
         if ns.DebugFrames then ns.DebugFrames() end
+    elseif msg == "zieldebuffs" or msg == "zielschwächungen" then
+        if ns.TargetDebuffsModule then ns.TargetDebuffsModule.Toggle() end
     elseif msg == "maus" then
         -- Zeigt, welcher Rahmen unter der Maus liegt (mit seinen Eltern)
         local foci = GetMouseFoci and GetMouseFoci() or { GetMouseFocus and GetMouseFocus() }

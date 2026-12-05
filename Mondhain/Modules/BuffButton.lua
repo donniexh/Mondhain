@@ -161,6 +161,7 @@ end
 ---------------------------------------------------------------------------
 local function update(force)
     if not btn or InCombatLockdown() then return end
+    if ns.Restricted() then lastKey = nil return end   -- Boss-Pull: Auren gesperrt, Stand halten (Ben 05.12.)
     local show = db.show ~= false
     btn:SetShown(show)
     holder:SetShown(show)
