@@ -37,7 +37,14 @@ local function newContainer(parent)
     local ok, c = pcall(CreateFrame, "AuraContainer", nil, parent,
         "CustomAuraContainerTemplate, DisableUntrustedLayoutScriptsTemplate")
     if not ok or not c then ok, c = pcall(CreateFrame, "AuraContainer", nil, parent, "CustomAuraContainerTemplate") end
-    if ok and c then c:Hide() return c end
+    if ok and c then
+        -- Ben 05.12.: nie Klicks schlucken (Markier-Knöpfe am Ziel waren tot)
+        pcall(c.EnableMouse, c, false)
+        if c.SetMouseClickEnabled then pcall(c.SetMouseClickEnabled, c, false) end
+        if c.SetMouseMotionEnabled then pcall(c.SetMouseMotionEnabled, c, false) end
+        c:Hide()
+        return c
+    end
 end
 
 local dispelStyle
@@ -77,6 +84,8 @@ local function row(parent, size, maxN, filter, candidates, gold)
         initializeFrame = function(btn)
             btn:SetSize(size, size)
             if btn.SetMouseMotionEnabled then btn:SetMouseMotionEnabled(false) end
+            if btn.SetMouseClickEnabled then pcall(btn.SetMouseClickEnabled, btn, false) end
+            pcall(btn.EnableMouse, btn, false)
             local edge = btn:CreateTexture(nil, "BACKGROUND", nil, -1)
             edge:SetAllPoints()
             edge:SetTexture(WHITE)
