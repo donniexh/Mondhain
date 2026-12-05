@@ -194,16 +194,71 @@ end
 -- Veteranengeschenk beim Neustart duell3: eine gewöhnliche Karte als Holo mit Siegel
 local VET_GIFT = 11                           -- Drachenwelpling (grau)
 
--- Legendäre: nur drei direkt kaufbar, der Rest nur zufällig (Wirt im Flug 3 %, Boss 6 %)
-local LEGEND_BUY = { [61] = true, [63] = true, [67] = true }      -- Onyxia, Ragnaros, König Mosh
-local LEGEND_PRICE = 2500
-local LEGEND_RANDOM = { 62, 64, 66, 65, 68 }  -- Nefarian, Majordomus, Jin'do, Hakkar, Teufelssaurier
-local LEGEND_DUP = 200                        -- schon besessen → Splitter
+-- Paket 5: Legendäre gibt es nicht mehr zu kaufen – alle 8 nur zufällig (Wirt im Flug 3 % + Glück-Ast,
+-- Boss 6 %, kleiner Booster 0,1 % je Karte, großer Booster 99 %)
+local LEGEND_BUY = {}                         -- leer: kein Direktkauf mehr (für Tests sichtbar)
+local LEGEND_RANDOM = { 61, 62, 63, 64, 65, 66, 67, 68 }
+local LEGEND_DUP = 2000                       -- schon besessen → Splitter
 
 -- Tagesfortschritt (Reset 04:00 Ortszeit): Kartenwahl bei Sieg 1–3 und 10, 20 … 50, höchstens 8
 local CARD_WINS = { [1] = true, [2] = true, [3] = true, [10] = true, [20] = true, [30] = true, [40] = true, [50] = true }
 local DAY_CAP = 8
-local WIN_SPLINTERS = 2                       -- Sieg ohne Kartenwahl
+
+-- Paket 5: Wirtschaft (alles ×10)
+local C5 = {}                                 -- Paket 5: alle neuen Werte/Helfer (Lua: max. 200 Locals)
+local SPL = {
+    win = 100, draw = 50, loss = 20, boss = 500, wild = 20,
+    dup = { 50, 100, 200, 500, 2000, 0 },     -- Doppelte je Seltenheit (grau … legendär)
+    look = { 50, 100, 200, 400, 1000, 0 },    -- fehlende Karte ansehen
+    holo = 500, small = 1000, big = 20000, respec = 2000,
+}
+-- Kleiner Booster: je Karte grau 55 · grün 30 · blau 11 · lila 3,9 · legendär 0,1 (%)
+C5.SMALL_ODDS = { 0.55, 0.30, 0.11, 0.039, 0.001 }
+-- Deck: 15 Karten, pro Spiel 7 (4×4: 8) gezogen; höchstens 2 Legendäre, 1 uralte
+C5.DECK_SIZE, C5.DECK_MIN, C5.DECK_LEG, C5.DECK_OLD = 15, 10, 2, 1
+-- XP (nur im Flug mit Beute) und Stufen: Stufe n braucht 500 + 250·(n−1) XP, höchstens 30
+C5.XP = { win = 100, draw = 50, loss = 30, chain = 20, sweep = 50, boss = 300 }
+C5.LEVEL_MAX = 30
+function C5.xpNeed(n) return 500 + 250 * (n - 1) end
+
+-- Talentbaum: drei Äste, Abschluss erst mit genug Punkten im Ast
+C5.TALENTS = {
+    { key = "glueck", name = "Glück", col = { 1, 0.82, 0.3 }, nodes = {
+        { key = "holo", name = "Holoschimmer", max = 5, icon = "Spell_Holy_HolyGuidance",
+          desc = "+1 % Holo-Chance bei Beutekarten je Rang." },
+        { key = "duft", name = "Legendärer Duft", max = 4, icon = "INV_Misc_Herb_Flamecap",
+          desc = "+0,5 % Chance je Rang, dass der Wirt eine Legendäre dabeihat (höchstens 5 % gesamt)." },
+        { key = "ruf", name = "Ruf eilt voraus", max = 3, icon = "Ability_Warrior_RallyingCry",
+          desc = "Seltene Bosse: Einladung hält 3 Tage länger je Rang. Ab Rang 3 eine zusätzliche Einladung pro Tag." },
+        { key = "gold", name = "Goldenes Händchen", max = 1, cap = true, icon = "INV_Misc_Coin_02",
+          desc = "10 % Chance, dass die gewählte Beutekarte direkt Holo ist." },
+    } },
+    { key = "hand", name = "Hand", col = { 0.15, 0.95, 1 }, nodes = {
+        { key = "mischen", name = "Neu mischen", max = 1, icon = "INV_Misc_Ticket_Tarot_Stack_01",
+          desc = "1× pro Spiel: Rechtsklick auf eine Handkarte (wenn du dran bist) – zurück ins Deck, neue ziehen." },
+        { key = "weitsicht", name = "Weitsicht", max = 1, icon = "Spell_Holy_MindVision",
+          desc = "Eine Karte mehr ziehen, zu Beginn eine ablegen." },
+        { key = "anstoss", name = "Anstoß", max = 1, icon = "INV_Misc_Coin_01",
+          desc = "Du wählst, wer anfängt – kein Münzwurf." },
+        { key = "spuer", name = "Spürsinn", max = 3, icon = "Ability_Hunter_Pathfinding",
+          desc = "1/2/3 Karten einer verdeckten Hand zu Beginn aufgedeckt (nicht bei der Regel „Verdeckt“)." },
+        { key = "liebling", name = "Lieblingskarte", max = 1, cap = true, icon = "INV_ValentinesCard02",
+          desc = "Eine gewählte Deckkarte ist immer in der Starthand (Sammlung: Alt-Klick auf die Karte)." },
+    } },
+    { key = "haendler", name = "Händler", col = { 0.3, 1, 0.4 }, nodes = {
+        { key = "feilschen", name = "Feilschen", max = 4, icon = "INV_Misc_Coin_04",
+          desc = "Booster 5 % billiger je Rang." },
+        { key = "zerleger", name = "Zerleger", max = 4, icon = "INV_Enchant_Disenchant",
+          desc = "Doppelte geben 25 % mehr Splitter je Rang." },
+        { key = "neugier", name = "Neugier", max = 1, icon = "INV_Misc_Spyglass_02",
+          desc = "1 fehlende Karte pro Tag gratis ansehen." },
+        { key = "stamm", name = "Stammkunde", max = 1, cap = true, icon = "INV_Misc_Bag_10_Blue",
+          desc = "1× am Tag ein Gratis-Mini-Booster (1 Karte, Wahrscheinlichkeiten wie beim kleinen Booster)." },
+    } },
+}
+C5.TALENT_CAP_NEED = 8                     -- Punkte im Ast vor dem Abschluss (höchstens: alle anderen Ränge)
+C5.TALENT_OF = {}
+for _, br in ipairs(C5.TALENTS) do for _, n in ipairs(br.nodes) do C5.TALENT_OF[n.key] = { node = n, branch = br } end end
 local function tzDay() return date("%Y-%m-%d", time() - 4 * 3600) end
 local function nextCardAt(w)
     for _, n in ipairs({ 1, 2, 3, 10, 20, 30, 40, 50 }) do if n > w then return n end end
@@ -414,8 +469,18 @@ local function TZ()
     end
     tz.cards, tz.holo, tz.hand = tz.cards or {}, tz.holo or {}, tz.hand or {}
     tz.splinters = tz.splinters or 0
+    -- Paket 5: Splitter ×10 (einmal), Deck statt fester Hand, XP/Talente
+    if not tz.eco5 then
+        tz.splinters = tz.splinters * 10
+        tz.eco5 = true
+    end
+    tz.xp, tz.level = tz.xp or 0, tz.level or 1
+    tz.talents = tz.talents or {}
     local today = tzDay()
-    if tz.day ~= today then tz.day, tz.dayNew, tz.dayWins = today, 0, 0 end
+    if tz.day ~= today then
+        tz.day, tz.dayNew, tz.dayWins = today, 0, 0
+        tz.dayLook, tz.dayMini = nil, nil
+    end
     tz.dayNew, tz.dayWins = tz.dayNew or 0, tz.dayWins or 0
     -- C'Thun gehört nur dem, der alle 9 Ahn'Qiraj-Karten hat: sonst weg, sonst kommt er von selbst
     local all = true
@@ -426,14 +491,85 @@ local function TZ()
     elseif all and not tz.cards[CTHUN] then
         tz.cards[CTHUN] = true; tz.whisper = true
     end
-    -- Einladungen der Bosse: 7 Tage gültig
+    -- Einladungen der Bosse: 7 Tage gültig (+3 je Rang „Ruf eilt voraus“)
     db.rareInvites = db.rareInvites or {}
     db.rareInviteDay = db.rareInviteDay or {}
     db.tzBoss = db.tzBoss or {}
+    local days = INVITE_DAYS + 3 * (tz.talents.ruf or 0)
     for key, t in pairs(db.rareInvites) do
-        if not BOSS[key] or type(t) ~= "number" or time() - t > INVITE_DAYS * 86400 then db.rareInvites[key] = nil end
+        if not BOSS[key] or type(t) ~= "number" or time() - t > days * 86400 then db.rareInvites[key] = nil end
     end
+    -- Deck: gespeicherte Liste bereinigen; fehlt es (oder ist es zu klein), automatisch auffüllen
+    tz.deck = tz.deck or {}
+    local seen, clean = {}, {}
+    for _, id in ipairs(tz.deck) do
+        if tz.cards[id] and not seen[id] and CARDS[id] then seen[id] = true; clean[#clean + 1] = id end
+    end
+    tz.deck = clean
+    if tz.fav and not tz.cards[tz.fav] then tz.fav = nil end
     return tz
+end
+
+-- Talentrang (0 ohne Punkte)
+function C5.talent(key) return (tz and tz.talents and tz.talents[key]) or 0 end
+function C5.inviteDays() return INVITE_DAYS + 3 * C5.talent("ruf") end
+
+---------------------------------------------------------------------------
+-- Deck (Paket 5): 15 Karten, höchstens 2 Legendäre und 1 uralte. Wer weniger als 15 Karten
+-- hat, spielt mit allen (mindestens 10). Pro Spiel 7 (4×4: 8) zufällig gezogen.
+---------------------------------------------------------------------------
+function C5.ownedCount()
+    local n = 0
+    for id in pairs(tz.cards) do if CARDS[id] then n = n + 1 end end
+    return n
+end
+-- Prüft eine Liste: ok, Fehlertext, Zähler
+function C5.deckCheck(list)
+    local leg, old = 0, 0
+    for _, id in ipairs(list) do
+        local r = CARDS[id].rarity
+        if r == 5 then leg = leg + 1 elseif r == 6 then old = old + 1 end
+    end
+    local need = math.min(C5.DECK_SIZE, C5.ownedCount())
+    local cnt = { n = #list, need = need, leg = leg, old = old }
+    if leg > C5.DECK_LEG then return false, ("Höchstens %d Legendäre im Deck."):format(C5.DECK_LEG), cnt end
+    if old > C5.DECK_OLD then return false, "Höchstens 1 uralte Karte (C'Thun) im Deck.", cnt end
+    if #list ~= need then
+        return false, ("Das Deck braucht genau %d Karten (jetzt %d)."):format(need, #list), cnt
+    end
+    return true, nil, cnt
+end
+-- Startvorschlag: die stärksten Karten im Rahmen der Grenzen
+function C5.autoDeck()
+    local ids = {}
+    for id in pairs(tz.cards) do if CARDS[id] then ids[#ids + 1] = id end end
+    table.sort(ids, function(a, b) if power(a) ~= power(b) then return power(a) > power(b) end return a < b end)
+    local out, leg, old = {}, 0, 0
+    for _, id in ipairs(ids) do
+        if #out >= C5.DECK_SIZE then break end
+        local r = CARDS[id].rarity
+        if r == 5 and leg >= C5.DECK_LEG then
+        elseif r == 6 and old >= C5.DECK_OLD then
+        else
+            out[#out + 1] = id
+            if r == 5 then leg = leg + 1 elseif r == 6 then old = old + 1 end
+        end
+    end
+    return out
+end
+-- das Deck, mit dem gespielt wird: gespeichertes, wenn gültig – sonst automatisch
+function C5.activeDeck()
+    local ok = C5.deckCheck(tz.deck)
+    if ok then return tz.deck end
+    if C5.ownedCount() <= C5.DECK_SIZE then
+        local all = {}
+        for id in pairs(tz.cards) do if CARDS[id] then all[#all + 1] = id end end
+        table.sort(all)
+        -- auch kleine Sammlungen halten die Grenzen ein
+        local okAll = C5.deckCheck(all)
+        if okAll then return all end
+    end
+    return C5.autoDeck()
 end
 
 ---------------------------------------------------------------------------
@@ -1058,6 +1194,7 @@ end
 
 local refresh, place, newGame, onNewButton
 local mod_toggleColl, mod_toggleRules, pvpChallenge, showBossPick
+local paintColl
 
 -- großer Schriftzug über dem Feld (Effekte)
 local function flash(text, col)
@@ -1318,8 +1455,9 @@ local function build()
     end
     local function lay(f)
         local up = f.hover or f.chosen
-        local inner = f.i > 4
-        local row = inner and (f.i - 5) or (f.i - 1)
+        local split = (win.handSplit or 4)
+        local inner = f.i > split
+        local row = inner and (f.i - split - 1) or (f.i - 1)
         local x = HX + (inner and (HS + HG) or 0) + (up and 6 or 0)
         local y = HY - row * (HS + HG) - (inner and (HS + HG) / 2 or 0)
         local s = f.side == "blue" and 1 or -1
@@ -1328,6 +1466,8 @@ local function build()
         setLevel(f, base + f.i * 5 + (up and 60 or 0))
     end
     win.layHand = lay
+    win.handSplit = 4
+    win.shop, win.talents = false, false          -- Paket 5: werden beim ersten Öffnen gebaut
     -- Karte am Mauszeiger beim Ziehen
     local ghost = cardFrame(win, HS)
     ghost:EnableMouse(false)
@@ -1342,11 +1482,16 @@ local function build()
     ghost:Hide()
     win.ghost = ghost
     win.hand = { blue = {}, red = {} }
-    for i = 1, HAND_MAX do
+    for i = 1, HAND_MAX + 1 do
         local hb = cardFrame(win, HS, true)
         hb.side, hb.i = "blue", i
         lay(hb)
-        hb:SetScript("OnClick", function(self)
+        hb:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        hb:SetScript("OnClick", function(self, button)
+            if button == "RightButton" then
+                if self.slot and C5.reshuffle then C5.reshuffle(self.slot) end
+                return
+            end
             if self.slot and win.onHandClick then win.onHandClick(self.slot) end
         end)
         -- Ziehen & Ablegen: Karte aufs Feld ziehen (Klick – Klick geht weiter)
@@ -1389,7 +1534,7 @@ local function build()
         lay(hr)
         hr:SetScript("OnEnter", function(self)
             local id = self.slot and game and game.hand.red[self.slot]
-            if not id or not (game.open or id == game.legend) then return end
+            if not id or not (game.open or id == game.legend or (game.reveal and game.reveal[self.slot])) then return end
             self.hover = true; lay(self)
             GameTooltip:SetOwner(self, "ANCHOR_LEFT")
             cardTooltip(id)
@@ -1412,7 +1557,7 @@ local function build()
         bt:SetScript("OnClick", fn)
         return bt
     end
-    win.newBtn = btn("NEUES DUELL", -320, 146, GREEN, function() onNewButton() end)
+    win.newBtn = btn("NEUES DUELL", -370, 132, GREEN, function() onNewButton() end)
     win.newBtn:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         if game and not game.over and game.ranked then
@@ -1429,16 +1574,24 @@ local function build()
         GameTooltip:Show()
     end)
     win.newBtn:SetScript("OnLeave", GameTooltip_Hide)
-    win.rulesBtn = btn("REGELN", -160, 146, YELL, function() mod_toggleRules() end)
-    win.collBtn = btn("SAMMLUNG", 0, 146, PINK, function() mod_toggleColl() end)
-    win.tutBtn = btn("ANLEITUNG", 160, 146, CYAN, function()
+    win.rulesBtn = btn("REGELN", -222, 132, YELL, function() mod_toggleRules() end)
+    win.collBtn = btn("SAMMLUNG", -74, 132, PINK, function() mod_toggleColl() end)
+    win.talBtn = btn("TALENTE", 74, 132, GREEN, function() C5.toggleTalents() end)
+    win.talBtn:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Talente")
+        GameTooltip:AddLine(("Stufe %d · freie Punkte: %d"):format(tz.level or 1, C5.pointsFree()), 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    win.talBtn:SetScript("OnLeave", GameTooltip_Hide)
+    win.tutBtn = btn("ANLEITUNG", 222, 132, CYAN, function()
         if GreifzeitRaetsel.duellTutorial then GreifzeitRaetsel.duellTutorial()
         else
             -- neue Datei (DuellTutorial.lua) lädt WoW erst nach einem Neustart des Spiels
             print("|cffffd100Tavernenzauber:|r Die Anleitung ist noch nicht geladen – WoW einmal ganz beenden und neu starten (/reload reicht für neue Dateien nicht).")
         end
     end)
-    win.pvpBtn = btn("HERAUSFORDERN", 320, 146, ORANGE, function()
+    win.pvpBtn = btn("HERAUSFORDERN", 370, 132, ORANGE, function()
         if showBossPick and showBossPick() then return end     -- eingeladene Bosse zuerst zur Auswahl
         if pvpChallenge then pvpChallenge() end
     end)
@@ -1456,6 +1609,38 @@ local function build()
         GameTooltip:Show()
     end)
     win.pvpBtn:SetScript("OnLeave", GameTooltip_Hide)
+
+    -- Paket 5, Anstoß: wer fängt an?
+    local st = CreateFrame("Frame", nil, win, "BackdropTemplate")
+    st:SetSize(360, 120)
+    st:SetPoint("CENTER", win.boardC, "CENTER")
+    st:SetFrameLevel(win:GetFrameLevel() + 40)
+    st:SetBackdrop({ bgFile = WHITE8, edgeFile = WHITE8, edgeSize = 2 })
+    st:SetBackdropColor(0.04, 0.03, 0.02, 0.96); st:SetBackdropBorderColor(GREEN[1], GREEN[2], GREEN[3], 1)
+    st:EnableMouse(true)
+    local sth = txt(st, 16, GREEN, "THICKOUTLINE"); sth:SetPoint("TOP", 0, -14); sth:SetText("ANSTOSS: WER FÄNGT AN?")
+    local function stBtn(text, x, who)
+        local b = CreateFrame("Button", nil, st, "BackdropTemplate")
+        b:SetSize(150, 34); b:SetPoint("BOTTOM", x, 18)
+        b:SetBackdrop({ bgFile = WHITE8, edgeFile = WHITE8, edgeSize = 2 })
+        local c = who == "blue" and BLUE or RED
+        b:SetBackdropColor(c[1] * 0.15, c[2] * 0.15, c[3] * 0.15, 0.95); b:SetBackdropBorderColor(c[1], c[2], c[3], 1)
+        local t = txt(b, 14, c); t:SetPoint("CENTER"); t:SetText(text)
+        b:SetHighlightTexture(WHITE8); b:GetHighlightTexture():SetVertexColor(c[1], c[2], c[3], 0.25)
+        b:SetScript("OnClick", function()
+            st:Hide()
+            local g = game
+            if not g or g.over then return end
+            g.chooseStart = nil
+            g.first = who
+            g.say = who == "blue" and "Du fängst an." or "Der Gegner fängt an."
+            C5.beginPlay(g, 0.6)
+        end)
+    end
+    stBtn("ICH", -82, "blue")
+    stBtn("GEGNER", 82, "red")
+    st:Hide()
+    win.starter = st
 
     -- Beute: 1 aus 3 verdeckten Karten
     local rw = CreateFrame("Frame", nil, win, "BackdropTemplate")
@@ -1636,11 +1821,19 @@ local function dayText()
     return ("Heute: %d Siege · nächste Karte bei %d · %d/%d Karten"):format(w, nx, n, DAY_CAP)
 end
 
+-- Paket 5: Deckbau in der Sammlung (Entwurf, gespeichert wird nur ein gültiges Deck)
 local function inHand(id)
-    for i, v in ipairs(tz.hand) do if v == id then return i end end
+    local d = win and win.coll and win.coll.draft or tz.deck
+    for i, v in ipairs(d) do if v == id then return i end end
+end
+function C5.draftReset()
+    local d = {}
+    for _, id in ipairs(C5.activeDeck()) do d[#d + 1] = id end
+    win.coll.draft = d
+    win.coll.dirty = nil
 end
 
-local function paintColl()
+paintColl = function()
     local c = win.coll
     local normal, legend, nNormal = 0, 0, 0
     for id, card in ipairs(CARDS) do
@@ -1653,8 +1846,8 @@ local function paintColl()
         tz.cards[CTHUN] and "  ·  |cffcc264dC'THUN|r" or ""))
     local wins = tz.wins or 0   -- Ben 04.12.: Siege seit Neustart der Sammlung
     local cap = math.min(4, 2 + math.floor(wins / 5))
-    c.info:SetText(("|T" .. MEDIA .. "Sym_Splitter:14|t |cffffd100%d|r Splitter · %s · Wirt spielt bis |cff%s%s|r")
-        :format(tz.splinters, dayText(), RAR_HEX[cap], RAR_NAME[cap]))
+    c.info:SetText(("|T" .. MEDIA .. "Sym_Splitter:14|t |cffffd100%d|r Splitter · Stufe %d · %s · Wirt spielt bis |cff%s%s|r")
+        :format(tz.splinters, tz.level or 1, dayText(), RAR_HEX[cap], RAR_NAME[cap]))
     c.wild:SetText(db.tzWild and "WILDE REGELN: |cff7fff7fAN|r" or "WILDE REGELN: |cffaaaaaaAUS|r")
     for id, f in ipairs(c.cards) do
         local card = CARDS[id]
@@ -1666,8 +1859,14 @@ local function paintColl()
             f.tint:SetVertexColor(0, 0, 0, 0)
             local h = inHand(id)
             if h then f:SetBackdropBorderColor(BLUE[1], BLUE[2], BLUE[3], 1) end
+            if h and tz.fav == id and C5.talent("liebling") > 0 then f:SetBackdropBorderColor(1, 0.82, 0.3, 1) end
             f.sel:SetShown(h ~= nil)
             f.sel:SetColorTexture(BLUE[1], BLUE[2], BLUE[3], 0.25)
+        elseif tz.seen and tz.seen[id] and card.rarity < 5 then
+            -- angesehen: Karte sichtbar, aber blass (noch nicht deine)
+            f.art:SetDesaturated(true)
+            f.tint:SetVertexColor(0, 0, 0, 0.45)
+            f.sel:Hide()
         else
             -- fehlt: Normale als Rückseite, Legendäre sichtbar, aber verschlossen
             if card.rarity < 5 then
@@ -1683,9 +1882,15 @@ local function paintColl()
             f.sel:Hide()
         end
     end
-    c.hand:SetText(#tz.hand > 0
-        and ("Feste Hand: %d / " .. HAND_MAX .. " (8. Platz nur bei 4×4, Rest wird gelost) – Rechtsklick: alle raus"):format(#tz.hand)
-        or "Klick auf eine Karte: in deine feste Hand (bis " .. HAND_MAX .. ", der 8. Platz nur bei 4×4). Sonst wird gelost.")
+    local ok, err, cnt = C5.deckCheck(c.draft)
+    local line = ("DECK  %d/%d  ·  Legendär %d/%d  ·  Uralt %d/%d"):format(cnt.n, cnt.need, cnt.leg, C5.DECK_LEG, cnt.old, C5.DECK_OLD)
+    if c.dirty then
+        line = line .. (ok and "   |cff7fff7f– SPEICHERN nicht vergessen|r" or ("   |cffff6060– " .. err .. "|r"))
+    elseif c.note then
+        line = line .. "   " .. c.note
+    end
+    c.hand:SetText(line)
+    c.save.label:SetTextColor(ok and 0.3 or 0.6, ok and 1 or 0.6, ok and 0.4 or 0.6)
 end
 
 -- Gästebuch: alle Bosse als Porträts. Unbekannt = Schatten · eingeladen = Siegel · besiegt = farbig
@@ -1764,25 +1969,37 @@ local function buildColl()
         f:SetPoint("TOPLEFT", x0 + cx * (S + G), y0 - r * (S + G))
         f:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         f:SetScript("OnClick", function(_, b)
-            local card = CARDS[id]
+            c.note = nil
             if b == "RightButton" then
-                wipe(tz.hand)
+                -- Rechtsklick: Entwurf zurück auf das gespeicherte Deck
+                C5.draftReset()
             elseif not tz.cards[id] then
-                if LEGEND_BUY[id] and tz.splinters >= LEGEND_PRICE then
-                    tz.splinters = tz.splinters - LEGEND_PRICE
-                    tz.cards[id] = true
-                    snd("IG_QUEST_LIST_COMPLETE")
-                end
+                C5.lookAt(id)
             elseif IsShiftKeyDown() then
-                if not tz.holo[id] and tz.splinters >= 10 then
-                    tz.splinters = tz.splinters - 10
+                if tz.holo[id] then
+                    c.note = "|cffaaaaaaschon Holo|r"
+                elseif tz.splinters >= SPL.holo then
+                    tz.splinters = tz.splinters - SPL.holo
                     tz.holo[id] = true
                     snd("IG_QUEST_LIST_COMPLETE")
+                else
+                    c.note = ("|cffff6060Holo kostet %d Splitter.|r"):format(SPL.holo)
+                end
+            elseif IsAltKeyDown() then
+                if C5.talent("liebling") == 0 then
+                    c.note = "|cffaaaaaaLieblingskarte: Talent im Hand-Ast nötig.|r"
+                elseif not inHand(id) then
+                    c.note = "|cffff6060Lieblingskarte muss im Deck sein.|r"
+                else
+                    tz.fav = (tz.fav ~= id) and id or nil
+                    snd("IG_MAINMENU_OPTION_CHECKBOX_ON")
                 end
             else
                 local h = inHand(id)
-                if h then table.remove(tz.hand, h)
-                elseif #tz.hand < HAND_MAX then tz.hand[#tz.hand + 1] = id end
+                if h then table.remove(c.draft, h)
+                else c.draft[#c.draft + 1] = id end
+                c.dirty = true
+                snd("IG_MAINMENU_OPTION_CHECKBOX_ON")
             end
             paintColl()
         end)
@@ -1791,10 +2008,14 @@ local function buildColl()
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             if tz.cards[id] then
                 cardTooltip(id)
-                GameTooltip:AddLine("Klick: in die feste Hand / heraus", 0.5, 1, 0.5)
+                GameTooltip:AddLine("Klick: ins Deck / heraus · Rechtsklick: Änderungen verwerfen", 0.5, 1, 0.5, true)
                 if not tz.holo[id] then
-                    GameTooltip:AddLine(("Umschalt-Klick: zur Holo-Karte aufwerten (10 Splitter, du hast %d)")
-                        :format(tz.splinters), 1, 0.82, 0.3, true)
+                    GameTooltip:AddLine(("Umschalt-Klick: zur Holo-Karte aufwerten (%d Splitter, du hast %d)")
+                        :format(SPL.holo, tz.splinters), 1, 0.82, 0.3, true)
+                end
+                if C5.talent("liebling") > 0 then
+                    GameTooltip:AddLine(tz.fav == id and "Lieblingskarte (immer in der Starthand) – Alt-Klick: aufheben"
+                        or "Alt-Klick: Lieblingskarte (immer in der Starthand)", 1, 0.82, 0.3, true)
                 end
             elseif id == CTHUN then
                 cardTooltip(id)
@@ -1804,16 +2025,16 @@ local function buildColl()
                     1, 0.3, 0.35, true)
             elseif card.rarity == 5 then
                 cardTooltip(id)
-                if LEGEND_BUY[id] then
-                    GameTooltip:AddLine(("Kaufen: Klick für %d Splitter (du hast %d)"):format(LEGEND_PRICE, tz.splinters),
-                        1, 0.82, 0.3, true)
-                else
-                    GameTooltip:AddLine("Nicht käuflich. Nur mit Glück: Manchmal hat ein Wirt im Flug (3 %) oder ein Boss (6 %) "
-                        .. "sie dabei – gewinnst du, gehört sie dir.", 1, 0.82, 0.3, true)
-                end
+                GameTooltip:AddLine("Nicht käuflich. Nur mit Glück: Wirt im Flug (3 %), seltener Boss (6 %), "
+                    .. "kleiner Booster (0,1 % je Karte), großer Booster (99 %).", 1, 0.82, 0.3, true)
+            elseif tz.seen and tz.seen[id] then
+                cardTooltip(id)
+                GameTooltip:AddLine("Angesehen – noch nicht deine. Schlag im Flug einen Wirt dieser Familie oder öffne Booster.", 1, 1, 1, true)
             else
                 GameTooltip:AddLine(("Noch nicht gesammelt (%s, %s)"):format(RAR_NAME[card.rarity], FAM_NAME[card.family]))
-                GameTooltip:AddLine("Schlag im Flug einen Wirt, der diese Familie spielt.", 1, 1, 1, true)
+                local free = C5.talent("neugier") > 0 and not tz.dayLook
+                GameTooltip:AddLine(free and "Klick: ansehen (heute gratis – Neugier)"
+                    or ("Klick: ansehen für %d Splitter (du hast %d)"):format(SPL.look[card.rarity], tz.splinters), 1, 0.82, 0.3, true)
             end
             GameTooltip:Show()
         end)
@@ -1823,8 +2044,30 @@ local function buildColl()
     c.hand = txt(c, 13, YELL); c.hand:SetPoint("BOTTOM", 0, 28)
     c.how = txt(c, 12, { 0.85, 0.8, 0.7 }, "")
     c.how:SetPoint("BOTTOM", 0, 8)
-    c.how:SetText("Neue Karten: im Flug gewinnen – Kartenwahl bei Sieg 1, 2, 3 und 10, 20 … 50 des Tages (höchstens 8). "
-        .. "Sonst Splitter, Doppelte » 4 Splitter.")
+    c.how:SetText("Neue Karten: im Flug gewinnen (Kartenwahl bei Sieg 1, 2, 3, 10 … 50, höchstens 8 am Tag) oder beim HÄNDLER. "
+        .. "Pro Spiel werden 7 Karten aus dem Deck gezogen.")
+    -- Deck speichern (ungültig: Hinweis statt grauem Knopf)
+    local save = CreateFrame("Button", nil, c, "BackdropTemplate")
+    save:SetSize(110, 22); save:SetPoint("BOTTOMRIGHT", -12, 24)
+    save:SetBackdrop({ bgFile = WHITE8, edgeFile = WHITE8, edgeSize = 2 })
+    save:SetBackdropColor(0.05, 0.15, 0.06, 0.95); save:SetBackdropBorderColor(0.3, 1, 0.4, 1)
+    save.label = txt(save, 12, GREEN); save.label:SetPoint("CENTER"); save.label:SetText("SPEICHERN")
+    save:SetHighlightTexture(WHITE8); save:GetHighlightTexture():SetVertexColor(0.3, 1, 0.4, 0.25)
+    save:SetScript("OnClick", function()
+        local ok, err = C5.deckCheck(c.draft)
+        if ok then
+            tz.deck = {}
+            for i, id in ipairs(c.draft) do tz.deck[i] = id end
+            c.dirty = nil
+            c.note = "|cff7fff7fDeck gespeichert.|r"
+            snd("IG_QUEST_LIST_COMPLETE")
+        else
+            c.note = "|cffff6060" .. err .. "|r"
+            snd("IG_QUEST_FAILED")
+        end
+        paintColl()
+    end)
+    c.save = save
     c.how:SetWidth(W3 - 40)
 
     -- oben rechts: Wilde Regeln (Einstellung) und Gästebuch
@@ -1845,11 +2088,13 @@ local function buildColl()
         paintColl()
     end)
     c.wild = wb.label
+    local hb = topBtn("TOPRIGHT", -190, 120, GREEN, function() C5.toggleShop() end)
+    hb.label:SetText("HÄNDLER")
     wb:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:AddLine("Wilde Regeln")
         GameTooltip:AddLine("Normale Wirte spielen mit den Grundregeln. Mit Wilden Regeln würfelt jedes Spiel 1–2 Regeln "
-            .. "(Gleich, Kette, Verdeckt, Sturz) – Ansage beim Start. Bonus: +2 Splitter pro Sieg.", 1, 1, 1, true)
+            .. "(Gleich, Kette, Verdeckt, Sturz) – Ansage beim Start. Bonus: +20 Splitter pro Sieg.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     wb:SetScript("OnLeave", GameTooltip_Hide)
@@ -1891,7 +2136,7 @@ local function buildColl()
                     GameTooltip:AddLine(("Siege %d · Niederlagen %d"):format(st.won or 0, st.lost or 0), 0.7, 0.9, 0.7)
                 end
                 if db.rareInvites[b.key] then
-                    local left = math.max(0, INVITE_DAYS * 86400 - (time() - db.rareInvites[b.key]))
+                    local left = math.max(0, C5.inviteDays() * 86400 - (time() - db.rareInvites[b.key]))
                     GameTooltip:AddLine(("Einladung gilt noch %d Tag(e)."):format(math.ceil(left / 86400)), 0.5, 1, 0.5)
                 end
             else
@@ -1912,10 +2157,391 @@ local function buildColl()
     end)
     gbtn:SetFrameLevel(gb:GetFrameLevel() + 5)
     wb:SetFrameLevel(gb:GetFrameLevel() + 5)
+    hb:SetFrameLevel(gb:GetFrameLevel() + 5)
     c.guestLabel = gbtn.label
     c.guestLabel:SetText("GÄSTEBUCH")
     c:Hide()
     win.coll = c
+end
+
+---------------------------------------------------------------------------
+-- Paket 5: Händler (Booster, Karte ansehen) – alles als C5.* (Lua: Grenze für lokale Namen)
+---------------------------------------------------------------------------
+-- Preis nach „Feilschen“ (−5 % je Rang)
+function C5.price(base) return math.floor(base * (1 - 0.05 * C5.talent("feilschen")) + 0.5) end
+
+-- zufällige Karte einer Seltenheit (nie C'Thun)
+function C5.randomOf(rar)
+    local list = {}
+    for id, c in ipairs(CARDS) do if c.rarity == rar and id ~= CTHUN then list[#list + 1] = id end end
+    return list[rnd(#list)]
+end
+function C5.rollSmall()
+    local x, acc = math.random(), 0
+    for r, p in ipairs(C5.SMALL_ODDS) do
+        acc = acc + p
+        if x < acc then return r end
+    end
+    return 5
+end
+-- Inhalt eines Boosters: Liste { id, holo }
+function C5.boosterContent(kind)
+    local out = {}
+    if kind == "big" then
+        if math.random() < 0.99 then out[1] = { id = LEGEND_RANDOM[rnd(#LEGEND_RANDOM)] }
+        else out[1] = { id = C5.randomOf(4), holo = true } end
+        for i = 2, 5 do
+            local x = math.random()
+            out[i] = { id = C5.randomOf(x < 0.75 and 3 or 4) }
+        end
+    else
+        for i = 1, (kind == "mini") and 1 or 3 do out[i] = { id = C5.randomOf(C5.rollSmall()) } end
+    end
+    return out
+end
+
+-- fehlende Karte ansehen (Neugier: 1 am Tag gratis)
+function C5.lookAt(id)
+    local c = win.coll
+    local card = CARDS[id]
+    tz.seen = tz.seen or {}
+    if card.rarity >= 5 or tz.seen[id] then return end
+    local free = C5.talent("neugier") > 0 and not tz.dayLook
+    local cost = free and 0 or SPL.look[card.rarity]
+    if tz.splinters < cost then
+        c.note = ("|cffff6060Ansehen kostet %d Splitter.|r"):format(cost)
+        snd("IG_QUEST_FAILED")
+        return
+    end
+    tz.splinters = tz.splinters - cost
+    if free then tz.dayLook = true end
+    tz.seen[id] = true
+    c.note = free and "|cff7fff7fNeugier: heute gratis angesehen.|r" or ("|cffffd100−%d Splitter|r"):format(cost)
+    snd("IG_SPELLBOOK_OPEN")
+end
+
+-- Booster kaufen und öffnen (Karten drehen sich nacheinander um)
+function C5.openBooster(kind)
+    local sh = win.shop
+    local cost = (kind == "small" and C5.price(SPL.small)) or (kind == "big" and C5.price(SPL.big)) or 0
+    if kind == "mini" then
+        if C5.talent("stamm") == 0 or tz.dayMini then return end
+        tz.dayMini = true
+    elseif tz.splinters < cost then
+        sh.msg:SetText(("|cffff6060Dafür fehlen dir %d Splitter.|r"):format(cost - tz.splinters))
+        snd("IG_QUEST_FAILED")
+        return
+    else
+        tz.splinters = tz.splinters - cost
+    end
+    local content = C5.boosterContent(kind)
+    local op = sh.open
+    for i, f in ipairs(op.cards) do
+        local e = content[i]
+        f:ClearAllPoints()
+        f:SetPoint("CENTER", op, "CENTER", (i - (#content + 1) / 2) * 134, 10)
+        if e then paint(f, e.id, "red", true); f:Show() else f:Hide() end
+        op.lab[i]:SetText("")
+    end
+    op.head:SetText(kind == "big" and "GROSSER BOOSTER" or (kind == "mini" and "STAMMKUNDEN-BOOSTER" or "KLEINER BOOSTER"))
+    op.sum:SetText("")
+    op:Show()
+    snd("UI_LEGENDARY_LOOT_TOAST")
+    local total, news = 0, 0
+    for i, e in ipairs(content) do
+        C_Timer.After(0.6 + i * 0.55, function()
+            if not op:IsShown() then return end
+            local res, v = C5.grant(e.id, e.holo)
+            local f = op.cards[i]
+            paint(f, e.id, nil, false, tz.holo[e.id] or e.holo)
+            local r = CARDS[e.id].rarity
+            if res == "new" then
+                news = news + 1
+                op.lab[i]:SetText(("|cff%sNEU!|r"):format(RAR_HEX[r]))
+                snd(r >= 5 and "UI_LEGENDARY_LOOT_TOAST" or "IG_QUEST_LIST_COMPLETE")
+                if r >= 5 then flash("LEGENDÄR!", ORANGE) end
+            elseif res == "holo" then
+                op.lab[i]:SetText("|cffffd100jetzt HOLO!|r")
+                snd("IG_QUEST_LIST_COMPLETE")
+            else
+                total = total + v
+                op.lab[i]:SetText(("|cffffd100+%d Splitter|r"):format(v))
+                snd("LOOT_WINDOW_COIN_SOUND")
+                f.dupAg:Stop(); f.dupAg:Play()
+            end
+            if i == #content then
+                TZ()                  -- C'Thun-Prüfung
+                op.sum:SetText(("%d neu · Doppelte: +%d Splitter · du hast jetzt %d"):format(news, total, tz.splinters))
+                C5.paintShop()
+            end
+        end)
+    end
+    C5.paintShop()
+end
+
+function C5.paintShop()
+    local sh = win.shop
+    if not sh then return end
+    sh.info:SetText(("|T" .. MEDIA .. "Sym_Splitter:14|t |cffffd100%d|r Splitter"):format(tz.splinters))
+    local f = C5.talent("feilschen")
+    sh.small.price:SetText(("%d Splitter%s"):format(C5.price(SPL.small), f > 0 and (" (−%d %%)"):format(5 * f) or ""))
+    sh.big.price:SetText(("%d Splitter%s"):format(C5.price(SPL.big), f > 0 and (" (−%d %%)"):format(5 * f) or ""))
+    local st = C5.talent("stamm") > 0
+    sh.mini:SetShown(st)
+    sh.mini.price:SetText(tz.dayMini and "heute schon geholt" or "gratis (1× am Tag)")
+end
+
+function C5.buildShop()
+    local sh = CreateFrame("Frame", nil, win, "BackdropTemplate")
+    sh:SetPoint("TOPLEFT", 3, -3); sh:SetPoint("BOTTOMRIGHT", -3, 44)
+    sh:SetFrameLevel(win:GetFrameLevel() + 140)
+    sh:SetBackdrop({ bgFile = WHITE8 })
+    sh:SetBackdropColor(0.05, 0.03, 0.02, 0.98)
+    sh:EnableMouse(true)
+    local head = txt(sh, 20, GREEN, "THICKOUTLINE"); head:SetPoint("TOP", 0, -10); head:SetText("HÄNDLER")
+    sh.info = txt(sh, 14, CYAN); sh.info:SetPoint("TOP", head, "BOTTOM", 0, -4)
+    sh.msg = txt(sh, 13, { 1, 1, 1 }); sh.msg:SetPoint("BOTTOM", 0, 14)
+    local function offer(x, title, lines, col, kind)
+        local o = CreateFrame("Button", nil, sh, "BackdropTemplate")
+        o:SetSize(250, 300); o:SetPoint("TOP", x, -70)
+        o:SetBackdrop({ bgFile = WHITE8, edgeFile = WHITE8, edgeSize = 2 })
+        o:SetBackdropColor(col[1] * 0.12, col[2] * 0.12, col[3] * 0.12, 0.95)
+        o:SetBackdropBorderColor(col[1], col[2], col[3], 1)
+        o:SetHighlightTexture(WHITE8); o:GetHighlightTexture():SetVertexColor(col[1], col[2], col[3], 0.15)
+        local pack = o:CreateTexture(nil, "ARTWORK"); pack:SetSize(110, 110); pack:SetPoint("TOP", 0, -16)
+        pack:SetTexture(MEDIA .. "Rueckseite")
+        if kind == "big" then pack:SetVertexColor(1, 0.75, 0.35) elseif kind == "mini" then pack:SetVertexColor(0.6, 0.9, 1) end
+        local t = txt(o, 17, col, "THICKOUTLINE"); t:SetPoint("TOP", pack, "BOTTOM", 0, -10); t:SetText(title)
+        local d = txt(o, 12, { 0.9, 0.86, 0.78 }, ""); d:SetPoint("TOP", t, "BOTTOM", 0, -8); d:SetWidth(226)
+        d:SetText(lines)
+        o.price = txt(o, 15, YELL, "THICKOUTLINE"); o.price:SetPoint("BOTTOM", 0, 14)
+        o:SetScript("OnClick", function() sh.msg:SetText(""); C5.openBooster(kind) end)
+        return o
+    end
+    sh.small = offer(-280, "KLEINER BOOSTER", "3 Karten. Je Karte: grau 55 % · grün 30 % · blau 11 % · lila 3,9 % · legendär 0,1 %.\nDoppelte werden sofort zu Splittern.", CYAN, "small")
+    sh.big = offer(0, "GROSSER BOOSTER", "1 Legendäre (99 %, sonst lila Holo) + 4 Karten ab blau.\nDoppelte werden sofort zu Splittern.", ORANGE, "big")
+    sh.mini = offer(280, "STAMMKUNDE", "1 Karte, Wahrscheinlichkeiten wie beim kleinen Booster. Einmal am Tag gratis.", GREEN, "mini")
+    local how = txt(sh, 12, { 0.85, 0.8, 0.7 }, ""); how:SetPoint("BOTTOM", 0, 40); how:SetWidth(820)
+    how:SetText(("Fehlende Karten ansehen: in der Sammlung anklicken (grau %d · grün %d · blau %d · lila %d). "
+        .. "Holo-Aufwertung: Umschalt-Klick (%d). Umskillen bei den Talenten (%d)."):format(SPL.look[1], SPL.look[2],
+        SPL.look[3], SPL.look[4], SPL.holo, SPL.respec))
+    -- Öffnen: Karten drehen sich um
+    local op = CreateFrame("Frame", nil, sh, "BackdropTemplate")
+    op:SetAllPoints()
+    op:SetFrameLevel(sh:GetFrameLevel() + 20)
+    op:SetBackdrop({ bgFile = WHITE8 }); op:SetBackdropColor(0.02, 0.01, 0.01, 0.97)
+    op:EnableMouse(true)
+    op.head = txt(op, 22, ORANGE, "THICKOUTLINE"); op.head:SetPoint("TOP", 0, -40)
+    op.sum = txt(op, 14, YELL); op.sum:SetPoint("BOTTOM", 0, 70)
+    op.cards, op.lab = {}, {}
+    for i = 1, 5 do
+        local f = cardFrame(op, 124, true)
+        f:EnableMouse(false)
+        -- Doppelte: kurzer Hüpfer
+        f.dupAg = f:CreateAnimationGroup()
+        local up = f.dupAg:CreateAnimation("Translation"); up:SetOffset(0, 16); up:SetDuration(0.15)
+        local dn = f.dupAg:CreateAnimation("Translation"); dn:SetOffset(0, -16); dn:SetDuration(0.2); dn:SetOrder(2)
+        op.cards[i] = f
+        local l = txt(op, 14, { 1, 1, 1 }, "THICKOUTLINE"); l:SetPoint("TOP", f, "BOTTOM", 0, -6)
+        op.lab[i] = l
+    end
+    local ok = CreateFrame("Button", nil, op, "BackdropTemplate")
+    ok:SetSize(160, 30); ok:SetPoint("BOTTOM", 0, 24)
+    ok:SetBackdrop({ bgFile = WHITE8, edgeFile = WHITE8, edgeSize = 2 })
+    ok:SetBackdropColor(0.05, 0.15, 0.06, 0.95); ok:SetBackdropBorderColor(0.3, 1, 0.4, 1)
+    local okt = txt(ok, 14, GREEN); okt:SetPoint("CENTER"); okt:SetText("WEITER")
+    ok:SetScript("OnClick", function() op:Hide(); C5.paintShop() end)
+    op:Hide()
+    sh.open = op
+    sh:Hide()
+    win.shop = sh
+end
+
+function C5.toggleShop()
+    if not win.shop then C5.buildShop() end
+    local show = not win.shop:IsShown()
+    if show then C5.closeOverlays("shop") end
+    win.shop:SetShown(show)
+    if show then win.shop.msg:SetText(""); win.shop.open:Hide(); C5.paintShop() end
+end
+
+---------------------------------------------------------------------------
+-- Paket 5: Talente (drei Äste, Linien, gesperrte Knoten grau, Tooltip je Rang)
+---------------------------------------------------------------------------
+function C5.branchPoints(br)
+    local n = 0
+    for _, nd in ipairs(br.nodes) do n = n + (tz.talents[nd.key] or 0) end
+    return n
+end
+-- Abschluss braucht TALENT_CAP_NEED Punkte im Ast (bzw. alle anderen Ränge, wenn der Ast weniger hat)
+function C5.capNeed(br)
+    local others = 0
+    for _, nd in ipairs(br.nodes) do if not nd.cap then others = others + nd.max end end
+    return math.min(C5.TALENT_CAP_NEED, others)
+end
+function C5.canLearn(nd, br)
+    local r = tz.talents[nd.key] or 0
+    if r >= nd.max then return false, "voll" end
+    if C5.pointsFree() <= 0 then return false, "Kein freier Punkt – nächste Stufe abwarten." end
+    if nd.cap and C5.branchPoints(br) < C5.capNeed(br) then
+        return false, ("Erst %d Punkte in %s."):format(C5.capNeed(br), br.name)
+    end
+    return true
+end
+
+function C5.paintTalents()
+    local tw = win.talents
+    if not tw then return end
+    local need = (tz.level or 1) < C5.LEVEL_MAX and C5.xpNeed(tz.level) or nil
+    tw.info:SetText(("Stufe |cffffffff%d|r%s  ·  freie Punkte |cff7fff7f%d|r  ·  vergeben %d"):format(tz.level or 1,
+        need and (" (%d / %d XP)"):format(tz.xp or 0, need) or " (höchste Stufe)", C5.pointsFree(), C5.pointsSpent()))
+    tw.bar:SetWidth(math.max(1, 600 * (need and math.min(1, (tz.xp or 0) / need) or 1)))
+    for _, br in ipairs(C5.TALENTS) do
+        local col = tw.cols[br.key]
+        col.head:SetText(("%s  (%d)"):format(br.name:upper(), C5.branchPoints(br)))
+        for _, nd in ipairs(br.nodes) do
+            local b = col.nodes[nd.key]
+            local r = tz.talents[nd.key] or 0
+            local ok = C5.canLearn(nd, br)
+            local locked = nd.cap and C5.branchPoints(br) < C5.capNeed(br)
+            b.icon:SetDesaturated(r == 0 and not ok)
+            b.icon:SetVertexColor(locked and 0.45 or 1, locked and 0.45 or 1, locked and 0.45 or 1)
+            b.rank:SetText(("%d/%d"):format(r, nd.max))
+            b.rank:SetTextColor(r >= nd.max and 1 or (r > 0 and 0.5 or 0.7), r >= nd.max and 0.82 or (r > 0 and 1 or 0.7), r >= nd.max and 0.3 or (r > 0 and 0.5 or 0.7))
+            local c = (r > 0) and br.col or { 0.35, 0.35, 0.35 }
+            b:SetBackdropBorderColor(c[1], c[2], c[3], 1)
+            if b.line then b.line:SetColorTexture(c[1] * 0.8, c[2] * 0.8, c[3] * 0.8, r > 0 and 0.9 or 0.35) end
+        end
+    end
+    tw.respec.label:SetText(("UMSKILLEN (%d)"):format(SPL.respec))
+end
+
+function C5.buildTalents()
+    local tw = CreateFrame("Frame", nil, win, "BackdropTemplate")
+    tw:SetPoint("TOPLEFT", 3, -3); tw:SetPoint("BOTTOMRIGHT", -3, 44)
+    tw:SetFrameLevel(win:GetFrameLevel() + 130)
+    tw:SetBackdrop({ bgFile = WHITE8 })
+    tw:SetBackdropColor(0.05, 0.03, 0.02, 0.98)
+    tw:EnableMouse(true)
+    local head = txt(tw, 20, GREEN, "THICKOUTLINE"); head:SetPoint("TOP", 0, -10); head:SetText("TALENTE")
+    tw.info = txt(tw, 14, CYAN); tw.info:SetPoint("TOP", head, "BOTTOM", 0, -4)
+    local barBg = tw:CreateTexture(nil, "ARTWORK"); barBg:SetSize(600, 8); barBg:SetPoint("TOP", tw.info, "BOTTOM", 0, -6)
+    barBg:SetColorTexture(0.15, 0.12, 0.1, 1)
+    tw.bar = tw:CreateTexture(nil, "ARTWORK", nil, 1); tw.bar:SetHeight(8); tw.bar:SetPoint("LEFT", barBg, "LEFT")
+    tw.bar:SetColorTexture(0.3, 1, 0.4, 0.9)
+    tw.cols = {}
+    for ci, br in ipairs(C5.TALENTS) do
+        local col = { nodes = {} }
+        local x = (ci - 2) * 270
+        col.head = txt(tw, 16, br.col, "THICKOUTLINE"); col.head:SetPoint("TOP", x, -84)
+        local prev
+        for ni, nd in ipairs(br.nodes) do
+            local y = -116 - (ni - 1) * 96
+            local b = CreateFrame("Button", nil, tw, "BackdropTemplate")
+            b:SetSize(54, 54); b:SetPoint("TOP", x, y)
+            b:SetBackdrop({ bgFile = WHITE8, edgeFile = WHITE8, edgeSize = 3 })
+            b:SetBackdropColor(0, 0, 0, 1)
+            b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetPoint("TOPLEFT", 3, -3); b.icon:SetPoint("BOTTOMRIGHT", -3, 3)
+            b.icon:SetTexture(I .. nd.icon); b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            b.rank = txt(b, 12, { 1, 1, 1 }, "THICKOUTLINE"); b.rank:SetPoint("BOTTOMRIGHT", 6, -6)
+            b.name = txt(tw, 12, { 0.9, 0.86, 0.78 }); b.name:SetPoint("TOP", b, "BOTTOM", 0, -4); b.name:SetText(nd.name)
+            if nd.cap then b.name:SetText("|cffffd100" .. nd.name .. "|r") end
+            if prev then
+                b.line = tw:CreateTexture(nil, "BACKGROUND", nil, 2)
+                b.line:SetWidth(4)
+                b.line:SetPoint("TOP", prev, "BOTTOM", 0, -18)
+                b.line:SetPoint("BOTTOM", b, "TOP", 0, 2)
+            end
+            -- Punkt setzen: kurz aufleuchten
+            b.glow = b:CreateTexture(nil, "OVERLAY"); b.glow:SetAllPoints(); b.glow:SetColorTexture(1, 1, 1, 0.6)
+            b.glow:SetBlendMode("ADD"); b.glow:SetAlpha(0)
+            b.ag = b.glow:CreateAnimationGroup()
+            local g1 = b.ag:CreateAnimation("Alpha"); g1:SetFromAlpha(0.9); g1:SetToAlpha(0); g1:SetDuration(0.5)
+            b:SetScript("OnClick", function(self)
+                local ok, why = C5.canLearn(nd, br)
+                if not ok then
+                    tw.msg:SetText("|cffff6060" .. (why == "voll" and "Schon voll." or why) .. "|r")
+                    snd("IG_QUEST_FAILED")
+                    return
+                end
+                tz.talents[nd.key] = (tz.talents[nd.key] or 0) + 1
+                tw.msg:SetText(("|cff7fff7f%s Rang %d|r"):format(nd.name, tz.talents[nd.key]))
+                snd("UI_QUEST_ROLLING_FORWARD_01")
+                self.ag:Stop(); self.ag:Play()
+                C5.paintTalents()
+                self:GetScript("OnEnter")(self)
+            end)
+            b:SetScript("OnEnter", function(self)
+                local r = tz.talents[nd.key] or 0
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:AddLine(nd.name, br.col[1], br.col[2], br.col[3])
+                GameTooltip:AddLine(("Rang %d / %d"):format(r, nd.max), 1, 1, 1)
+                GameTooltip:AddLine(nd.desc, 1, 0.82, 0.3, true)
+                if nd.cap then
+                    GameTooltip:AddLine(("Abschluss: braucht %d Punkte in %s (jetzt %d)."):format(C5.capNeed(br), br.name,
+                        C5.branchPoints(br)), 0.7, 0.7, 0.7, true)
+                end
+                local ok, why = C5.canLearn(nd, br)
+                if ok then GameTooltip:AddLine("Klick: Punkt setzen", 0.5, 1, 0.5)
+                elseif why ~= "voll" then GameTooltip:AddLine(why, 1, 0.4, 0.4, true) end
+                GameTooltip:Show()
+            end)
+            b:SetScript("OnLeave", GameTooltip_Hide)
+            col.nodes[nd.key] = b
+            prev = b
+        end
+        tw.cols[br.key] = col
+    end
+    tw.msg = txt(tw, 13, { 1, 1, 1 }); tw.msg:SetPoint("BOTTOM", 0, 44)
+    local how = txt(tw, 11, { 0.75, 0.72, 0.65 }, ""); how:SetPoint("BOTTOM", 0, 14); how:SetWidth(820)
+    how:SetText("XP nur im Flug mit Beute: Sieg 100 · Unentschieden 50 · Niederlage 30 · Kette ab 3 Karten +20 · "
+        .. "alle Feldkarten deine +50 · seltener Boss +300. Jede Stufe = 1 Talentpunkt (höchstens Stufe 30).")
+    local rs = CreateFrame("Button", nil, tw, "BackdropTemplate")
+    rs:SetSize(170, 24); rs:SetPoint("TOPRIGHT", -10, -8)
+    rs:SetBackdrop({ bgFile = WHITE8, edgeFile = WHITE8, edgeSize = 2 })
+    rs:SetBackdropColor(0.15, 0.05, 0.05, 0.95); rs:SetBackdropBorderColor(1, 0.35, 0.3, 1)
+    rs.label = txt(rs, 12, { 1, 0.45, 0.4 }); rs.label:SetPoint("CENTER")
+    rs:SetHighlightTexture(WHITE8); rs:GetHighlightTexture():SetVertexColor(1, 0.35, 0.3, 0.25)
+    rs:SetScript("OnClick", function()
+        if C5.pointsSpent() == 0 then tw.msg:SetText("Noch keine Punkte vergeben.") return end
+        if tz.splinters < SPL.respec then
+            tw.msg:SetText(("|cffff6060Umskillen kostet %d Splitter.|r"):format(SPL.respec)); return
+        end
+        if not rs.confirm then
+            rs.confirm = true
+            tw.msg:SetText(("|cffffd100Nochmal klicken: alle Punkte zurück für %d Splitter.|r"):format(SPL.respec))
+            C_Timer.After(4, function() rs.confirm = nil end)
+            return
+        end
+        rs.confirm = nil
+        tz.splinters = tz.splinters - SPL.respec
+        wipe(tz.talents)
+        tw.msg:SetText("|cff7fff7fAlle Punkte sind wieder frei.|r")
+        snd("IG_QUEST_LIST_COMPLETE")
+        C5.paintTalents()
+    end)
+    tw.respec = rs
+    tw:Hide()
+    win.talents = tw
+end
+
+function C5.toggleTalents()
+    if not win.talents then C5.buildTalents() end
+    local show = not win.talents:IsShown()
+    if show then C5.closeOverlays("talents") end
+    win.talents:SetShown(show)
+    win.talBtn.label:SetText(show and "ZURÜCK" or "TALENTE")
+    if show then win.talents.msg:SetText(""); C5.paintTalents() end
+end
+
+-- nur ein Überblick zur Zeit: Sammlung, Regeln, Händler, Talente
+function C5.closeOverlays(except)
+    if except ~= "coll" and win.coll and win.coll:IsShown() then mod_toggleColl() end
+    if except ~= "rules" and win.rules and win.rules:IsShown() then mod_toggleRules() end
+    if except ~= "shop" and win.shop and win.shop:IsShown() then win.shop:Hide() end
+    if except ~= "talents" and win.talents and win.talents:IsShown() then
+        win.talents:Hide(); win.talBtn.label:SetText("TALENTE")
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -1929,20 +2555,21 @@ local RULES = {
     "und eine davon anklicken – sie opfern sich, C'Thun (A/A/A/A) erscheint. Einmal pro Spiel.",
     " ",
     "|cffffd100Regeln|r – normale Wirte spielen mit den Grundregeln (Hand offen). Zusatzregeln haben die Bosse,",
-    "oder du schaltest in der Sammlung |cffffffffWilde Regeln|r an (1–2 zufällige Regeln je Spiel, +2 Splitter pro Sieg):",
+    "oder du schaltest in der Sammlung |cffffffffWilde Regeln|r an (1–2 zufällige Regeln je Spiel, +20 Splitter pro Sieg):",
     "•  |cffffffffGleich|r: Zwei oder mehr Kanten genau gleich wie die Nachbarn → diese drehen.   •  |cffffffffKette|r: Gedrehte drehen schwächere Nachbarn.",
     "•  |cffffffffSturz|r: Auch gleiche Werte drehen.   •  |cffffffffVerdeckt|r / |cffffffffOffen|r: Hand des Gegners verdeckt / offen.",
     "|cffffd100Elementfelder|r: Feuer/Frost/Natur – passende Karte +1 auf alle Kanten, andere −1.",
     "|cffffd100Paare|r (Kettensymbol): beide besessen und beide auf dem Feld → Bonus.   |cff338cffBlaue Karten|r: +1 zur gleichen Familie.",
     " ",
     "|cffffd100Beute – nur im Flug|r (am Boden ist es Übung). Tag = ab 4 Uhr morgens.",
-    "•  Kartenwahl (1 aus 3 verdeckten) bei Sieg 1, 2, 3 und 10, 20, 30, 40, 50 des Tages – höchstens 8 Karten. Sonst +2 Splitter.",
-    "•  Doppelte: 4 Splitter. 10 Splitter: Karte wird Holo. Legendäre kaufen (nur Onyxia, Ragnaros, König Mosh): 2500 Splitter.",
-    "•  Die anderen Legendären nur mit Glück: Hat der Wirt eine dabei (wird angesagt) und du gewinnst, gehört sie dir.",
+    "•  Kartenwahl (1 aus 3 verdeckten) bei Sieg 1, 2, 3 und 10, 20, 30, 40, 50 des Tages – höchstens 8 Karten.",
+    "•  Splitter: Sieg 100 · Unentschieden 50 · Niederlage 20 · Doppelte 50/100/200/500/2000 · Holo-Aufwertung 500.",
+    "•  HÄNDLER (Sammlung): kleiner Booster 1000, großer Booster 20 000. Legendäre nur mit Glück – Wirt, Boss oder Booster.",
+    "•  Deck: 15 Karten in der Sammlung zusammenstellen, pro Spiel werden 7 gezogen. XP und TALENTE nur im Flug.",
     "•  Neustarts pro Flug: 1, ab 2 Minuten Flugzeit 2. Aufgeben zählt als Niederlage. Danach kommt der nächste Gegner.",
     " ",
     "|cffffd100Bosse|r: Öffne das Spiel in einer Instanz → der Boss lädt dich ein (7 Tage). Im nächsten Flug unter",
-    "HERAUSFORDERN: feste Regeln, starke Decks, große Bosse auf 4×4 mit 8 Karten. Sieg: Kartenwahl + 50 Splitter. Gästebuch in der Sammlung.",
+    "HERAUSFORDERN: feste Regeln, starke Decks, große Bosse auf 4×4 mit 8 Karten. Sieg: Kartenwahl + 500 Splitter. Gästebuch in der Sammlung.",
     " ",
     "|cffffd100Stufen|r  |cff9e9e9egrau|r · |cff40d959grün|r · |cff338cffblau|r · |cffb861fflila|r · |cffff8c1alegendär|r · |cffcc264duralt|r   –  alle 5 Siege spielt der Wirt eine Stufe höher.",
 }
@@ -1970,16 +2597,16 @@ end
 
 mod_toggleRules = function()
     if not win.rules then buildRules() end
-    if win.coll and win.coll:IsShown() then mod_toggleColl() end
     local show = not win.rules:IsShown()
+    if show then C5.closeOverlays("rules") end
     win.rules:SetShown(show)
     win.rulesBtn.label:SetText(show and "ZURÜCK" or "REGELN")
 end
 
 mod_toggleColl = function()
     if not win.coll then buildColl() end
-    if win.rules and win.rules:IsShown() then mod_toggleRules() end
     local show = not win.coll:IsShown()
+    if show then C5.closeOverlays("coll"); C5.draftReset(); win.coll.note = nil end
     win.coll:SetShown(show)
     win.collBtn.label:SetText(show and "ZURÜCK" or "SAMMLUNG")
     if show then paintColl() end
@@ -2059,12 +2686,13 @@ refresh = function()
     -- Hand zusammengeschoben anzeigen (gelegte Karten hinterlassen keine Lücke)
     local function slots(h)
         local s = {}
-        for i = 1, HAND_MAX do if h[i] then s[#s + 1] = i end end
+        for i = 1, HAND_MAX + 1 do if h[i] then s[#s + 1] = i end end
         return s
     end
     local sb, sr = slots(game.hand.blue), slots(game.hand.red)
     local blueHolo = game.blueHolo or tz.holo
-    for i = 1, HAND_MAX do
+    win.handSplit = (#sb > 8) and 5 or 4
+    for i = 1, HAND_MAX + 1 do
         local hb = win.hand.blue[i]
         local slot = sb[i]
         local id = slot and game.hand.blue[slot]
@@ -2078,7 +2706,7 @@ refresh = function()
         local rslot = sr[i]
         local rid = rslot and game.hand.red[rslot]
         hr.slot = rslot
-        paint(hr, rid, "red", not (game.open or (rid and rid == game.legend)), rid and game.redHolo[rid])
+        paint(hr, rid, "red", not (game.open or (rid and rid == game.legend) or (game.reveal and game.reveal[rslot])), rid and game.redHolo[rid])
         if not rid then hr.hover = nil end
         win.layHand(hr)
     end
@@ -2152,31 +2780,73 @@ local function scheduleNext(g, sec)
     end)
 end
 
--- Belohnung für Karte id (Beute aus der Wahl): neu, Holo-Aufwertung oder 4 Splitter.
--- Der Tagesdeckel (8 Wahlen) wird beim Sieg geprüft, nicht hier.
+-- Paket 5: Wert einer Doppelten (je Seltenheit, +25 % je Rang „Zerleger“)
+function C5.dupValue(id)
+    local base = SPL.dup[CARDS[id].rarity] or 0
+    return math.floor(base * (1 + 0.25 * C5.talent("zerleger")) + 0.5)
+end
+
+-- Belohnung für Karte id (Beute, Booster): neu, Holo-Aufwertung oder Splitter (Doppelte).
+-- Der Tagesdeckel (8 Wahlen) wird beim Sieg geprüft, nicht hier. Zweiter Wert: Splitter.
 local function grant(id, holo)
     if not tz.cards[id] then
         tz.cards[id] = true
         if holo then tz.holo[id] = true end
-        return "new"
+        return "new", 0
     end
     if holo and not tz.holo[id] then
         tz.holo[id] = true
-        return "holo"
+        return "holo", 0
     end
-    tz.splinters = tz.splinters + 4
-    return "dup"
+    local v = C5.dupValue(id)
+    tz.splinters = tz.splinters + v
+    return "dup", v
 end
 
--- Legendäre aus der Hand des Gegners: zusätzlich, auch über dem Tagesdeckel; schon da → 200 Splitter
+C5.grant = grant
+
+-- Legendäre aus der Hand des Gegners: zusätzlich, auch über dem Tagesdeckel; schon da → 2000 Splitter
 local function grantLegend(id)
     if tz.cards[id] then
-        tz.splinters = tz.splinters + LEGEND_DUP
-        return ("Legendär: „%s“ hast du schon » |cffffd100+%d Splitter|r"):format(CARDS[id][1], LEGEND_DUP)
+        local v = C5.dupValue(id)
+        tz.splinters = tz.splinters + v
+        return ("Legendär: „%s“ hast du schon » |cffffd100+%d Splitter|r"):format(CARDS[id][1], v)
     end
     tz.cards[id] = true
     return ("|cffff8c1aLEGENDÄR: „%s“ gehört jetzt dir!|r"):format(CARDS[id][1])
 end
+
+-- XP (nur im Flug mit Beute). Stufenaufstieg: Banner, Ton, Talentpunkt. Liefert Text.
+function C5.xpGain(n, why)
+    if not n or n <= 0 then return nil end
+    tz.xp = (tz.xp or 0) + n
+    local up = 0
+    while (tz.level or 1) < C5.LEVEL_MAX and tz.xp >= C5.xpNeed(tz.level) do
+        tz.xp = tz.xp - C5.xpNeed(tz.level)
+        tz.level = tz.level + 1
+        up = up + 1
+    end
+    if tz.level >= C5.LEVEL_MAX then tz.xp = math.min(tz.xp, C5.xpNeed(C5.LEVEL_MAX)) end
+    if up > 0 then
+        C_Timer.After(2.2, function()
+            if not win then return end
+            flash(("STUFE %d!"):format(tz.level), { 0.3, 1, 0.4 })
+            snd("LEVELUP")
+            if game then
+                game.say = (game.say or "") .. ("  |cff7fff7fNeuer Talentpunkt! (Stufe %d – TALENTE)|r"):format(tz.level)
+                refresh()
+            end
+        end)
+    end
+    return ("|cff7fff7f+%d XP|r%s"):format(n, why and (" (" .. why .. ")") or "")
+end
+-- freie Talentpunkte = Stufe − 1 − vergebene
+function C5.pointsSpent()
+    local n = 0
+    for _, v in pairs(tz.talents) do n = n + v end
+    return n
+end
+function C5.pointsFree() return math.max(0, (tz.level or 1) - 1 - C5.pointsSpent()) end
 
 -- opts.free = Bosswahl (zählt nicht zum Tagesdeckel), opts.pool = Kartenliste, opts.extra = Zusatzzeile
 local function showReward(g, opts)
@@ -2199,7 +2869,14 @@ local function showReward(g, opts)
         rw.pick = nil
         local id = three[i]
         local holo = g.redHolo[id]
-        local res = grant(id, holo)
+        -- Glück-Ast: Holoschimmer (+1 % je Rang) und Goldenes Händchen (10 %)
+        local lucky = false
+        if not holo then
+            if math.random() < 0.01 * C5.talent("holo") or (C5.talent("gold") > 0 and math.random() < 0.10) then
+                holo, lucky = true, true
+            end
+        end
+        local res, gotSpl = grant(id, holo)
         TZ()                                  -- C'Thun-Prüfung (alle 9 Ahn'Qiraj?)
         for j = 1, 3 do
             paint(rw.cards[j], three[j], nil, false, g.redHolo[three[j]])
@@ -2208,13 +2885,13 @@ local function showReward(g, opts)
         local name = CARDS[id][1]
         local line
         if res == "new" then
-            line = ("Neu: %s„%s“!"):format(holo and "HOLO-Karte " or "", name)
+            line = ("Neu: %s„%s“!%s"):format(holo and "HOLO-Karte " or "", name, lucky and " |cffffd100(Glück!)|r" or "")
             snd("IG_QUEST_LIST_COMPLETE")
         elseif res == "holo" then
             line = ("„%s“ ist bei dir jetzt HOLO!"):format(name)
             snd("IG_QUEST_LIST_COMPLETE")
         else
-            line = ("„%s“ hast du schon » |cffffd100+4 Splitter|r (%d)"):format(name, tz.splinters)
+            line = ("„%s“ hast du schon » |cffffd100+%d Splitter|r (%d)"):format(name, gotSpl, tz.splinters)
             snd("LOOT_WINDOW_COIN_SOUND")
         end
         rw.res:SetText(opts.extra and (opts.extra .. "\n" .. line) or line)
@@ -2232,6 +2909,15 @@ local function banner(file)
     win.banner:SetTexture(MEDIA .. file)
     win.banner:Show()
     win.bannerAg:Stop(); win.bannerAg:Play()
+end
+
+local XPbase = C5.XP
+local function XPsum(g, base)
+    local n = base + (g.chains or 0) * XPbase.chain
+    local all = true
+    for k = 1, CELLS do if not (g.board[k] and g.board[k].owner == "blue") then all = false end end
+    if all then n = n + XPbase.sweep end
+    return n
 end
 
 local function finish(g)
@@ -2268,8 +2954,10 @@ local function finish(g)
             st.won = (st.won or 0) + 1
             snd("UI_QUEST_ROLLING_FORWARD_01")
             banner("Banner_Sieg")
-            tz.splinters = tz.splinters + 50
-            local extra = "|cffffd100+50 Splitter|r"
+            tz.splinters = tz.splinters + SPL.boss
+            local extra = ("|cffffd100+%d Splitter|r"):format(SPL.boss)
+            local xt = C5.xpGain(XPsum(g, XPbase.win + XPbase.boss), "Bosssieg")
+            if xt then extra = extra .. " · " .. xt end
             if g.legend then extra = extra .. " · " .. grantLegend(g.legend) end
             g.say = ("%s ist besiegt! Wähle eine Karte aus seinem Deck."):format(bs.name)
             g.picking = true
@@ -2280,10 +2968,14 @@ local function finish(g)
         st.lost = (st.lost or 0) + 1
         if b < r then
             snd("IG_QUEST_FAILED"); banner("Banner_Niederlage")
-            g.say = ("%s gewinnt %d : %d. Die Einladung ist verbraucht – hol dir eine neue in %s."):format(bs.name, r, b, bs.inst)
+            tz.splinters = tz.splinters + SPL.loss
+            g.say = ("%s gewinnt %d : %d. Die Einladung ist verbraucht – hol dir eine neue in %s. |cffffd100+%d Splitter|r %s"):format(
+                bs.name, r, b, bs.inst, SPL.loss, C5.xpGain(XPsum(g, XPbase.loss)) or "")
         else
             snd("IG_QUEST_LOG_ABANDON_QUEST")
-            g.say = ("Unentschieden gegen %s. Die Einladung ist verbraucht."):format(bs.name)
+            tz.splinters = tz.splinters + SPL.draw
+            g.say = ("Unentschieden gegen %s. Die Einladung ist verbraucht. |cffffd100+%d Splitter|r %s"):format(
+                bs.name, SPL.draw, C5.xpGain(XPsum(g, XPbase.draw)) or "")
         end
         refresh()
         scheduleNext(g, 8)
@@ -2298,10 +2990,13 @@ local function finish(g)
             TZ()                                  -- Tageswechsel um 4 Uhr
             tz.dayWins = (tz.dayWins or 0) + 1
             local extra = {}
+            tz.splinters = tz.splinters + SPL.win
+            extra[#extra + 1] = ("|cffffd100+%d Splitter|r"):format(SPL.win)
             if g.wild then
-                tz.splinters = tz.splinters + 2
-                extra[#extra + 1] = "Wilde Regeln: |cffffd100+2 Splitter|r"
+                tz.splinters = tz.splinters + SPL.wild
+                extra[#extra + 1] = ("Wilde Regeln: |cffffd100+%d|r"):format(SPL.wild)
             end
+            extra[#extra + 1] = C5.xpGain(XPsum(g, XPbase.win))
             if g.legend then extra[#extra + 1] = grantLegend(g.legend) end
             banner("Banner_Sieg")
             if CARD_WINS[tz.dayWins] and (tz.dayNew or 0) < DAY_CAP then
@@ -2312,8 +3007,6 @@ local function finish(g)
                 C_Timer.After(1.8, function() if game == g then showReward(g, { extra = ex }) end end)
                 return
             end
-            tz.splinters = tz.splinters + WIN_SPLINTERS
-            extra[#extra + 1] = ("|cffffd100+%d Splitter|r"):format(WIN_SPLINTERS)
             g.say = "SIEG! " .. table.concat(extra, " · ") .. " · " .. dayText()
         else
             g.say = "Sieg! (Übung – Beute gibt es nur im Flug.)"
@@ -2321,15 +3014,21 @@ local function finish(g)
         end
     elseif b < r then
         snd("IG_QUEST_FAILED")
+        banner("Banner_Niederlage")
+        g.say = "Der Wirt gewinnt. „Noch eine Runde? Geht aufs Haus.“"
         if g.ranked then
             db.duellLosses = (db.duellLosses or 0) + 1
             db.duellSkill = math.max(0, (db.duellSkill or 0.3) - 0.1)
+            tz.splinters = tz.splinters + SPL.loss
+            g.say = g.say .. (" |cffffd100+%d Splitter|r %s"):format(SPL.loss, C5.xpGain(XPsum(g, XPbase.loss)) or "")
         end
-        banner("Banner_Niederlage")
-        g.say = "Der Wirt gewinnt. „Noch eine Runde? Geht aufs Haus.“"
     else
         g.say = "Unentschieden. Der Wirt poliert verlegen ein Glas."
         snd("IG_QUEST_LOG_ABANDON_QUEST")
+        if g.ranked then
+            tz.splinters = tz.splinters + SPL.draw
+            g.say = g.say .. (" |cffffd100+%d Splitter|r %s"):format(SPL.draw, C5.xpGain(XPsum(g, XPbase.draw)) or "")
+        end
     end
     refresh()
     scheduleNext(g, 4)
@@ -2427,6 +3126,7 @@ doMove = function(who, slot, k)
         end
     end
     eventText(info, who)
+    if who == "blue" and info and info.flips and #info.flips >= 3 then g.chains = (g.chains or 0) + 1 end
     -- Holo-Figuren: Angriff beim Legen, Treffer bei den Umgedrehten
     C_Timer.After(0.05, function()
         if game ~= g or not win then return end
@@ -2436,10 +3136,48 @@ doMove = function(who, slot, k)
     nextTurn(g, who)
 end
 
+-- Paket 5, Neu mischen: 1× pro Spiel eine Handkarte zurück ins Deck, eine neue ziehen
+function C5.reshuffle(slot)
+    local g = game
+    if not g or g.over or g.pvp or g.turn ~= "blue" then return end
+    if C5.talent("mischen") == 0 then return end
+    if g.reshuffled then
+        g.say = "Neu mischen geht nur einmal pro Spiel."
+        refresh()
+        return
+    end
+    local id = g.hand.blue[slot]
+    if not id or not g.pile or #g.pile == 0 then return end
+    local new = table.remove(g.pile, rnd(#g.pile))
+    g.pile[#g.pile + 1] = id
+    g.hand.blue[slot] = new
+    g.reshuffled = true
+    if g.sel == slot then g.sel = nil end
+    g.say = ("Neu gemischt: „%s“ raus, „%s“ rein."):format(CARDS[id][1], CARDS[new][1])
+    snd("IG_ABILITY_ICON_DROP")
+    refresh()
+end
+
 -- Klick auf eine eigene Handkarte
 local function handClick(slot)
     local g = game
-    if not g or g.turn ~= "blue" or g.over then return end
+    if not g or g.over then return end
+    -- Weitsicht: zu Beginn eine Karte ablegen (zurück ins Deck)
+    if g.discard and g.hand.blue[slot] then
+        local id = g.hand.blue[slot]
+        g.hand.blue[slot] = nil
+        g.pile = g.pile or {}
+        g.pile[#g.pile + 1] = id
+        g.discard = nil
+        local n = 0
+        for _ in pairs(g.hand.blue) do n = n + 1 end
+        g.handN = n
+        g.say = ("„%s“ abgelegt."):format(CARDS[id][1])
+        snd("IG_ABILITY_ICON_DROP")
+        C5.beginPlay(g, 0.6)
+        return
+    end
+    if g.turn ~= "blue" then return end
     local id = g.hand.blue[slot]
     if not id then return end
     if id == CTHUN and g.sel ~= slot then
@@ -2542,18 +3280,24 @@ local function bossHand(b, n)
     return take
 end
 
--- feste Hand zuerst (bei 3×3 nur die ersten 7 Plätze), Rest gelost
+-- Paket 5: n Karten zufällig aus dem Deck ziehen (Lieblingskarte immer dabei).
+-- Liefert die Hand und den Rest des Decks (Nachziehstapel für „Neu mischen“).
 local function playerHand(n)
     n = n or HAND
-    local pool, fixed, blue = {}, {}, {}
-    for _, id in ipairs(tz.hand) do
-        if #blue < n and tz.cards[id] and not fixed[id] then fixed[id] = true; blue[#blue + 1] = id end
+    local pool = {}
+    for _, id in ipairs(C5.activeDeck()) do pool[#pool + 1] = id end
+    local blue = {}
+    if tz.fav and C5.talent("liebling") > 0 then
+        for i, id in ipairs(pool) do
+            if id == tz.fav then blue[1] = table.remove(pool, i) break end
+        end
     end
-    for id in pairs(tz.cards) do if not fixed[id] then pool[#pool + 1] = id end end
-    table.sort(pool)
     while #blue < n and #pool > 0 do blue[#blue + 1] = table.remove(pool, rnd(#pool)) end
-    return blue
+    return blue, pool
 end
+
+-- Wirt im Flug: 3 % + 0,5 % je Rang „Legendärer Duft“, höchstens 5 %
+function C5.wirtLegendChance() return math.min(0.05, 0.03 + 0.005 * C5.talent("duft")) end
 
 -- Legendäre in der Gegnerhand (ersetzt seine schwächste Karte), immer sichtbar
 local function addLegend(red, chance)
@@ -2574,6 +3318,49 @@ local function rollElements(n)
     return elem
 end
 
+-- Paket 5: Talente vor dem ersten Zug (Weitsicht: ablegen, Anstoß: Startspieler wählen,
+-- Spürsinn: Karten einer verdeckten Hand aufdecken). Bis dahin ist niemand dran (turn = "setup").
+function C5.prepTalents(g)
+    g.first = g.turn
+    if g.pvp then return end
+    if C5.talent("weitsicht") > 0 and g.pile and #g.pile > 0 then
+        g.hand.blue[#g.hand.blue + 1] = table.remove(g.pile, rnd(#g.pile))
+        g.discard = true
+    end
+    if C5.talent("anstoss") > 0 then g.chooseStart = true end
+    local sp = C5.talent("spuer")
+    local hasVerdeckt = false
+    for _, r in ipairs(g.ruleList or {}) do if r == "verdeckt" then hasVerdeckt = true end end
+    if sp > 0 and not g.open and not hasVerdeckt then
+        g.reveal = {}
+        local slots = {}
+        for i in pairs(g.hand.red) do slots[#slots + 1] = i end
+        for _ = 1, math.min(sp, #slots) do g.reveal[table.remove(slots, rnd(#slots))] = true end
+    end
+    if g.discard or g.chooseStart then g.turn = "setup" end
+end
+
+-- nach den Talent-Schritten: Spiel freigeben
+function C5.beginPlay(g, delay)
+    if game ~= g or g.over then return end
+    if g.discard then
+        g.turn = "setup"
+        g.say = "|cff7fff7fWeitsicht:|r Klick auf eine Handkarte, die du ablegst."
+        refresh()
+        return
+    end
+    if g.chooseStart then
+        g.turn = "setup"
+        g.say = "|cff7fff7fAnstoß:|r Wer fängt an?"
+        refresh()
+        if win.starter then win.starter:Show() end
+        return
+    end
+    if g.turn == "setup" then g.turn = g.first or "blue" end
+    refresh()
+    if g.turn == "red" then aiTurn(g, delay or 0.9) end
+end
+
 -- gemeinsamer Start: Fenster, Feldgröße, Gesichter, Ansage, erster Zug
 local function launch(g, faces)
     setDim(g.dim)
@@ -2588,8 +3375,8 @@ local function launch(g, faces)
     win.reward:Hide()
     win.bossPick:Hide()
     for j = 1, 3 do win.reward.cards[j]:SetAlpha(1) end
-    if win.coll and win.coll:IsShown() then mod_toggleColl() end
-    if win.rules and win.rules:IsShown() then mod_toggleRules() end
+    C5.closeOverlays()
+    if win.starter then win.starter:Hide() end
     -- Gesichter dürfen das Spiel nie aufhalten (Fehler landet trotzdem in BugSack)
     local ok, err = pcall(faces, g)
     if not ok then
@@ -2599,7 +3386,9 @@ local function launch(g, faces)
     local ring = g.boss and { 1, 0.82, 0.3 } or { 0.6 + 0.4 * RED[1], 0.6 + 0.4 * RED[2], 0.6 + 0.4 * RED[3] }
     win.pRed.ring:SetVertexColor(ring[1], ring[2], ring[3])
     local who = g.boss and BOSS[g.boss].name or "Der Wirt"
-    g.say = (g.turn == "blue" and "Münzwurf: Du fängst an." or ("Münzwurf: " .. who .. " fängt an."))
+    local first = (g.turn == "setup") and g.first or g.turn
+    if g.chooseStart then g.say = "Anstoß: Du wählst, wer anfängt."
+    else g.say = (first == "blue" and "Münzwurf: Du fängst an." or ("Münzwurf: " .. who .. " fängt an.")) end
     if g.ruleList[1] then
         g.say = g.say .. (" %s |cffffffff%s|r: %s"):format(g.boss and "Bossregeln" or "Wilde Regeln", rulesName(g), rulesHelp(g))
     else
@@ -2611,9 +3400,10 @@ local function launch(g, faces)
     flash(g.legend and "LEGENDÄR!" or (g.ruleList[1] and rulesName(g):upper() or "DUELL!"), g.legend and ORANGE or YELL)
 end
 
+
 newGame = function()
     TZ()
-    local blue = playerHand(HAND)
+    local blue, pile = playerHand(HAND)
     local wirtKey = zoneWirt()
     local w = WIRTE[wirtKey]
     local red = wirtHand(w, blue, HAND)
@@ -2624,8 +3414,8 @@ newGame = function()
         if math.random() < (i == 1 and 0.12 or 0.04) then redHolo[id] = true end
     end
     local ranked = flightRec() ~= nil
-    -- Legendäre nur im Flug (3 %)
-    local legend = ranked and addLegend(red, 0.03) or nil
+    -- Legendäre nur im Flug (3 % + Glück-Ast)
+    local legend = ranked and addLegend(red, C5.wirtLegendChance()) or nil
     -- Grundregeln; mit „Wilde Regeln“ 1–2 zufällige
     local list = {}
     if db.tzWild then
@@ -2636,8 +3426,9 @@ newGame = function()
     local rules, open = makeRules(list, true)
     local g = { board = {}, hand = { blue = blue, red = red }, redStart = redStart, redHolo = redHolo,
         wirtKey = wirtKey, rules = rules, open = open, ruleList = list, wild = db.tzWild and true or nil,
-        elem = rollElements(3), dim = 3, legend = legend,
+        elem = rollElements(3), dim = 3, legend = legend, pile = pile,
         ranked = ranked, turn = (rnd(2) == 1) and "blue" or "red" }
+    C5.prepTalents(g)
     launch(g, setFaces)
     -- einmal die Comic-Anleitung (statt der Regeln), sonst nach dem Umbau einmal die Regeln
     if not db.tzTutorialSeen and GreifzeitRaetsel.duellTutorial then
@@ -2659,9 +3450,7 @@ newGame = function()
         summonFx()
         refresh()
     end
-    if g.turn == "red" then
-        aiTurn(g, 0.9)
-    end
+    C5.beginPlay(g, 0.9)
 end
 
 -- Bossspiel (nur im Flug, mit Einladung)
@@ -2670,7 +3459,7 @@ local function startBoss(key)
     local b = BOSS[key]
     if not b then return end
     local n = (b.dim == 4) and HAND_MAX or HAND
-    local blue = playerHand(n)
+    local blue, pile = playerHand(n)
     local red = bossHand(b, n)
     local redStart = {}
     for i, v in ipairs(red) do redStart[i] = v end
@@ -2680,8 +3469,9 @@ local function startBoss(key)
     local rules, open = makeRules(b.rules, false)
     local g = { board = {}, hand = { blue = blue, red = red }, redStart = redStart, redHolo = redHolo,
         wirtKey = "farley", boss = key, rules = rules, open = open, ruleList = b.rules,
-        elem = rollElements(b.dim), dim = b.dim, legend = legend, smart = 1,
+        elem = rollElements(b.dim), dim = b.dim, legend = legend, smart = 1, pile = pile,
         ranked = true, turn = (rnd(2) == 1) and "blue" or "red" }
+    C5.prepTalents(g)
     launch(g, function(gg)
         setFace(win.pBlue, "player")
         win.nBlue:SetText("DU")
@@ -2692,7 +3482,7 @@ local function startBoss(key)
     -- Auftritt: Porträt fährt groß ein, goldener Schimmer, eigener Ton
     win.appear({ npc = b.npc, icon = b.icon, title = b.name:upper(),
         sub = ("%s · %s · Feld %d×%d"):format(b.inst, rulesName(g), b.dim, b.dim) })
-    if g.turn == "red" then aiTurn(g, 3.2) end
+    C5.beginPlay(g, 3.2)
 end
 
 -- Einladung: Spiel in einer Instanz öffnen. Erkennung über die Instanz-ID, sonst über den Namen.
@@ -2720,7 +3510,11 @@ local function checkInvite()
         if game and win then game.say = ("%s erwartet dich schon – im nächsten Flug unter HERAUSFORDERN."):format(b.name); refresh() end
         return
     end
-    if db.rareInviteDay[b.key] == tzDay() then return end          -- höchstens eine neue Einladung pro Boss und Tag
+    -- höchstens eine neue Einladung pro Boss und Tag („Ruf eilt voraus“ Rang 3: zwei)
+    db.rareInviteN = db.rareInviteN or {}
+    local perDay = (C5.talent("ruf") >= 3) and 2 or 1
+    if db.rareInviteDay[b.key] == tzDay() and (db.rareInviteN[b.key] or 1) >= perDay then return end
+    db.rareInviteN[b.key] = (db.rareInviteDay[b.key] == tzDay()) and ((db.rareInviteN[b.key] or 1) + 1) or 1
     db.rareInvites[b.key] = time()
     db.rareInviteDay[b.key] = tzDay()
     st.seen = true
@@ -2748,7 +3542,7 @@ showBossPick = function()
             row.icon:SetTexture(I .. b.icon); row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
             row.icon:SetDesaturated(not fly)
             row.name:SetText(b.name)
-            local left = math.max(1, math.ceil((INVITE_DAYS * 86400 - (time() - e.t)) / 86400))
+            local left = math.max(1, math.ceil((C5.inviteDays() * 86400 - (time() - e.t)) / 86400))
             row.info:SetText(("%s · %s · Feld %d×%d · %s · noch %d Tag(e)"):format(b.inst,
                 rulesName({ ruleList = b.rules }), b.dim, b.dim, b.theme, left))
             row:SetScript("OnClick", function()
@@ -3199,16 +3993,45 @@ local function listMissing()
     say(n .. " Karten ohne Figur. Nachtragen: Kreatur ins Ziel, dann /tavernenzauber modell <Karte>")
 end
 
+-- Paket 5: Testbefehle (ändern nichts am Spielstand)
+function C5.testCmd(arg)
+    TZ()
+    local what, n = (arg or ""):match("^(%S*)%s*(%d*)")
+    n = math.min(100000, tonumber(n) or 10000)
+    if what == "booster" or what == "klein" or what == "gross" or what == "groß" then
+        local kind = (what == "gross" or what == "groß") and "big" or "small"
+        local cnt, total = { 0, 0, 0, 0, 0, 0 }, 0
+        for _ = 1, n do
+            for _, e in ipairs(C5.boosterContent(kind)) do cnt[CARDS[e.id].rarity] = cnt[CARDS[e.id].rarity] + 1; total = total + 1 end
+        end
+        local t = {}
+        for r = 1, 5 do t[#t + 1] = ("%s %.2f %%"):format(RAR_NAME[r], 100 * cnt[r] / total) end
+        say(("%d %s Booster (%d Karten): %s · Preis jetzt %d"):format(n, kind == "big" and "große" or "kleine", total,
+            table.concat(t, " · "), C5.price(kind == "big" and SPL.big or SPL.small)))
+    elseif what == "legendär" or what == "legendaer" or what == "legende" then
+        local c, hit = C5.wirtLegendChance(), 0
+        for _ = 1, n do if addLegend({ 1, 2, 3 }, c) then hit = hit + 1 end end
+        say(("Wirt im Flug: Chance %.1f %% (Legendärer Duft Rang %d) – Probe: %d von %d Spielen"):format(100 * c,
+            C5.talent("duft"), hit, n))
+    elseif what == "xp" then
+        say(("Stufe %d · %d / %d XP · freie Punkte %d · Splitter %d"):format(tz.level, tz.xp,
+            C5.xpNeed(tz.level), C5.pointsFree(), tz.splinters))
+    else
+        say("/tavernenzauber test booster [anzahl] · test groß [anzahl] · test legendär [anzahl] · test xp")
+    end
+end
+
 SlashCmdList.TAVERNENZAUBER = function(msg)
     msg = msg or ""
     local low = msg:lower()
-    if low:find("^%s*modelle") then showModels()
+    if low:find("^%s*test") then C5.testCmd(msg:match("^%s*%S+%s*(.*)$"))
+    elseif low:find("^%s*modelle") then showModels()
     elseif low:find("^%s*modell%s+") then capture(msg:match("^%s*%S+%s+(.+)$"))
     elseif low:find("^%s*ohne") then listMissing()
     elseif low:find("^%s*ort") then showPlace()
     elseif low:find("^%s*wild") then
         TZ(); db.tzWild = not db.tzWild or nil
-        say("Wilde Regeln: " .. (db.tzWild and "AN (1–2 zufällige Regeln je Spiel, +2 Splitter pro Sieg)" or "AUS (Grundregeln)"))
+        say("Wilde Regeln: " .. (db.tzWild and "AN (1–2 zufällige Regeln je Spiel, +20 Splitter pro Sieg)" or "AUS (Grundregeln)"))
     elseif low:find("^%s*duell") then pvpChallenge(msg:match("^%s*%S+%s+(%S+)"))
     elseif low:find("^%s*tutorial") or low:find("^%s*anleitung") then
         if GreifzeitRaetsel.duellTutorial then GreifzeitRaetsel.duellTutorial() end
@@ -3230,7 +4053,7 @@ GreifzeitRaetsel.duellTest = {
     setDim = setDim, dim = function() return DIM, CELLS end, grantLegend = grantLegend, dayText = dayText, tzDay = tzDay,
     LEGEND_BUY = LEGEND_BUY, LEGEND_RANDOM = LEGEND_RANDOM, VET_GIFT = VET_GIFT, open = function() open() end,
     neighbor = neighbor, makeRules = makeRules, playerHand = playerHand, bossHand = bossHand,
-    win = function() return win end,
+    win = function() return win end, C5 = C5, SPL = SPL, activeDeck = function() return C5.activeDeck() end,
 }
 -- für die Comic-Anleitung (DuellTutorial.lua)
 GreifzeitRaetsel.duellCore = {
@@ -3238,4 +4061,27 @@ GreifzeitRaetsel.duellCore = {
     CTHUN = CTHUN, BLUE = BLUE, RED = RED, YELL = YELL, CYAN = CYAN, PINK = PINK, ORANGE = ORANGE,
     win = function() return win end, db = function() TZ(); return db end,
     open = function() open() end,
+}
+-- für andere Rätsel (Grabräuber): Splitter und Ahn'Qiraj-Karten gutschreiben
+GreifzeitRaetsel.tavern = {
+    splinters = function(n)
+        TZ()
+        tz.splinters = tz.splinters + (tonumber(n) or 0)
+    end,
+    -- zufällige fehlende Ahn'Qiraj-Karte als Holo; alle da → Holo-Aufwertung, sonst 2000 Splitter
+    qirajiHolo = function()
+        TZ()
+        local miss, plain = {}, {}
+        for _, id in ipairs(QIRAJI) do
+            if not tz.cards[id] then miss[#miss + 1] = id elseif not tz.holo[id] then plain[#plain + 1] = id end
+        end
+        local list = #miss > 0 and miss or plain
+        if #list == 0 then
+            tz.splinters = tz.splinters + 2000
+            return nil, 2000
+        end
+        local id = list[math.random(#list)]
+        tz.cards[id], tz.holo[id] = true, true
+        return CARDS[id][1]
+    end,
 }

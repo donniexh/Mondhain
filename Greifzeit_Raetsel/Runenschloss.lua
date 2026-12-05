@@ -425,6 +425,7 @@ ev:SetScript("OnEvent", function(_, _, name)
         API.MenuItems[#API.MenuItems + 1] = { "Wo ist das? (Karten raten)", function() GreifzeitRaetsel.open.guessr() end }
         API.MenuItems[#API.MenuItems + 1] = { "Murlocs hauen", function() GreifzeitRaetsel.open.murloc() end }
         API.MenuItems[#API.MenuItems + 1] = { "Gnomengarten", function() GreifzeitRaetsel.open.garten() end }
+        API.MenuItems[#API.MenuItems + 1] = { "Grabräuber von Ahn'Qiraj", function() GreifzeitRaetsel.open.grab() end }
         API.MenuItems[#API.MenuItems + 1] = { "Beim Abflug automatisch öffnen (zuletzt gespielt)",
             function() db.auto = not db.auto end, check = function() return db.auto end }
     end
@@ -445,6 +446,7 @@ SlashCmdList.GREIFZEITRAETSEL = function(msg)
     elseif msg == "guessr" or msg == "wo" or msg == "karte" then GreifzeitRaetsel.open.guessr()
     elseif msg == "murloc" or msg == "mrgl" or msg == "hauen" then GreifzeitRaetsel.open.murloc()
     elseif msg == "garten" or msg == "gnom" then GreifzeitRaetsel.open.garten()
+    elseif msg == "grab" or msg == "grabraeuber" then GreifzeitRaetsel.open.grab()
     elseif msg == "duell" or msg == "karten" or msg == "taverne" then GreifzeitRaetsel.open.duell()
     elseif msg == "stats" then
         Say(("gelöst: %d · bester Versuch: %s"):format(db.solved or 0, db.best and tostring(db.best) or "–"))
