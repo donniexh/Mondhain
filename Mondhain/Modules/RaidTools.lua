@@ -76,14 +76,17 @@ end
 local clickButtons = {}
 local function clickMode(b)
     local down = GetCVarBool and GetCVarBool("ActionButtonUseKeyDown") or false
-    b:RegisterForClicks("AnyUp", "AnyDown")
+    b:RegisterForClicks(down and "AnyDown" or "AnyUp")   -- nur eins: nie doppelt auslösen
     b:SetAttribute("useOnKeyDown", down)
     clickButtons[#clickButtons + 1] = b
 end
 ns.RegisterEvent("CVAR_UPDATE", function()
     if InCombatLockdown() then return end
     local down = GetCVarBool and GetCVarBool("ActionButtonUseKeyDown") or false
-    for _, b in ipairs(clickButtons) do b:SetAttribute("useOnKeyDown", down) end
+    for _, b in ipairs(clickButtons) do
+        b:SetAttribute("useOnKeyDown", down)
+        b:RegisterForClicks(down and "AnyDown" or "AnyUp")
+    end
 end)
 
 local function markerButton(parent, i, size)
@@ -98,8 +101,12 @@ local function markerButton(parent, i, size)
     b:SetHighlightTexture(WHITE)
     b:GetHighlightTexture():SetVertexColor(1, 1, 1, 0.15)
     -- Klick: Ziel markieren · Umschalt+Klick: Bodenmarkierung · Rechtsklick: Bodenmarkierung weg
-    b:SetAttribute("type1", "macro")
-    b:SetAttribute("macrotext1", "/tm " .. i)
+    -- Ben 05.12.: /tm im Makro markierte nicht mehr → Blizzards sichere Aktion „raidtarget“
+    -- (wie der Löschen-Knopf): Klick setzt, nochmal nimmt weg
+    b:SetAttribute("type1", "raidtarget")
+    b:SetAttribute("unit1", "target")
+    b:SetAttribute("marker1", i)
+    b:SetAttribute("action1", "toggle")
     b:SetAttribute("shift-type1", "macro")
     b:SetAttribute("shift-macrotext1", "/wm " .. WORLD[i])
     b:SetAttribute("type2", "macro")

@@ -917,10 +917,13 @@ function mod.BuildTargetMarkers(f)
         bt:SetSize(MS, MS)
         bt:SetPoint("LEFT", (i - 1) * (MS + MG), 0)
         -- Ben 05.12.: beides registrieren + Attribut setzen (sonst nach dem Patch tot)
-        bt:RegisterForClicks("AnyUp", "AnyDown")
+        bt:RegisterForClicks(down and "AnyDown" or "AnyUp")   -- nur eins: nie doppelt auslösen
         bt:SetAttribute("useOnKeyDown", down and true or false)
-        bt:SetAttribute("type", "macro")
-        bt:SetAttribute("macrotext", "/tm " .. m)
+        -- Ben 05.12.: /tm im Makro markierte nicht mehr → sichere Aktion „raidtarget“
+        bt:SetAttribute("type", "raidtarget")
+        bt:SetAttribute("unit", "target")
+        bt:SetAttribute("marker", m)
+        bt:SetAttribute("action", "toggle")
         bt:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 2 })
         bt:SetBackdropColor(0.06, 0.05, 0.04, 0.9)
         bt:SetBackdropBorderColor(r * 0.45, g * 0.45, b * 0.45, 1)
@@ -959,7 +962,10 @@ function mod.BuildTargetMarkers(f)
     ns.RegisterEvent("CVAR_UPDATE", function()
         if InCombatLockdown() then return end
         local d = GetCVarBool and GetCVarBool("ActionButtonUseKeyDown") or false
-        for _, bt in ipairs(row.btn) do bt:SetAttribute("useOnKeyDown", d) end
+        for _, bt in ipairs(row.btn) do
+            bt:SetAttribute("useOnKeyDown", d)
+            bt:RegisterForClicks(d and "AnyDown" or "AnyUp")
+        end
     end)
     ns.RegisterEvent("RAID_TARGET_UPDATE", light)
     ns.RegisterEvent("PLAYER_TARGET_CHANGED", light)
