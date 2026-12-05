@@ -104,8 +104,6 @@ local function update()
     if mod.dismissed and mod.dismissedAt and now - mod.dismissedAt > 600 then mod.dismissed = nil end
     local fresh = mod.popAt and (now - mod.popAt) < SHOW_FOR
     local want = db.enabled ~= false and near and fresh and not sitting and not mod.dismissed and true or false
-    -- Ben 03.12.: im Bearbeitungsmodus (/mh verschieben) immer zeigen, damit man ihn ziehen kann
-    if ns.db and ns.db.locked == false then want = true end
     if want and not btn:IsShown() then
         btn.icon:SetTexture(campIcon())
         btn.mine = true
@@ -122,8 +120,17 @@ local function build()
     btn = CreateFrame("Button", "MondhainLagerfeuerKnopf", UIParent, "SecureActionButtonTemplate")
     btn:SetSize(52, 52)
     btn:SetFrameStrata("MEDIUM")
+    -- Ben 05.12.: verschoben wird ein leerer, immer vorhandener Halter (wie beim Buff-Knopf) –
+    -- der Knopf selbst ist geschützt und meist unsichtbar, seine Schablone erschien deshalb nicht
+    local h = CreateFrame("Frame", "MondhainLagerfeuerHalter", UIParent)
+    h:SetSize(52, 52)
+    h:SetFrameStrata("MEDIUM")
+    h.IsProtected = function() return true end
     local p = db.point
-    btn:SetPoint(p[1], UIParent, p[3], p[4], p[5])
+    h:SetPoint(p[1], UIParent, p[3], p[4], p[5])
+    mod.holder = h
+    btn:SetPoint("CENTER", h, "CENTER", 0, 0)
+    hooksecurefunc(h, "SetScale", function(_, sc) if not InCombatLockdown() then btn:SetScale(sc or 1) end end)
     btn:RegisterForClicks("AnyUp", "AnyDown")
     btn:SetAttribute("useOnKeyDown", GetCVarBool and GetCVarBool("ActionButtonUseKeyDown") or false)
     btn:SetAttribute("type1", "macro")
@@ -178,23 +185,24 @@ local function build()
         if not InCombatLockdown() then self:Hide() end
     end)
     btn:Hide()
-    if ns.MakeMovable then ns.MakeMovable(btn, db, "Lagerfeuer-Knopf") end
-    -- Ben 03.12.: Schablone im Bearbeitungsmodus erschien nicht → direkt ziehen:
-    -- Umschalt + Ziehen (immer) oder einfach Ziehen im Bearbeitungsmodus
-    btn:SetMovable(true)
+    if ns.MakeMovable then ns.MakeMovable(h, db, "Lagerfeuer-Knopf") end
+    if db.scale then btn:SetScale(db.scale) end
+    -- Umschalt + Ziehen am Knopf geht weiterhin (schiebt den Halter)
+    h:SetMovable(true)
+    h:SetClampedToScreen(true)
     btn:RegisterForDrag("LeftButton")
     btn:SetScript("OnDragStart", function(self)
         if InCombatLockdown() then return end
         if IsShiftKeyDown() or (ns.db and ns.db.locked == false) then
             self.dragging = true
-            self:StartMoving()
+            h:StartMoving()
         end
     end)
     btn:SetScript("OnDragStop", function(self)
         if not self.dragging then return end
         self.dragging = nil
-        self:StopMovingOrSizing()
-        local a, _, c, x, y = self:GetPoint(1)
+        h:StopMovingOrSizing()
+        local a, _, c, x, y = h:GetPoint(1)
         db.point = { a, "UIParent", c, x, y }
         note("verschoben")
     end)

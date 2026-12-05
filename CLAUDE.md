@@ -52,7 +52,7 @@ Ben (Projektleiter) entwickelt mit Claude (Fachmann) WoW-Addons für **WoW Forev
 ## Offene Punkte
 
 - **Tavernenzauber 2.0** – Spezifikation: `docs/Tavernenzauber-2.0.md`.
-- **Tavernenzauber Signaturkarten:** Vorschlag `docs/Tavernenzauber-Signaturkarten-Vorschlag.md` – erst nach Bens Entscheidung einbauen. „Paket 3“ (Händler, Booster) liegt nicht im Repo.
+- **Tavernenzauber Signaturkarten:** Vorschlag `docs/Tavernenzauber-Signaturkarten-Vorschlag.md` – erst nach Bens Entscheidung einbauen.
 - **Tavernenzauber Paket 5** (`docs/Tavernenzauber-Paket5.md`) ist drin: Händler/Booster, Deck 15, XP, Talente. Neue Werte in Duell.lua stehen in der Tabelle `C5` (Hauptteil ist am Limit von 200 lokalen Variablen – keine neuen `local` auf oberster Ebene). Talent-Ränge sind 30, nicht „ca. 45“; Hand-Ast hat nur 6 Ränge vor dem Abschluss.
 - **Grabräuber** (`docs/Grabraeuber.md`, `Greifzeit_Raetsel/Grabraeuber.lua`): je Kapitel erst 3 Level – Rest nach Bens Rückmeldung. Neue Level: ASCII-Tabelle in `CHAPTERS`, Zugvorgabe in `PAR` (beste Lösung mit allen Münzen + 4, per `/grab loese` prüfen). Bilder fehlen noch: Mumie, Fackel, Auge von C'Thun (Hydra ist Platzhalter). Splitter/Karten über `GreifzeitRaetsel.tavern` (Ende von Duell.lua).
 - **Später (nicht bauen):** Anführer-Familie, neues Mondhain-Menü.
