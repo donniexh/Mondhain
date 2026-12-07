@@ -330,6 +330,21 @@ local function auraCfg()
     return c
 end
 
+-- Ben 07.12.: Stärkungen sitzen direkt am Rahmen, die Schwächungs-Reihen
+-- (TargetDebuffs) hängen oben an dieser Leiste. Ohne Stärkungen fällt sie auf
+-- 1 Pixel zusammen, damit nichts in der Luft schwebt. Im Kampf ist die Leiste
+-- über die Anker evtl. geschützt – dann erst nach dem Kampf anpassen.
+local function setAuraBox(a, per, size, n)
+    if InCombatLockdown() and a.IsProtected and a:IsProtected() then
+        a.mhPending = true
+        return
+    end
+    a.mhPending = nil
+    local rows = math.ceil(n / per)
+    if rows < 1 then rows = ns.TargetDebuffs and 0 or 1 end
+    a:SetSize(per * (size + 3), math.max(1, rows * (size + 3)))
+end
+
 local function makeAuras(f)
     local a = CreateFrame("Frame", nil, f)
     a:SetPoint("BOTTOMLEFT", f, "TOPLEFT", 22, 6)
@@ -598,8 +613,7 @@ local function layoutInner(f)
     end
     st.placed = n
     blizzStats = st
-    local rows = math.max(1, math.ceil(n / per))
-    a:SetSize(per * (size + 3), rows * (size + 3))
+    setAuraBox(a, per, size, n)
 end
 -- ein Fehler darf die Anordnung nicht für immer sperren
 local function layoutBlizzAuras(f)
@@ -697,8 +711,7 @@ ownAuras = function(f)
         end)
     end
     for i = n + 1, #a.icons do a.icons[i]:Hide() end
-    local rows = math.max(1, math.ceil(n / per))
-    a:SetSize(per * (size + 3), rows * (size + 3))
+    setAuraBox(a, per, size, n)
     if u == "target" then blizzStats.ownShown = n end
 end
 

@@ -28,6 +28,8 @@
 ## Paket v1.59 (Mondhain 0.69.9, Lagerfeuergeschichten 0.2.0) – in Arbeit
 - Lagerfeuer-Knopf endlich verschiebbar: beim Aufbau stand ein falscher Befehl (Blink-Animation) – der Aufbau brach ab, bevor die Schablone angelegt und der Knopf versteckt wurde (deshalb stand er im Bearbeitungsmodus fest und blieb auch ohne Feuer sichtbar, seit 03.12.); Schablone wird jetzt als Erstes angelegt (Ben 05.12.)
 - Markieren ging nicht mehr (Schnell-Markierung am Ziel und Schlachtzugleiste, Klick kam an, aber nichts passierte): Knöpfe markieren jetzt über Blizzards sichere Aktion „raidtarget“ (wie der Löschen-Knopf) statt per /tm-Makro – Klick setzt, nochmal nimmt weg; Klickmodus (Drücken/Loslassen) ausdrücklich gesetzt und folgt der Einstellung; Ziel-Schwächungen lassen alle Klicks durch (Ben 05.12.)
+- Stärkungen am Ziel sitzen wieder direkt am Rahmen (schwebten über zwei leeren Schwächungs-Reihen); darüber eigene, dann fremde Schwächungen, die Reihen rücken zusammen, wenn etwas fehlt (Ben 07.12.)
+- Größen einstellbar (Einheiten → Auren am Ziel): Stärkungen 12–48, eigene und fremde Schwächungen getrennt; eigene Stärkungen oben rechts jetzt ab 16 Pixel (Ben 07.12.)
 - Lagerfeuergeschichten 0.2.0: Spruch kommt jetzt beim Hinlegen in den Schlafsack (Buff „Ausruhen“, Zauber-ID 1331671 – nur dieser Buff) statt beim Hinsetzen: am Lagerfeuer liegen alle im Schlafsack, gesessen wird kaum; wer beim Einloggen schon im Schlafsack liegt, bekommt keinen Spruch; unlesbarer Buff zählt nicht als Aufstehen (Ben 05.12.)
 
 ## Paket v1.58 (Mondhain 0.69.8, Multibox 0.8.3, Greifzeit – Rätsel 0.13.0)

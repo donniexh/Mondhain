@@ -542,8 +542,12 @@ local AREAS = {
             local function applyA() if ns.UnitFrames and ns.UnitFrames.RefreshAuras then ns.UnitFrames:RefreshAuras() end end
             y = checkbox(p, y, "Blizzards Symbole übernehmen (aktualisieren sich auch im Kampf)",
                 function() return ta.blizzard ~= false end, function(v) ta.blizzard = v and true or false; applyA() end)
-            y = stepper(p, y, "Symbolgröße (Pixel)", function() return ta.size or 22 end,
-                function(n) ta.size = n; applyA() end, 16, 44, 2)
+            y = stepper(p, y, "Größe der Stärkungen (Pixel)", function() return ta.size or 22 end,
+                function(n) ta.size = n; applyA() end, 12, 48, 2)
+            y = stepper(p, y, "Größe meiner Schwächungen (Pixel)" .. RELOAD, function() return ta.mineSize or 30 end,
+                function(n) ta.mineSize = n end, 16, 48, 2)
+            y = stepper(p, y, "Größe fremder Schwächungen (Pixel)" .. RELOAD, function() return ta.otherSize or 22 end,
+                function(n) ta.otherSize = n end, 12, 40, 2)
             y = stepper(p, y, "Höchstens so viele Symbole", function() return ta.max or 16 end,
                 function(n) ta.max = n; applyA() end, 4, 32, 1)
             y = checkbox(p, y, "Schwächungen zeigen", function() return ta.debuffs ~= false end,
@@ -684,7 +688,7 @@ local AREAS = {
             local y = pageHeader(p, "Interface\\Icons\\Spell_Nature_Regeneration", "Stärkungen",
                 "Oben rechts: Stärkungen, darunter Schwächungen. Rechtsklick auf eine Stärkung entfernt sie (nur außerhalb des Kampfes).")
             y = stepper(p, y, "Größe der Symbole", function() return a.size end,
-                function(n) a.size = n; refresh() end, 24, 64, 2)
+                function(n) a.size = n; refresh() end, 16, 64, 2)
             y = stepper(p, y, "Symbole pro Reihe", function() return a.perRow end,
                 function(n) a.perRow = n; refresh() end, 4, 20)
             y = checkbox(p, y, "Restzeit unter dem Symbol", function() return a.showTime end,

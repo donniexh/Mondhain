@@ -12,7 +12,8 @@ local _, ns = ...
 local mod = ns.NewModule("TargetDebuffs")
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
-local MINE, OTHER, MAX_MINE, MAX_OTHER = 30, 22, 7, 9
+local MAX_MINE, MAX_OTHER = 7, 9
+local MINE, OTHER                        -- Größen aus den Optionen (Einheiten → Auren am Ziel)
 
 -- eigene Schwächungen je Klasse: kommen in Reihe 1 und nicht doppelt in Reihe 2
 local OWN = {
@@ -135,6 +136,8 @@ local function build()
     if not tframe or mine then return end
     local GA = ns.GroupAuras
     if not (GA and GA.Supported and GA.Supported()) then return end
+    local tc = ns.db.unitFrames and ns.db.unitFrames.targetAuras or {}
+    MINE, OTHER = tc.mineSize or 30, tc.otherSize or 22
     local _, class = UnitClass("player")
     local ownIDs = {}
     for _, id in ipairs(OWN[class or ""] or {}) do ownIDs[id] = true end
@@ -144,14 +147,22 @@ local function build()
     mine = row(tframe, MINE, MAX_MINE, "HARMFUL|PLAYER", { excludeSpellIDs = GA.IGNORE }, true)
     other = row(tframe, OTHER, MAX_OTHER, "HARMFUL", { excludeSpellIDs = exclude }, false)
     if not mine and not other then return end
-    -- Reihen über dem Rahmen, die alte Leiste (jetzt nur Stärkungen) darüber
-    local y = 6
-    if mine then mine:ClearAllPoints(); mine:SetPoint("BOTTOMLEFT", tframe, "TOPLEFT", 22, y); y = y + MINE + 3 end
-    if other then other:ClearAllPoints(); other:SetPoint("BOTTOMLEFT", tframe, "TOPLEFT", 22, y); y = y + OTHER + 3 end
-    if tframe.auras then
-        tframe.auras:ClearAllPoints()
-        tframe.auras:SetPoint("BOTTOMLEFT", tframe, "TOPLEFT", 22, y)
+    -- Ben 07.12.: Stärkungen direkt am Rahmen, eigene Schwächungen darauf,
+    -- fremde ganz oben – die Leiste schrumpft ohne Stärkungen auf 1 Pixel
+    local base = tframe.auras
+    if base then
+        base:ClearAllPoints()
+        base:SetPoint("BOTTOMLEFT", tframe, "TOPLEFT", 22, 6)
     end
+    local below, gap = base or tframe, base and 3 or 6
+    local function stack(c)
+        c:ClearAllPoints()
+        if below == tframe then c:SetPoint("BOTTOMLEFT", tframe, "TOPLEFT", 22, gap)
+        else c:SetPoint("BOTTOMLEFT", below, "TOPLEFT", 0, gap) end
+        below, gap = c, 3
+    end
+    if mine then stack(mine) end
+    if other then stack(other) end
     ns.TargetDebuffs = true
     setUnit(mine)
     setUnit(other)
@@ -163,6 +174,14 @@ function mod:OnEnable()
     local function try() local ok, err = pcall(build) if not ok then ns.Print("Ziel-Schwächungen: " .. tostring(err)) end end
     if C_Timer and C_Timer.After then C_Timer.After(1, try) else try() end
 end
+
+-- im Kampf zurückgestellte Größe der Stärkungsleiste nachholen
+ns.RegisterEvent("PLAYER_REGEN_ENABLED", function()
+    local a = tframe and tframe.auras
+    if a and a.mhPending and ns.UnitFrames and ns.UnitFrames.RefreshAuras then
+        pcall(ns.UnitFrames.RefreshAuras, ns.UnitFrames)
+    end
+end)
 
 ns.RegisterEvent("PLAYER_TARGET_CHANGED", function()
     setUnit(mine)
