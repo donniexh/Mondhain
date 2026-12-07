@@ -31,6 +31,9 @@ local function openMenu(owner)
         root:CreateButton("Tasten belegen", function()
             if ns.KeyBind then ns.KeyBind:SetActive(true) end
         end)
+        root:CreateButton("Notizbuch", function()
+            if ns.Notizbuch then ns.Notizbuch:Toggle() end
+        end)
         root:CreateDivider()
         root:CreateButton("UI neu laden", function() ReloadUI() end)
     end)

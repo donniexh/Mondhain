@@ -55,3 +55,4 @@ Modules\GoldLedger.lua
 Modules\QuestHelp.lua
 Modules\QuestMap.lua
 Modules\InfoBoard.lua
+Modules\Notizbuch.lua

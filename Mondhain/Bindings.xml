@@ -1,0 +1,8 @@
+<Bindings>
+	<Binding name="MONDHAIN_NOTIZBUCH" header="MONDHAIN" category="ADDONS">
+		MondhainNotizbuch_Toggle()
+	</Binding>
+	<Binding name="MONDHAIN_SCHNELLNOTIZ" category="ADDONS">
+		MondhainNotizbuch_Quick()
+	</Binding>
+</Bindings>
