@@ -1,6 +1,7 @@
 # Mondhain – Änderungsprotokoll
 
 ## Offen (To-Do)
+- Optionsmenü Rest (docs/Optionsmenue.md): Profile (anlegen, kopieren, je Charakter), Export/Import als Text, Zurücksetzen je Bereich; Tooltip-Satz für jede Einstellung; Reload-Einstellungen nach und nach auf „wirkt sofort“ umbauen; Auswahl-/Farb-Bausteine
 - Tavernenzauber: Signaturkarten der Bosse – Vorschlag in docs/Tavernenzauber-Signaturkarten-Vorschlag.md, Einbau nach Bens Entscheidung (Ben 04.12.)
 - Gruppenauren im Schlachtzug testen und anpassen (Ben 01.12.): Schwächungen/Schutz innen, Platz, Größe
 - Templerbollwerk (Paladin, neu in Forever) in die Schutz-Liste – Zauber-ID per /mh auren ziel holen
