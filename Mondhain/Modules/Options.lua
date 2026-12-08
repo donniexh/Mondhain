@@ -2064,7 +2064,8 @@ local function buildTree()
         h:GetHighlightTexture():SetVertexColor(1, 0.49, 0.04, 0.10)
         h:SetScript("OnClick", function(self)
             local t = ns.db.optionsTree
-            t[self.cat] = (t[self.cat] == false) and nil or false
+            -- („x and nil or false“ ergibt in Lua immer false – Ben 08.12.: ließ sich nicht mehr aufklappen)
+            if t[self.cat] == false then t[self.cat] = nil else t[self.cat] = false end
             updateTree(ns.db.optionsLast)
         end)
         treeRows[#treeRows + 1] = h
