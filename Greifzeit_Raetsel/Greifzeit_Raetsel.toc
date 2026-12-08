@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Greifzeit – Rätsel
-## Notes: Spiele für lange Flüge: Runenschloss, Tavernenzauber, Wo ist das?, Murlocs hauen, Gnomengarten, Grabräuber.
+## Notes: Spiele für lange Flüge: Runenschloss, Tavernenzauber, Wo ist das?, Murlocs hauen, Gnomengarten.
 ## Author: Ben
-## Version: 0.13.0
+## Version: 0.14.0
 ## Dependencies: Greifzeit
 ## SavedVariables: GreifzeitRaetselDB
 
@@ -13,5 +13,4 @@ DuellTutorial.lua
 Guessr.lua
 Murloc.lua
 Garten.lua
-Grabraeuber.lua
 Switcher.lua

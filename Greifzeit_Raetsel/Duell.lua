@@ -4062,26 +4062,3 @@ GreifzeitRaetsel.duellCore = {
     win = function() return win end, db = function() TZ(); return db end,
     open = function() open() end,
 }
--- für andere Rätsel (Grabräuber): Splitter und Ahn'Qiraj-Karten gutschreiben
-GreifzeitRaetsel.tavern = {
-    splinters = function(n)
-        TZ()
-        tz.splinters = tz.splinters + (tonumber(n) or 0)
-    end,
-    -- zufällige fehlende Ahn'Qiraj-Karte als Holo; alle da → Holo-Aufwertung, sonst 2000 Splitter
-    qirajiHolo = function()
-        TZ()
-        local miss, plain = {}, {}
-        for _, id in ipairs(QIRAJI) do
-            if not tz.cards[id] then miss[#miss + 1] = id elseif not tz.holo[id] then plain[#plain + 1] = id end
-        end
-        local list = #miss > 0 and miss or plain
-        if #list == 0 then
-            tz.splinters = tz.splinters + 2000
-            return nil, 2000
-        end
-        local id = list[math.random(#list)]
-        tz.cards[id], tz.holo[id] = true, true
-        return CARDS[id][1]
-    end,
-}

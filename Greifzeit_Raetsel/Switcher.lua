@@ -8,7 +8,6 @@ local GAMES = {
     { "guessr", "Raten", "GreifzeitGuessr" },
     { "murloc", "Murlocs", "GreifzeitMurloc" },
     { "garten", "Garten", "GreifzeitGarten" },
-    { "grab", "Grab", "GreifzeitGrab" },
 }
 local WHITE8 = "Interface\\Buttons\\WHITE8x8"
 local FONT = "Fonts\\FRIZQT__.TTF"
