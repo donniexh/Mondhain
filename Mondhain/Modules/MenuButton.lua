@@ -18,7 +18,7 @@ local function openMenu(owner)
     MenuUtil.CreateContextMenu(owner, function(_, root)
         root:CreateTitle(ns.IconText(16) .. " Mondhain")
         root:CreateButton("Optionen", function() ns.ToggleOptions() end)
-        root:CreateButton("Verschieben & Größe", function() ns.SetUnlocked(true) end)
+        root:CreateButton("Layout bearbeiten", function() ns.SetUnlocked(true) end)
         root:CreateButton("Wandeltasten festlegen", function()
             if ns.ActionBars then ns.ActionBars:SetWandelMode(true) end
         end)

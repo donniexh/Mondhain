@@ -309,6 +309,7 @@ end
 -- Die Schablone liegt über dem Element und dient als Griff zum Ziehen.
 ---------------------------------------------------------------------------
 local movers = {}
+ns.Movers = movers          -- für die Größenregler im Optionsmenü
 
 -- Rechtsklick auf eine Schablone öffnet die passende Optionsseite
 local MOVER_PAGES = {
@@ -317,12 +318,12 @@ local MOVER_PAGES = {
     ["Vorratsleiste"] = "items",
     ["Minikarte"] = "map", ["Linke Tafel"] = "map", ["Rechte Tafel"] = "map",
     ["Chat"] = "chat",
-    ["Questtracker"] = "quests",
+    ["Questtracker"] = "questtracker",
     ["Spieler"] = "units", ["Ziel"] = "units", ["Ziel des Ziels"] = "units", ["Begleiter"] = "units", ["Fokus"] = "units",
     ["Gruppe"] = "group", ["Schlachtzug"] = "group",
     ["Kampfanzeige"] = "combat",
     ["Erfahrung"] = "root",
-    ["Tooltip"] = "layout",
+    ["Tooltip"] = "general",
     ["Beute-Hinweise"] = "loot",
     ["Zauber-Medaillon"] = "branch",
     ["Nachbuffen"] = "watch", ["Zeiten am Gegner"] = "watch",
@@ -367,6 +368,8 @@ function selectMover(m)
         m.isSel = true
         if m.refresh then m.refresh() end
     end
+    -- Ben 08.12.: angeklickte Schablone → Leiste mit Größenregler und X/Y (Options.lua)
+    if ns.ShowMoverBar then pcall(ns.ShowMoverBar, m) end
     -- Ben 29.11.: Tasten kamen zeitweise nicht an den Leisten an. Ursache: eine
     -- ausgewählte Schablone blieb nach dem Bearbeiten aktiv und hörte weiter auf die
     -- Tastatur; nach einer Pfeiltaste wurden die Tasten verschluckt (im Kampf
@@ -502,6 +505,7 @@ function ns.MakeMovable(frame, db, label, onMoved, noScale, sizer)
     local m = CreateFrame("Frame", nil, frame)
     m:SetAllPoints()
     m:SetFrameLevel(frame:GetFrameLevel() + 20)
+    m.label, m.db, m.frame, m.noScale = label, db, frame, noScale
     -- unter Optionen und Dialogen; nur wenn das Element selbst höher liegt, mit ihm
     local ORDER = { BACKGROUND = 1, LOW = 2, MEDIUM = 3, HIGH = 4, DIALOG = 5, FULLSCREEN = 6,
         FULLSCREEN_DIALOG = 7, TOOLTIP = 8 }
@@ -535,6 +539,18 @@ function ns.MakeMovable(frame, db, label, onMoved, noScale, sizer)
     end
     m.refresh = updateText
     updateText()
+
+    -- Größe setzen (Optionen, Leiste im Bearbeitungsmodus): 0,4–2,5, auf 1 % gerundet
+    function m.setScale(s)
+        if noScale then return false end
+        if InCombatLockdown() and frame:IsProtected() then ns.Print("Im Kampf nicht möglich.") return false end
+        s = math.floor(s * 100 + 0.5) / 100
+        if s < 0.4 then s = 0.4 elseif s > 2.5 then s = 2.5 end
+        db.scale = s
+        frame:SetScale(s)
+        updateText()
+        return true
+    end
 
     -- Pfeiltasten: um dx/dy Pixel (UI-Einheiten) schieben und wie nach dem Ziehen merken
     function m.nudge(dx, dy)
@@ -657,11 +673,9 @@ function ns.MakeMovable(frame, db, label, onMoved, noScale, sizer)
     m:SetScript("OnMouseWheel", function(_, delta)
         if noScale then return end
         if blocked() then return end
-        local s = (db.scale or 1) + delta * 0.05
-        if s < 0.4 then s = 0.4 elseif s > 2.5 then s = 2.5 end
-        db.scale = s
-        frame:SetScale(s)
-        updateText()
+        -- Ben 08.12.: 1 % je Raste, mit Umschalt 5 %
+        m.setScale((db.scale or 1) + delta * (IsShiftKeyDown() and 0.05 or 0.01))
+        if m.isSel and ns.ShowMoverBar then pcall(ns.ShowMoverBar, m) end
     end)
     m:SetScript("OnMouseUp", function(_, button)
         if button ~= "RightButton" then return end
@@ -712,12 +726,12 @@ local function buildBanner()
 
     local t = banner:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     t:SetPoint("TOPLEFT", 14, -10)
-    t:SetText("Verschieben & Größe")
+    t:SetText("Layout bearbeiten")
     t:SetTextColor(0.62, 0.74, 0.88)
 
     local d = banner:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     d:SetPoint("TOPLEFT", t, "BOTTOMLEFT", 0, -6)
-    d:SetText("Ziehen = verschieben  ·  Anklicken + Pfeiltasten = 1 px (Umschalt 10)  ·  Mausrad = Größe  ·  Rechtsklick = Einstellungen")
+    d:SetText("Ziehen = verschieben  ·  Anklicken = Regler + Pfeiltasten  ·  Mausrad = Größe 1 % (Umschalt 5 %)  ·  Rechtsklick = Einstellungen")
 
     local done = CreateFrame("Button", nil, banner, "UIPanelButtonTemplate")
     done:SetSize(80, 22)

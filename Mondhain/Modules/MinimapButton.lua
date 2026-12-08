@@ -1,5 +1,5 @@
 -- Mondhain – Knopf am Rand der Minikarte
--- Linksklick: Optionen · Rechtsklick: Verschieben & Größe · Ziehen: Knopf um die Karte schieben
+-- Linksklick: Optionen · Rechtsklick: Layout bearbeiten · Ziehen: Knopf um die Karte schieben
 
 local _, ns = ...
 local mod = ns.NewModule("MinimapButton")
@@ -70,7 +70,7 @@ function mod:OnEnable()
         ns.TooltipBeside(self)
         GameTooltip:AddLine("Mondhain", 1, 0.49, 0.04)
         GameTooltip:AddLine("Linksklick: Optionen", 0.8, 0.8, 0.8)
-        GameTooltip:AddLine("Rechtsklick: Verschieben & Größe", 0.8, 0.8, 0.8)
+        GameTooltip:AddLine("Rechtsklick: Layout bearbeiten", 0.8, 0.8, 0.8)
         GameTooltip:AddLine("Ziehen: Knopf verschieben", 0.8, 0.8, 0.8)
         GameTooltip:Show()
     end)

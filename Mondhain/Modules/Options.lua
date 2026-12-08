@@ -1,36 +1,91 @@
 -- Mondhain – Optionen (/mh, Linksklick auf den Menüknopf)
 --
--- Erster Blick: eine Bildübersicht („Wohin willst du?“). Jede Kachel ist ein
--- Bereich. Ein Klick öffnet nur die Einstellungen dieses Bereichs – mit einem
--- Satz Erklärung und einem Zurück-Knopf. Wie Türen im Hain: erst den Weg
--- wählen, dann eintreten.
+-- Ben 08.12. (docs/Optionsmenue.md): neues Menü mit zwei Ansichten.
+--   Einfach:   8 Kacheln mit den wichtigsten Einstellungen, „Alle Optionen →“
+--   Erweitert: links Suche und Baum (7 Bereiche), rechts die Seite, scrollt
+-- Bausteine: Haken, Regler (Schieber + Zahlenfeld + ↺, Mausrad 1, Umschalt 10),
+-- Knopf, Hauptschalter oben (aus = Rest ausgegraut). Einstellungen, die ein
+-- Neuladen brauchen, sammelt der Balken unten. Jede Einstellung landet beim
+-- Bauen im Suchindex; die Suche baut bei Bedarf alle Seiten.
 
 local _, ns = ...
 local mod = ns.NewModule("Options")
+ns.OptionsModule = mod
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 local ORANGE = { 1, 0.49, 0.04 }
-local W = 724           -- Breite des Fensters
-local COL_W = 560       -- Breite der Einstellungen auf einer Seite
-local PAGE_X = 70       -- linker Rand der Einstellungen
+local WIN_W, WIN_H = 900, 620
+local TREE_W = 200
+local W = 628           -- Breite einer Seite (Erweitert)
+local COL_W = 590       -- Breite der Einstellungen auf einer Seite
+local PAGE_X = 24       -- linker Rand der Einstellungen
 local RELOAD = " |cff888888(nach /reload)|r"
 
-local panel, home, current
+local panel, home, current, scroll
 local pages = {}
+local building           -- Schlüssel des Bereichs, der gerade gebaut wird (Suchindex)
+local index = {}         -- { label, area, y }
+local reloadNeed = {}    -- Name → true
+local updateReloadBar    -- unten
+
+local function noteReload(name)
+    reloadNeed[name] = true
+    if updateReloadBar then updateReloadBar() end
+end
+
+-- „(nach /reload)“ bzw. „– /reload“ am Namen: weg vom Namen, ab in den Balken
+local function splitReload(label)
+    local a, n1 = label:gsub(" |cff888888%(nach /reload%)|r", "")
+    local b, n2 = a:gsub(" – /reload", "")
+    return b, (n1 + n2) > 0
+end
+
+local function plain(s)
+    return (s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("^%s+", ""))
+end
+
+local function register(p, label, y)
+    if not building or p.simple then return end
+    index[#index + 1] = { label = plain(label), area = building, y = y }
+end
+
+local function track(p, ...)
+    p.items = p.items or {}
+    for i = 1, select("#", ...) do p.items[#p.items + 1] = select(i, ...) end
+end
+
+local function tooltip(owner, title, text, reload)
+    owner:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(plain(title), 1, 0.82, 0)
+        if text then GameTooltip:AddLine(text, 0.85, 0.85, 0.85, true) end
+        if reload then GameTooltip:AddLine("Wirkt nach dem Neuladen – Balken unten.", 1, 0.55, 0.2, true) end
+        GameTooltip:Show()
+    end)
+    owner:HookScript("OnLeave", GameTooltip_Hide)
+end
 
 ---------------------------------------------------------------------------
 -- Bausteine für die Seiten
 ---------------------------------------------------------------------------
 local function newPage()
-    local p = CreateFrame("Frame", nil, panel)
-    p:SetAllPoints()
+    local p = CreateFrame("Frame", nil, scroll or panel)
+    p:SetSize(W, 10)
     p.refreshers = {}
+    p.items = {}
     p:Hide()
     return p
 end
 
+local function applyMaster(p)
+    if not p.masterGet then return end
+    local on = p.masterGet() and true or false
+    for _, o in ipairs(p.items) do o:SetAlpha(on and 1 or 0.4) end
+end
+
 -- xoff: für zweispaltige Listen (zweite Spalte = COL_W / 2)
-local function checkbox(p, y, label, get, set, xoff)
+local function checkbox(p, y, label, get, set, xoff, tip)
+    local text, reload = splitReload(label)
     local c = CreateFrame("CheckButton", nil, p, "UICheckButtonTemplate")
     c:SetSize(26, 26)
     c:SetPoint("TOPLEFT", PAGE_X + (xoff or 0), y)
@@ -38,49 +93,165 @@ local function checkbox(p, y, label, get, set, xoff)
     t:SetPoint("LEFT", c, "RIGHT", 6, 0)
     t:SetWidth(xoff and (COL_W / 2 - 40) or (COL_W - 40))
     t:SetJustifyH("LEFT")
-    t:SetText(label)
+    t:SetText(text)
     c:SetScript("OnClick", function(self)
-        if set(self:GetChecked()) == false then self:SetChecked(get()) end
+        if set(self:GetChecked()) == false then self:SetChecked(get())
+        elseif reload then noteReload(text) end
     end)
+    tooltip(c, text, tip, reload)
     p.refreshers[#p.refreshers + 1] = function() c:SetChecked(get()) end
+    track(p, c, t)
+    register(p, text, y)
     return y - 30
 end
 
-local function stepper(p, y, label, get, set, min, max, step)
-    step = step or 1
-    local t = p:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    t:SetPoint("TOPLEFT", PAGE_X + 6, y - 4)
-    t:SetText(label)
-    local plusB = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
-    plusB:SetSize(26, 22)
-    plusB:SetPoint("TOPLEFT", PAGE_X + COL_W - 60, y)
-    plusB:SetText("+")
-    local value = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    value:SetPoint("RIGHT", plusB, "LEFT", -8, 0)
-    value:SetWidth(34)
-    local minusB = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
-    minusB:SetSize(26, 22)
-    minusB:SetPoint("RIGHT", value, "LEFT", -8, 0)
-    minusB:SetText("-")
-    local function refresh() value:SetText(tostring(get() or "?")) end
-    local function change(d)
-        local n = (get() or min) + d
-        if n < min or n > max then return end
-        set(n)
-        refresh()
+-- Hauptschalter: oben auf der Seite, aus = Rest der Seite ausgegraut
+local function master(p, y, label, get, set, tip)
+    local text, reload = splitReload(label)
+    local band = CreateFrame("Frame", nil, p, "BackdropTemplate")
+    band:SetPoint("TOPLEFT", PAGE_X - 6, y + 4)
+    band:SetSize(COL_W + 12, 34)
+    band:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    band:SetBackdropColor(1, 0.49, 0.04, 0.07)
+    band:SetBackdropBorderColor(1, 0.49, 0.04, 0.35)
+    local c = CreateFrame("CheckButton", nil, p, "UICheckButtonTemplate")
+    c:SetSize(28, 28)
+    c:SetPoint("TOPLEFT", PAGE_X, y + 1)
+    local t = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    t:SetPoint("LEFT", c, "RIGHT", 6, 0)
+    t:SetText(text)
+    c:SetScript("OnClick", function(self)
+        if set(self:GetChecked()) == false then self:SetChecked(get())
+        elseif reload then noteReload(text) end
+        applyMaster(p)
+    end)
+    tooltip(c, text, tip or "Hauptschalter: aus = der Rest der Seite wirkt nicht.", reload)
+    p.masterGet = get
+    p.refreshers[#p.refreshers + 1] = function() c:SetChecked(get()); applyMaster(p) end
+    register(p, text, y)
+    return y - 42
+end
+
+-- Standardwert: Zahl oder Pfad in ns.defaults („chat.width“)
+local function defaultOf(def)
+    if type(def) == "number" then return def end
+    if type(def) ~= "string" then return nil end
+    local t = ns.defaults
+    for part in def:gmatch("[^%.]+") do
+        if type(t) ~= "table" then return nil end
+        t = t[part]
     end
-    minusB:SetScript("OnClick", function() change(-step) end)
-    plusB:SetScript("OnClick", function() change(step) end)
+    return type(t) == "number" and t or nil
+end
+
+-- Regler: Schieber + Zahlenfeld + ↺ (Standard). Mausrad 1 Schritt, Umschalt 10.
+-- Beim Ziehen wird gedrosselt (alle 0,05 s) angewendet.
+local function stepper(p, y, label, get, set, min, max, step, def, tip)
+    step = step or 1
+    local text, reload = splitReload(label)
+    local t = p:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    t:SetPoint("TOPLEFT", PAGE_X + 6, y - 5)
+    t:SetWidth(288)
+    t:SetJustifyH("LEFT")
+    t:SetWordWrap(false)
+    t:SetText(text)
+    local s = CreateFrame("Slider", nil, p, "BackdropTemplate")
+    s:SetOrientation("HORIZONTAL")
+    s:SetSize(180, 12)
+    s:SetPoint("TOPLEFT", PAGE_X + 300, y - 6)
+    s:SetHitRectInsets(0, 0, -6, -6)
+    s:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    s:SetBackdropColor(0, 0, 0, 0.55)
+    s:SetBackdropBorderColor(0.42, 0.33, 0.22, 1)
+    s:SetThumbTexture(WHITE)
+    local th = s:GetThumbTexture()
+    th:SetSize(9, 18)
+    th:SetVertexColor(1, 0.49, 0.04)
+    s:SetMinMaxValues(min, max)
+    s:SetValueStep(step)
+    if s.SetObeyStepOnDrag then s:SetObeyStepOnDrag(true) end
+    s:EnableMouseWheel(true)
+    local eb = CreateFrame("EditBox", nil, p, "InputBoxTemplate")
+    eb:SetSize(42, 20)
+    eb:SetPoint("LEFT", s, "RIGHT", 14, 0)
+    eb:SetAutoFocus(false)
+    eb:SetJustifyH("CENTER")
+    local rs = CreateFrame("Button", nil, p)
+    rs:SetSize(18, 18)
+    rs:SetPoint("LEFT", eb, "RIGHT", 6, 0)
+    rs:SetNormalTexture("Interface\\Buttons\\UI-RefreshButton")
+    rs:SetHighlightTexture("Interface\\Buttons\\UI-RefreshButton", "ADD")
+    local d = defaultOf(def)
+    if d then
+        tooltip(rs, "Standard: " .. d)
+    else
+        rs:Hide()
+    end
+
+    local busy, pending = false, nil
+    local function snap(n)
+        n = math.floor((n - min) / step + 0.5) * step + min
+        if n < min then n = min elseif n > max then n = max end
+        return n
+    end
+    local function show(n)
+        busy = true
+        s:SetValue(n)
+        busy = false
+        eb:SetText(tostring(n))
+    end
+    local function refresh() show(tonumber(get()) or min) end
+    local function apply(n)
+        n = snap(n)
+        if n == get() then return end
+        set(n)
+        if reload then noteReload(text) end
+        eb:SetText(tostring(get() or n))
+    end
+    s:SetScript("OnValueChanged", function(_, v)
+        if busy then return end
+        v = snap(v)
+        eb:SetText(tostring(v))
+        if not (C_Timer and C_Timer.After) then apply(v) return end
+        if pending == nil then
+            C_Timer.After(0.05, function()
+                local n = pending
+                pending = nil
+                if n then apply(n) end
+            end)
+        end
+        pending = v
+    end)
+    s:SetScript("OnMouseWheel", function(_, dl)
+        local n = snap((tonumber(get()) or min) + dl * step * (IsShiftKeyDown() and 10 or 1))
+        show(n)
+        apply(n)
+    end)
+    eb:SetScript("OnEnterPressed", function(self)
+        local txt = (self:GetText() or ""):gsub(",", ".")
+        local n = tonumber(txt)
+        if n then n = snap(n); show(n); apply(n) end
+        self:ClearFocus()
+        refresh()
+    end)
+    eb:SetScript("OnEscapePressed", function(self) self:ClearFocus(); refresh() end)
+    rs:SetScript("OnClick", function() if d then show(d); apply(d) end end)
+    tooltip(s, text, tip or ("%s bis %s · Mausrad: 1 Schritt, Umschalt: 10"):format(min, max), reload)
     p.refreshers[#p.refreshers + 1] = refresh
+    track(p, t, s, eb, rs)
+    register(p, text, y)
     return y - 30
 end
 
-local function button(p, y, label, onClick)
+local function button(p, y, label, onClick, tip)
     local b = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
     b:SetSize(260, 26)
     b:SetPoint("TOPLEFT", PAGE_X + 4, y)
     b:SetText(label)
     b:SetScript("OnClick", onClick)
+    if tip then tooltip(b, label, tip) end
+    track(p, b)
+    register(p, label, y)
     return y - 34
 end
 
@@ -89,20 +260,16 @@ local function heading(p, y, text)
     t:SetPoint("TOPLEFT", PAGE_X, y)
     t:SetText(text)
     t:SetTextColor(unpack(ORANGE))
+    track(p, t)
+    register(p, text, y)
     return y - 22
 end
 
--- Kopf einer Seite: Zurück, Bild, Titel, ein Satz Erklärung
+-- Kopf einer Seite: Bild, Titel, ein Satz Erklärung
 local function pageHeader(p, icon, title, text)
-    local back = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
-    back:SetSize(90, 24)
-    back:SetPoint("TOPLEFT", 14, -14)
-    back:SetText("< Zurück")
-    back:SetScript("OnClick", function() mod:ShowHome() end)
-
     local ic = p:CreateTexture(nil, "ARTWORK")
-    ic:SetSize(44, 44)
-    ic:SetPoint("TOPLEFT", PAGE_X - 4, -50)
+    ic:SetSize(40, 40)
+    ic:SetPoint("TOPLEFT", PAGE_X - 4, -12)
     ic:SetTexture(icon)
     ic:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 
@@ -110,10 +277,11 @@ local function pageHeader(p, icon, title, text)
     t:SetPoint("TOPLEFT", ic, "TOPRIGHT", 12, -2)
     t:SetText(title)
     t:SetTextColor(unpack(ORANGE))
+    p.titleText = t
 
     local d = p:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     d:SetPoint("TOPLEFT", t, "BOTTOMLEFT", 0, -6)
-    d:SetWidth(COL_W - 56)
+    d:SetWidth(COL_W - 120)
     d:SetJustifyH("LEFT")
     d:SetText(text)
     d:SetTextColor(0.78, 0.76, 0.70)
@@ -121,10 +289,151 @@ local function pageHeader(p, icon, title, text)
     local line = p:CreateTexture(nil, "ARTWORK")
     line:SetTexture(WHITE)
     line:SetHeight(1)
-    line:SetPoint("TOPLEFT", PAGE_X - 4, -110)
+    line:SetPoint("TOPLEFT", PAGE_X - 4, -84)
     line:SetWidth(COL_W)
     line:SetVertexColor(1, 0.49, 0.04, 0.35)
-    return -124
+    register(p, title, -12)
+    return -100
+end
+
+---------------------------------------------------------------------------
+-- Größe einzelner Teile (dasselbe db.scale wie im Bearbeitungsmodus)
+---------------------------------------------------------------------------
+local function findMover(label)
+    for _, m in ipairs(ns.Movers or {}) do
+        if m.label == label and not m.noScale then return m end
+    end
+end
+
+local function sizeRow(p, y, label, shown)
+    local m = findMover(label)
+    if not m then return y end
+    return stepper(p, y, shown or ("Größe: " .. label .. " (%)"),
+        function() local mm = findMover(label); return mm and math.floor((mm.db.scale or 1) * 100 + 0.5) or 100 end,
+        function(n) local mm = findMover(label); if mm and mm.setScale then mm.setScale(n / 100) end end,
+        40, 250, 1, 100, "Stufenlos 40–250 %. Gleiche Größe wie im Bearbeitungsmodus (Mausrad).")
+end
+
+local function sizeRows(p, y)
+    local seen, list = {}, {}
+    for _, m in ipairs(ns.Movers or {}) do
+        if m.label and not m.noScale and not seen[m.label] then
+            seen[m.label] = true
+            list[#list + 1] = m.label
+        end
+    end
+    table.sort(list)
+    for _, l in ipairs(list) do y = sizeRow(p, y, l, l .. " (%)") end
+    return y
+end
+
+---------------------------------------------------------------------------
+-- Globale UI-Größe (UIParent). Blizzard setzt die Größe bei Änderungen der
+-- Auflösung/UI-Skalierung neu → dann Grundwert neu merken und wieder anwenden.
+---------------------------------------------------------------------------
+local baseScale, lastApplied
+local function applyUIScale()
+    local v = ns.db and ns.db.uiScale or 1
+    if InCombatLockdown() then mod.scalePending = true return end
+    mod.scalePending = nil
+    local cur = UIParent:GetScale()
+    if not baseScale or (lastApplied and math.abs(cur - lastApplied) > 0.001) then baseScale = cur end
+    if v == 1 and lastApplied == nil then return end
+    lastApplied = baseScale * v
+    UIParent:SetScale(lastApplied)
+end
+function mod.SetUIScale(v)
+    if v < 0.5 then v = 0.5 elseif v > 1.5 then v = 1.5 end
+    ns.db.uiScale = (math.abs(v - 1) < 0.001) and nil or v
+    applyUIScale()
+end
+ns.RegisterEvent("UI_SCALE_CHANGED", function() if C_Timer then C_Timer.After(0.2, applyUIScale) end end)
+ns.RegisterEvent("DISPLAY_SIZE_CHANGED", function() if C_Timer then C_Timer.After(0.2, applyUIScale) end end)
+ns.RegisterEvent("PLAYER_REGEN_ENABLED", function() if mod.scalePending then applyUIScale() end end)
+
+---------------------------------------------------------------------------
+-- Vorgaben: benannte Wertesätze, setzen viele Werte passend zueinander
+---------------------------------------------------------------------------
+local PRESETS = {
+    { key = "kompakt", label = "Kompakt", tip = "Kleiner, mehr Platz fürs Spiel.",
+      ui = 0.9, font = 11, auras = 28, tauras = 18, chatW = 360, chatH = 130, map = 160 },
+    { key = "normal", label = "Normal", tip = "Mondhain-Grundwerte.", ui = 1 },
+    { key = "gross", label = "Groß", tip = "Größere Schrift und Symbole, gut für große Bildschirme.",
+      ui = 1.1, font = 14, auras = 38, tauras = 26, chatW = 440, chatH = 180, map = 220 },
+    { key = "streamer", label = "Streamer 16:9", tip = "Für 16:9-Bildschirme und Aufnahmen: etwas kleiner, Chat schmal.",
+      ui = 0.95, font = 13, auras = 32, tauras = 22, chatW = 380, chatH = 140, map = 180 },
+}
+function mod.ApplyPreset(key)
+    if InCombatLockdown() then ns.Print("Im Kampf nicht möglich.") return end
+    local P
+    for _, e in ipairs(PRESETS) do if e.key == key then P = e end end
+    if not P then return end
+    local D, db = ns.defaults, ns.db
+    local u = db.unitFrames
+    u.look.fontSize = P.font or D.unitFrames.look.fontSize
+    db.auras.size = P.auras or D.auras.size
+    u.targetAuras.size = P.tauras or D.unitFrames.targetAuras.size
+    if ns.Chat and ns.Chat.SetSize then ns.Chat:SetSize(P.chatW or D.chat.width, P.chatH or D.chat.height)
+    else db.chat.width, db.chat.height = P.chatW or D.chat.width, P.chatH or D.chat.height end
+    if ns.Minimap and ns.Minimap.SetSize then ns.Minimap:SetSize(P.map or D.minimapFrame.size)
+    else db.minimapFrame.size = P.map or D.minimapFrame.size end
+    mod.SetUIScale(P.ui or 1)
+    if ns.UnitFrames then
+        if ns.UnitFrames.ApplyLook then pcall(ns.UnitFrames.ApplyLook, ns.UnitFrames) end
+        if ns.UnitFrames.RefreshAuras then pcall(ns.UnitFrames.RefreshAuras, ns.UnitFrames) end
+    end
+    if ns.PlayerAuras and ns.PlayerAuras.Refresh then pcall(ns.PlayerAuras.Refresh, ns.PlayerAuras) end
+    db.preset = key
+    ns.Print("Vorgabe „" .. P.label .. "“ gesetzt.")
+    if current then for _, r in ipairs(current.refreshers) do r() end end
+end
+
+local function presetRow(p, y)
+    local x = PAGE_X + 4
+    for _, e in ipairs(PRESETS) do
+        local b = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+        b:SetSize(136, 26)
+        b:SetPoint("TOPLEFT", x, y)
+        b:SetText(e.label)
+        b:SetScript("OnClick", function() mod.ApplyPreset(e.key) end)
+        tooltip(b, "Vorgabe: " .. e.label, e.tip .. " Setzt UI-Größe, Schrift, Auren, Chat und Karte.")
+        track(p, b)
+        register(p, "Vorgabe " .. e.label, y)
+        x = x + 144
+    end
+    return y - 34
+end
+
+---------------------------------------------------------------------------
+-- Skin wählen (Auswahlliste; Klassen-Skins aus den Zusatz-Addons darunter)
+---------------------------------------------------------------------------
+local function skinMenu(owner, after)
+    local b = ns.db.branch
+    local order = ns.Branch and ns.Branch.PALETTE_ORDER
+    local P = ns.Branch and ns.Branch.PALETTES
+    if not (order and P and MenuUtil and MenuUtil.CreateContextMenu) then return end
+    MenuUtil.CreateContextMenu(owner, function(_, root)
+        root:CreateTitle("Skin wählen")
+        local cls
+        for _, k in ipairs(order) do
+            local e = P[k]
+            if e then
+                if e.arch and not cls then cls = true; root:CreateDivider(); root:CreateTitle("Klassen-Skins") end
+                root:CreateRadio(e.label or k, function() return (b.palette or "mahagoni") == k end, function()
+                    b.palette = k
+                    b.palettePicked = true
+                    if ns.Branch and ns.Branch.Refresh then ns.Branch:Refresh() end
+                    if after then after() end
+                end)
+            end
+        end
+    end)
+end
+local function skinLabel()
+    local b = ns.db.branch
+    local P = ns.Branch and ns.Branch.PALETTES
+    local e = P and P[b.palette or "mahagoni"]
+    return e and e.label or "Mahagoni"
 end
 
 ---------------------------------------------------------------------------
@@ -141,7 +450,7 @@ local AREAS = {
             local function count(label, key)
                 y = stepper(p, y, label, function() return adb.counts[key] end, function(n)
                     if adb.enabled and bars then bars:SetCount(key, n) else adb.counts[key] = n end
-                end, 1, 12)
+                end, 1, 12, 1, "actionBars.counts." .. key)
             end
             y = heading(p, y, "Tasten je Leiste")
             count("Leiste 1 (wechselt mit der Gestalt)", "bar1")
@@ -188,13 +497,13 @@ local AREAS = {
             p.refreshers[#p.refreshers + 1] = markText
             y = y - 34
             y = stepper(p, y, "Dicke (Pixel)", function() return look.thickness end,
-                function(n) look.thickness = n; repaint() end, 1, 4)
+                function(n) look.thickness = n; repaint() end, 1, 4, 1, "actionBars.wandelLook.thickness")
             y = checkbox(p, y, "Beim Gestaltwechsel aufleuchten", function() return look.flash end,
                 function(v) look.flash = v and true or false end)
             y = stepper(p, y, "Aufleuchten: Helligkeit (%)", function() return look.flashAlpha end,
-                function(n) look.flashAlpha = n end, 20, 100, 5)
+                function(n) look.flashAlpha = n end, 20, 100, 5, "actionBars.wandelLook.flashAlpha")
             y = stepper(p, y, "Aufleuchten: Dauer (Zehntelsekunden)", function() return look.flashTime end,
-                function(n) look.flashTime = n end, 3, 20)
+                function(n) look.flashTime = n end, 3, 20, 1, "actionBars.wandelLook.flashTime")
             y = button(p, y, "Aufleuchten ausprobieren", function()
                 if bars and adb.enabled then bars:PreviewFlash() end
             end)
@@ -203,23 +512,23 @@ local AREAS = {
             y = checkbox(p, y, "Tastenkürzel auf den Tasten zeigen" .. RELOAD,
                 function() return adb.hotkeys ~= false end, function(v) adb.hotkeys = v and true or false end)
             y = stepper(p, y, "Schriftgröße der Kürzel" .. RELOAD, function() return adb.hotkeySize or 9 end,
-                function(n) adb.hotkeySize = n end, 7, 14)
+                function(n) adb.hotkeySize = n end, 7, 14, 1, 9)
             return y
         end,
     },
     {
-        key = "center", title = "Mitte", icon = "Interface\\Icons\\Spell_Nature_ProtectionformNature",
+        key = "center", title = "Leistenhintergrund", icon = "Interface\\Icons\\Spell_Nature_ProtectionformNature",
         short = "Grund hinter den Leisten, Schwung und Zauber, EP",
         build = function(p)
             local c = ns.db.centerBlock
-            local y = pageHeader(p, "Interface\\Icons\\Spell_Nature_ProtectionformNature", "Mitte",
+            local y = pageHeader(p, "Interface\\Icons\\Spell_Nature_ProtectionformNature", "Leistenhintergrund",
                 "Ein ruhiger, dunkler Grund fasst die drei Leisten zu einem Block zusammen. Schwung- und Zauberleiste sitzen direkt darüber.")
-            y = checkbox(p, y, "Grund hinter den Leisten" .. RELOAD, function() return c.enabled end,
+            y = master(p, y, "Leistenhintergrund an" .. RELOAD, function() return c.enabled end,
                 function(v) c.enabled = v and true or false end)
             y = stepper(p, y, "Deckkraft des Grunds (%)", function() return c.alpha end,
                 function(n) if ns.CenterBlock and ns.CenterBlock.SetAlpha and ns.db.centerBlock.enabled then
-                    ns.CenterBlock:SetAlpha(n) else c.alpha = n end end, 0, 100, 5)
-            y = checkbox(p, y, "Wurzel um den Block" .. RELOAD, function() return c.wrap end,
+                    ns.CenterBlock:SetAlpha(n) else c.alpha = n end end, 0, 100, 5, "centerBlock.alpha")
+            y = checkbox(p, y, "Rahmen um den Block" .. RELOAD, function() return c.wrap end,
                 function(v) c.wrap = v and true or false end)
             y = y - 6
             y = heading(p, y, "Schwung und Zauber")
@@ -243,12 +552,12 @@ local AREAS = {
         end,
     },
     {
-        key = "forms", title = "Gestalten", icon = "Interface\\Icons\\Ability_Racial_BearForm",
+        key = "forms", title = "Haltungsleiste", icon = "Interface\\Icons\\Ability_Racial_BearForm",
         short = "Gestalten, Auren, Haltungen",
         build = function(p)
-            local y = pageHeader(p, "Interface\\Icons\\Ability_Racial_BearForm", "Gestalten",
+            local y = pageHeader(p, "Interface\\Icons\\Ability_Racial_BearForm", "Haltungsleiste",
                 "Die kleine Leiste mit deinen Gestalten (Druide), Auren (Paladin) oder Haltungen. Die aktive leuchtet. Sie sitzt unten mittig in der rechten Tafel; verschiebst du sie selbst, bleibt sie dort.")
-            y = checkbox(p, y, "Gestaltleiste anzeigen" .. RELOAD,
+            y = master(p, y, "Haltungsleiste anzeigen" .. RELOAD,
                 function() return ns.db.stanceBar.enabled end, function(v) ns.db.stanceBar.enabled = v and true or false end)
             y = checkbox(p, y, "Reisegestalt-Taste nimmt im Wasser die Wassergestalt",
                 function() return ns.db.stanceBar.smartTravel ~= false end,
@@ -256,7 +565,7 @@ local AREAS = {
                     ns.db.stanceBar.smartTravel = v and true or false
                     if ns.StanceBar and ns.StanceBar.Rebuild then ns.StanceBar:Rebuild() end
                 end)
-            y = checkbox(p, y, "Alten Gestalt-Balken zusätzlich zeigen" .. RELOAD,
+            y = checkbox(p, y, "Alten Haltungs-Balken zusätzlich zeigen" .. RELOAD,
                 function() return ns.db.formIndicator.enabled end, function(v) ns.db.formIndicator.enabled = v and true or false end)
             y = button(p, y, "Zurück an ihren Platz (rechte Tafel, unten mittig)", function()
                 if ns.StanceBar then ns.StanceBar:BackToBoard() end
@@ -391,7 +700,7 @@ local AREAS = {
                 if InCombatLockdown() then return end
                 idb.max = n
                 rebuild()
-            end, 1, 12)
+            end, 1, 12, 1, "itemBar.max")
             return y
         end,
     },
@@ -401,24 +710,24 @@ local AREAS = {
         build = function(p)
             local y = pageHeader(p, "Interface\\Icons\\INV_Misc_Map_01", "Karte",
                 "Die eckige Minikarte unten links. Oben links die Lupe (Kräutersuche usw.), unten links der Beutel mit deinen Addons.")
+            y = master(p, y, "Eckige Mondhain-Karte benutzen" .. RELOAD,
+                function() return ns.db.minimapFrame.enabled end, function(v) ns.db.minimapFrame.enabled = v and true or false end)
             y = stepper(p, y, "Größe der Karte", function() return ns.db.minimapFrame.size end, function(n)
                 if ns.Minimap then ns.Minimap:SetSize(n) else ns.db.minimapFrame.size = n end
-            end, 120, 320, 10)
+            end, 120, 320, 10, "minimapFrame.size")
             y = checkbox(p, y, "Addon-Beutel unten links in der Karte" .. RELOAD,
                 function() return ns.db.buttonBag.enabled end, function(v) ns.db.buttonBag.enabled = v and true or false end)
             y = checkbox(p, y, "Einzelne runde Addon-Knöpfe verstecken" .. RELOAD,
                 function() return ns.db.buttonBag.hideButtons end, function(v) ns.db.buttonBag.hideButtons = v and true or false end)
-            y = checkbox(p, y, "Tafeln links und rechts der Karte" .. RELOAD,
+            y = checkbox(p, y, "Infotafeln links und rechts der Karte" .. RELOAD,
                 function() return ns.db.minimapFrame.boards end, function(v) ns.db.minimapFrame.boards = v and true or false end)
-            y = stepper(p, y, "Breite der Tafeln" .. RELOAD, function() return ns.db.minimapFrame.boardWidth end,
-                function(n) ns.db.minimapFrame.boardWidth = n end, 80, 300, 10)
-            y = button(p, y, "Tafeln zurück an ihren Platz", function()
+            y = stepper(p, y, "Breite der Infotafeln" .. RELOAD, function() return ns.db.minimapFrame.boardWidth end,
+                function(n) ns.db.minimapFrame.boardWidth = n end, 80, 300, 10, "minimapFrame.boardWidth")
+            y = button(p, y, "Infotafeln zurück an ihren Platz", function()
                 ns.db.minimapFrame.boardLeft = {}
                 ns.db.minimapFrame.boardRight = {}
                 ReloadUI()
             end)
-            y = checkbox(p, y, "Eckige Mondhain-Karte benutzen" .. RELOAD,
-                function() return ns.db.minimapFrame.enabled end, function(v) ns.db.minimapFrame.enabled = v and true or false end)
             return y
         end,
     },
@@ -429,15 +738,17 @@ local AREAS = {
             local cdb = ns.db.chat
             local y = pageHeader(p, "Interface\\Icons\\INV_Misc_Note_01", "Chat",
                 "Der schlanke Chat ohne Kasten. Er wächst nach oben und nach rechts, die Ecke links unten bleibt stehen.")
+            y = master(p, y, "Schlanken Chat benutzen" .. RELOAD,
+                function() return cdb.enabled end, function(v) cdb.enabled = v and true or false end)
             y = stepper(p, y, "Breite", function() return cdb.width end,
-                function(n) if ns.Chat then ns.Chat:SetSize(n, nil) else cdb.width = n end end, 200, 800, 10)
+                function(n) if ns.Chat then ns.Chat:SetSize(n, nil) else cdb.width = n end end, 200, 800, 10, "chat.width")
             y = stepper(p, y, "Höhe", function() return cdb.height end,
-                function(n) if ns.Chat then ns.Chat:SetSize(nil, n) else cdb.height = n end end, 80, 500, 10)
+                function(n) if ns.Chat then ns.Chat:SetSize(nil, n) else cdb.height = n end end, 80, 500, 10, "chat.height")
             y = stepper(p, y, "Hintergrund (Deckkraft in %)", function() return cdb.bgAlpha end,
                 function(n)
                     cdb.bgAlpha = n
                     if ns.Chat then ns.Chat:UpdateBackground() end
-                end, 0, 90, 5)
+                end, 0, 90, 5, "chat.bgAlpha")
             local colorBtn = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
             colorBtn:SetSize(260, 26)
             colorBtn:SetPoint("TOPLEFT", PAGE_X + 4, y)
@@ -451,17 +762,15 @@ local AREAS = {
             y = button(p, y, "Reiter neu einrichten", function()
                 if ns.Chat then ns.Chat:SetupTabs() end
             end)
-            y = checkbox(p, y, "Schlanken Chat benutzen" .. RELOAD,
-                function() return cdb.enabled end, function(v) cdb.enabled = v and true or false end)
             return y
         end,
     },
     {
-        key = "quests", title = "Quests", icon = "Interface\\Icons\\INV_Misc_Book_09",
+        key = "questtracker", title = "Questtracker", icon = "Interface\\Icons\\INV_Misc_Book_09",
         short = "Questtracker unten rechts",
         build = function(p)
             local qdb = ns.db.questTracker
-            local y = pageHeader(p, "Interface\\Icons\\INV_Misc_Book_09", "Quests",
+            local y = pageHeader(p, "Interface\\Icons\\INV_Misc_Book_09", "Questtracker",
                 "Der Questtracker unten rechts. Größe änderst du an der Ecke unten rechts, Zone und Sortierung oben links im Tracker.")
             y = checkbox(p, y, "Blizzards Questtracker ausblenden" .. RELOAD,
                 function() return qdb.hideBlizzard end, function(v) qdb.hideBlizzard = v and true or false end)
@@ -476,41 +785,68 @@ local AREAS = {
         end,
     },
     {
-        key = "layout", title = "Anordnung", icon = "Interface\\Icons\\INV_Misc_Wrench_01",
-        short = "Alles verschieben, Grundaufstellung",
+        key = "general", title = "Allgemein", icon = "Interface\\Icons\\INV_Misc_Gear_01",
+        short = "Rahmen, Tooltip, Fehlermeldungen, Menüknopf",
         build = function(p)
-            local y = pageHeader(p, "Interface\\Icons\\INV_Misc_Wrench_01", "Anordnung",
-                "Alles an seinen Platz ziehen. Mausrad über einem Teil macht es größer oder kleiner.")
-            y = button(p, y, "Verschieben & Größe", function()
+            local y = pageHeader(p, "Interface\\Icons\\INV_Misc_Gear_01", "Allgemein",
+                "Was für das ganze Interface gilt.")
+            y = checkbox(p, y, "Holzrahmen um die Fenster", function() return ns.db.woodFrames ~= false end,
+                function(v) ns.db.woodFrames = v and true or false; ns.SetWoodShown(ns.db.woodFrames) end,
+                nil, "Dunkler Holzrahmen um Tafeln und Fenster.")
+            y = checkbox(p, y, "IDs im Tooltip (Zauber, Auren, Gegenstände)",
+                function() return ns.db.tooltip.ids ~= false end, function(v) ns.db.tooltip.ids = v and true or false end,
+                nil, "Zeigt im Tooltip die Nummer von Zaubern, Auren und Gegenständen.")
+            y = checkbox(p, y, "Rote Spam-Fehler ausblenden (nicht genug Energie, noch nicht bereit …)",
+                function() return ns.db.hideSpamErrors ~= false end,
+                function(v) ns.db.hideSpamErrors = v and true or false; pcall(ns.ApplyErrorFilter) end)
+            y = checkbox(p, y, "Klick ins Leere hebt das Ziel auf (statt Esc)",
+                function() return ns.db.deselectOnClick ~= false end,
+                function(v) ns.db.deselectOnClick = v and true or false; pcall(ns.ApplyDeselect) end)
+            y = checkbox(p, y, "Menüknopf an der Karte" .. RELOAD,
+                function() return ns.db.menuButton.enabled end, function(v) ns.db.menuButton.enabled = v and true or false end)
+            y = checkbox(p, y, "Mikromenü, Taschen, Erfahrung usw. mit verwalten" .. RELOAD,
+                function() return ns.db.manageBlizz end, function(v) ns.db.manageBlizz = v and true or false end)
+            return y
+        end,
+    },
+    {
+        key = "layout", title = "Layout", icon = "Interface\\Icons\\INV_Misc_Wrench_01",
+        short = "Verschieben, UI-Größe, Vorgaben",
+        build = function(p)
+            local y = pageHeader(p, "Interface\\Icons\\INV_Misc_Wrench_01", "Layout",
+                "Wo was sitzt und wie groß es ist. Im Bearbeitungsmodus: ziehen, Mausrad = Größe (Umschalt: 5 %), anklicken = Regler und genaue Position.")
+            y = button(p, y, "Layout bearbeiten", function()
                 panel:Hide()
                 ns.SetUnlocked(true)
             end)
+            y = heading(p, y, "UI-Größe")
+            y = stepper(p, y, "UI-Größe gesamt (%)", function() return math.floor((ns.db.uiScale or 1) * 100 + 0.5) end,
+                function(n) mod.SetUIScale(n / 100) end, 50, 150, 1, 100,
+                "Skaliert das ganze Interface stufenlos (auch Blizzard-Fenster).")
+            y = heading(p, y, "Vorgaben")
+            y = presetRow(p, y)
+            y = heading(p, y, "Grundaufstellung")
             y = button(p, y, "Grundaufstellung (lädt neu)", function()
                 if InCombatLockdown() then ns.Print("Im Kampf nicht möglich.") return end
                 ns.ApplyDefaultLayout()
                 ReloadUI()
             end)
-            y = y - 6
-            y = checkbox(p, y, "Mikromenü, Taschen, Erfahrung usw. mit verwalten" .. RELOAD,
-                function() return ns.db.manageBlizz end, function(v) ns.db.manageBlizz = v and true or false end)
-            y = checkbox(p, y, "Holzrahmen um die Fenster", function() return ns.db.woodFrames ~= false end,
-                function(v) ns.db.woodFrames = v and true or false; ns.SetWoodShown(ns.db.woodFrames) end)
-            y = checkbox(p, y, "IDs im Tooltip (Zauber, Stärkungen, Gegenstände)",
-                function() return ns.db.tooltip.ids ~= false end, function(v) ns.db.tooltip.ids = v and true or false end)
-            y = checkbox(p, y, "Menüknopf unten rechts" .. RELOAD,
-                function() return ns.db.menuButton.enabled end, function(v) ns.db.menuButton.enabled = v and true or false end)
-            y = checkbox(p, y, "Händlerliste mit Suche und Filter (statt Seiten)" .. RELOAD,
-                function() return ns.db.merchant.enabled end, function(v) ns.db.merchant.enabled = v and true or false end)
+            y = heading(p, y, "Größe einzelner Teile")
+            y = sizeRows(p, y)
             return y
         end,
     },
     {
-        key = "units", title = "Einheiten", icon = "Interface\\Icons\\Ability_Hunter_SniperShot",
+        key = "units", title = "Spieler & Ziel", icon = "Interface\\Icons\\Ability_Hunter_SniperShot",
         short = "Spieler, Ziel, Ziel des Ziels, Fokus",
         build = function(p)
             local u = ns.db.unitFrames
-            local y = pageHeader(p, "Interface\\Icons\\Ability_Hunter_SniperShot", "Einheiten",
-                "Spieler links und Ziel rechts neben den Leisten. Verschieben geht wie bei allem anderen über „Verschieben & Größe“.")
+            local y = pageHeader(p, "Interface\\Icons\\Ability_Hunter_SniperShot", "Spieler & Ziel",
+                "Spieler links und Ziel rechts neben den Leisten. Verschieben über „Layout bearbeiten“.")
+            y = master(p, y, "Mondhain-Einheitenfenster benutzen" .. RELOAD,
+                function() return u.enabled end, function(v) u.enabled = v and true or false end)
+            y = sizeRow(p, y, "Spieler")
+            y = sizeRow(p, y, "Ziel")
             y = checkbox(p, y, "Ziel spiegelgleich zum Spieler (gleiche Höhe)",
                 function() return u.mirror ~= false end, function(v)
                     u.mirror = v and true or false
@@ -527,13 +863,13 @@ local AREAS = {
             local l = u.look
             local function apply() if ns.UnitFrames then ns.UnitFrames:ApplyLook() end end
             y = stepper(p, y, "Farbstärke der Balken (%)", function() return l.colorPct end,
-                function(n) l.colorPct = n; apply() end, 20, 100, 5)
+                function(n) l.colorPct = n; apply() end, 20, 100, 5, "unitFrames.look.colorPct")
             y = stepper(p, y, "Hintergrund hinter den Balken (%)", function() return l.barBgAlpha end,
-                function(n) l.barBgAlpha = n; apply() end, 0, 100, 5)
+                function(n) l.barBgAlpha = n; apply() end, 0, 100, 5, "unitFrames.look.barBgAlpha")
             y = stepper(p, y, "Hintergrund des Fensters (%)", function() return l.frameAlpha end,
-                function(n) l.frameAlpha = n; apply() end, 0, 100, 5)
+                function(n) l.frameAlpha = n; apply() end, 0, 100, 5, "unitFrames.look.frameAlpha")
             y = stepper(p, y, "Schriftgröße", function() return l.fontSize end,
-                function(n) l.fontSize = n; apply() end, 9, 18)
+                function(n) l.fontSize = n; apply() end, 9, 18, 1, "unitFrames.look.fontSize")
             y = checkbox(p, y, "Dunkle Kontur um die Schrift", function() return l.outline end,
                 function(v) l.outline = v and true or false; apply() end)
             y = y - 6
@@ -543,13 +879,13 @@ local AREAS = {
             y = checkbox(p, y, "Blizzards Symbole übernehmen (aktualisieren sich auch im Kampf)",
                 function() return ta.blizzard ~= false end, function(v) ta.blizzard = v and true or false; applyA() end)
             y = stepper(p, y, "Größe der Stärkungen (Pixel)", function() return ta.size or 22 end,
-                function(n) ta.size = n; applyA() end, 12, 48, 2)
+                function(n) ta.size = n; applyA() end, 12, 48, 1, "unitFrames.targetAuras.size")
             y = stepper(p, y, "Größe meiner Schwächungen (Pixel)" .. RELOAD, function() return ta.mineSize or 30 end,
-                function(n) ta.mineSize = n end, 16, 48, 2)
+                function(n) ta.mineSize = n end, 16, 48, 1, 30)
             y = stepper(p, y, "Größe fremder Schwächungen (Pixel)" .. RELOAD, function() return ta.otherSize or 22 end,
-                function(n) ta.otherSize = n end, 12, 40, 2)
+                function(n) ta.otherSize = n end, 12, 40, 1, 22)
             y = stepper(p, y, "Höchstens so viele Symbole", function() return ta.max or 16 end,
-                function(n) ta.max = n; applyA() end, 4, 32, 1)
+                function(n) ta.max = n; applyA() end, 4, 32, 1, "unitFrames.targetAuras.max")
             y = checkbox(p, y, "Schwächungen zeigen", function() return ta.debuffs ~= false end,
                 function(v) ta.debuffs = v and true or false; applyA() end)
             y = checkbox(p, y, "  nur meine eigenen (im Kampf entscheidet Blizzard)", function() return ta.onlyMine end,
@@ -580,25 +916,21 @@ local AREAS = {
                 function(v) u.pvpIcon = v and true or false; if ns.UnitFrames and ns.UnitFrames.RefreshPvP then ns.UnitFrames:RefreshPvP() end end)
             y = checkbox(p, y, "Blizzards eigene Spieler-/Zielfenster ausblenden" .. RELOAD,
                 function() return u.hideBlizzard end, function(v) u.hideBlizzard = v and true or false end)
-            y = checkbox(p, y, "Mondhain-Einheitenfenster benutzen" .. RELOAD,
-                function() return u.enabled end, function(v) u.enabled = v and true or false end)
-            y = checkbox(p, y, "Klick ins Leere hebt das Ziel auf (statt Esc)",
-                function() return ns.db.deselectOnClick ~= false end,
-                function(v) ns.db.deselectOnClick = v and true or false; pcall(ns.ApplyDeselect) end)
-            y = checkbox(p, y, "Rote Spam-Fehler ausblenden (nicht genug Energie, noch nicht bereit …)",
-                function() return ns.db.hideSpamErrors ~= false end,
-                function(v) ns.db.hideSpamErrors = v and true or false; pcall(ns.ApplyErrorFilter) end)
             return y
         end,
     },
     {
-        key = "group", title = "Gruppe", icon = "Interface\\Icons\\Spell_Nature_Rejuvenation",
+        key = "group", title = "Gruppe & Schlachtzug", icon = "Interface\\Icons\\Spell_Nature_Rejuvenation",
         short = "Gruppen- und Schlachtzugsrahmen, Klickzauber",
         build = function(p)
             local g = ns.db.groupFrames
             local G = ns.GroupFrames
-            local y = pageHeader(p, "Interface\\Icons\\Spell_Nature_Rejuvenation", "Gruppe",
+            local y = pageHeader(p, "Interface\\Icons\\Spell_Nature_Rejuvenation", "Gruppe & Schlachtzug",
                 "Linksklick auf einen Rahmen visiert an. Was die anderen Maustasten wirken, legst du hier fest.")
+            y = master(p, y, "Mondhain-Gruppenfenster benutzen" .. RELOAD,
+                function() return g.enabled end, function(v) g.enabled = v and true or false end)
+            y = sizeRow(p, y, "Gruppe")
+            y = sizeRow(p, y, "Schlachtzug")
             y = checkbox(p, y, "Auch allein anzeigen (zum Einrichten)", function() return g.showSolo end,
                 function(v) if G then return G:SetShowSolo(v and true or false) end end)
             -- Testmodus: ausgedachte Mitglieder
@@ -658,8 +990,6 @@ local AREAS = {
             y = heading(p, y, "Mehr")
             y = checkbox(p, y, "Blizzards Gruppen-/Schlachtzugsrahmen ausblenden" .. RELOAD,
                 function() return g.hideBlizzard end, function(v) g.hideBlizzard = v and true or false end)
-            y = checkbox(p, y, "Mondhain-Gruppenfenster benutzen" .. RELOAD,
-                function() return g.enabled end, function(v) g.enabled = v and true or false end)
             -- Ben 28.11.: Markierungen und Schlachtgruppen-Steuerung
             local rt = ns.db.raidTools or {}
             ns.db.raidTools = rt
@@ -672,7 +1002,7 @@ local AREAS = {
             y = checkbox(p, y, "Schlachtgruppen-Steuerung (Lasche oben)", function() return rt.panelOn ~= false end,
                 function(v) rt.panelOn = v and true or false; rtApply() end)
             y = stepper(p, y, "Countdown in Sekunden" .. RELOAD, function() return rt.countdown or 10 end,
-                function(v) rt.countdown = v end, 3, 30, 1)
+                function(v) rt.countdown = v end, 3, 30, 1, 10)
             y = checkbox(p, y, "Haupttank-Fenster im Schlachtzug (Tank + Ziel)" .. RELOAD,
                 function() return not (ns.db.mainTanks and ns.db.mainTanks.enabled == false) end,
                 function(v) ns.db.mainTanks = ns.db.mainTanks or {}; ns.db.mainTanks.enabled = v end)
@@ -680,17 +1010,19 @@ local AREAS = {
         end,
     },
     {
-        key = "auras", title = "Stärkungen", icon = "Interface\\Icons\\Spell_Nature_Regeneration",
+        key = "auras", title = "Auren", icon = "Interface\\Icons\\Spell_Nature_Regeneration",
         short = "Deine Stärkungen und Schwächungen oben rechts",
         build = function(p)
             local a = ns.db.auras
             local function refresh() if ns.PlayerAuras then ns.PlayerAuras:Refresh() end end
-            local y = pageHeader(p, "Interface\\Icons\\Spell_Nature_Regeneration", "Stärkungen",
-                "Oben rechts: Stärkungen, darunter Schwächungen. Rechtsklick auf eine Stärkung entfernt sie (nur außerhalb des Kampfes).")
+            local y = pageHeader(p, "Interface\\Icons\\Spell_Nature_Regeneration", "Auren",
+                "Deine Auren oben rechts: Stärkungen, darunter Schwächungen. Rechtsklick auf eine Stärkung entfernt sie (nur außerhalb des Kampfes). Auren am Ziel: Seite „Spieler & Ziel“.")
+            y = master(p, y, "Mondhain-Auren benutzen" .. RELOAD,
+                function() return a.enabled end, function(v) a.enabled = v and true or false end)
             y = stepper(p, y, "Größe der Symbole", function() return a.size end,
-                function(n) a.size = n; refresh() end, 16, 64, 2)
+                function(n) a.size = n; refresh() end, 16, 64, 1, "auras.size")
             y = stepper(p, y, "Symbole pro Reihe", function() return a.perRow end,
-                function(n) a.perRow = n; refresh() end, 4, 20)
+                function(n) a.perRow = n; refresh() end, 4, 20, 1, "auras.perRow")
             y = checkbox(p, y, "Restzeit unter dem Symbol", function() return a.showTime end,
                 function(v) a.showTime = v and true or false; refresh() end)
             local tb = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
@@ -707,8 +1039,6 @@ local AREAS = {
             y = y - 34
             y = checkbox(p, y, "Blizzards eigene Stärkungsleiste ausblenden" .. RELOAD,
                 function() return a.hideBlizzard end, function(v) a.hideBlizzard = v and true or false end)
-            y = checkbox(p, y, "Mondhain-Stärkungen benutzen" .. RELOAD,
-                function() return a.enabled end, function(v) a.enabled = v and true or false end)
             -- Ben 04.12.: Buff-Knopf gehört Mondhain (eigenständig, ohne Multibox)
             local BB = ns.BuffButton
             if BB then
@@ -723,23 +1053,23 @@ local AREAS = {
         end,
     },
     {
-        key = "branch", title = "Ast", icon = "Interface\\Icons\\Ability_Druid_ManaTree",
-        short = "Teldrassil-Ast über allem am unteren Rand",
+        key = "branch", title = "Skin & Unterbau", icon = "Interface\\Icons\\Ability_Druid_ManaTree",
+        short = "Skin, Farbe, Unterbau am unteren Rand, Deko",
         build = function(p)
             local b = ns.db.branch
             local function refresh() if ns.Branch and ns.Branch.Refresh then ns.Branch:Refresh() end end
-            local y = pageHeader(p, "Interface\\Icons\\Ability_Druid_ManaTree", "Ast",
-                "Ein durchgehender Ast von links nach rechts legt sich über Chat, Tafeln, Karte, Leisten und Quests. Darunter ist alles Stamm. Spieler und Ziel bleiben draußen.")
-            y = checkbox(p, y, "Teldrassil-Ast (ersetzt die Wurzel)" .. RELOAD, function() return b.enabled end,
+            local y = pageHeader(p, "Interface\\Icons\\Ability_Druid_ManaTree", "Skin & Unterbau",
+                "Der Skin bestimmt Farbe und Rahmen. Der Unterbau zieht sich am unteren Rand über Chat, Infotafeln, Karte, Leisten und Quests; Spieler und Ziel bleiben draußen.")
+            y = master(p, y, "Unterbau über die ganze Breite (ersetzt den klassischen)" .. RELOAD, function() return b.enabled end,
                 function(v) b.enabled = v and true or false end)
-            y = stepper(p, y, "Dicke des Asts", function() return b.thickness end,
-                function(n) b.thickness = n; refresh() end, 16, 60, 2)
+            y = stepper(p, y, "Dicke des Unterbaus", function() return b.thickness end,
+                function(n) b.thickness = n; refresh() end, 16, 60, 1, "branch.thickness")
             y = stepper(p, y, "Höhen und Tiefen", function() return b.wave end,
-                function(n) b.wave = n; refresh() end, 0, 14, 1)
-            y = stepper(p, y, "Deckkraft des Stamms (%)", function() return b.fillAlpha end,
-                function(n) b.fillAlpha = n; refresh() end, 0, 100, 5)
-            y = stepper(p, y, "Helligkeit der Rinde (%)", function() return b.fillBright end,
-                function(n) b.fillBright = n; refresh() end, 30, 130, 5)
+                function(n) b.wave = n; refresh() end, 0, 14, 1, "branch.wave")
+            y = stepper(p, y, "Deckkraft der Fläche (%)", function() return b.fillAlpha end,
+                function(n) b.fillAlpha = n; refresh() end, 0, 100, 1, "branch.fillAlpha")
+            y = stepper(p, y, "Helligkeit der Fläche (%)", function() return b.fillBright end,
+                function(n) b.fillBright = n; refresh() end, 30, 130, 1, "branch.fillBright")
             -- Farbstimmung durchschalten
             local palBtn = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
             palBtn:SetSize(260, 26)
@@ -747,7 +1077,7 @@ local AREAS = {
             local function palText()
                 local P = ns.Branch and ns.Branch.PALETTES
                 local e = P and P[b.palette or "mahagoni"]
-                palBtn:SetText("Farbstimmung: " .. (e and e.label or "Mahagoni"))
+                palBtn:SetText("Skin: " .. (e and e.label or "Mahagoni"))
             end
             -- Ben 01.12.: Auswahlliste statt Durchklicken
             local function arrow(btn)
@@ -760,31 +1090,14 @@ local AREAS = {
             end
             arrow(palBtn)
             palBtn:SetScript("OnClick", function(self)
-                local order = ns.Branch and ns.Branch.PALETTE_ORDER
-                local P = ns.Branch and ns.Branch.PALETTES
-                if not (order and P and MenuUtil and MenuUtil.CreateContextMenu) then return end
-                MenuUtil.CreateContextMenu(self, function(_, root)
-                    root:CreateTitle("Farbstimmung")
-                    local gewand
-                    for _, k in ipairs(order) do
-                        local e = P[k]
-                        if e then
-                            -- Gewänder (aus Zusatz-Addons) unter eigener Überschrift
-                            if e.arch and not gewand then gewand = true; root:CreateDivider(); root:CreateTitle("Gewänder") end
-                            root:CreateRadio(e.label or k, function() return (b.palette or "mahagoni") == k end, function()
-                                b.palette = k
-                                b.palettePicked = true
-                                palText()
-                                if palBtn.onPick then palBtn.onPick() end
-                                refresh()
-                            end)
-                        end
-                    end
+                skinMenu(self, function()
+                    palText()
+                    if palBtn.onPick then palBtn.onPick() end
                 end)
             end)
             p.refreshers[#p.refreshers + 1] = palText
             y = y - 34
-            -- Mittelstück des Gewands (z. B. Paladin: Silberne Hand, Hammer, Libram)
+            -- Mittelstück des Klassen-Skins (z. B. Paladin: Silberne Hand, Hammer, Libram)
             local crestBtn = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
             crestBtn:SetSize(260, 26)
             crestBtn:SetPoint("TOPLEFT", PAGE_X + 4, y)
@@ -797,7 +1110,7 @@ local AREAS = {
             local function crestText()
                 local list = crestList()
                 if not list then
-                    crestBtn:SetText("Mittelstück: – (nur mit Gewand)")
+                    crestBtn:SetText("Mittelstück: – (nur mit Klassen-Skin)")
                     crestBtn:Disable()
                     return
                 end
@@ -827,77 +1140,73 @@ local AREAS = {
             p.refreshers[#p.refreshers + 1] = crestText
             y = y - 34
             y = y - 6
-            y = heading(p, y, "Schmuck")
+            y = heading(p, y, "Deko")
             y = checkbox(p, y, "Schatten und Glanzkante (Tiefe)", function() return b.depth ~= false end,
                 function(v) b.depth = v and true or false; refresh() end)
-            y = checkbox(p, y, "Ranken mit Schnörkeln", function() return b.tendrils ~= false end,
+            y = checkbox(p, y, "Schnörkel am Unterbau", function() return b.tendrils ~= false end,
                 function(v) b.tendrils = v and true or false; refresh() end)
-            y = checkbox(p, y, "Mondsichel / Mittelstück auf der Krone", function() return b.moon ~= false end,
+            y = checkbox(p, y, "Mittelstück oben in der Mitte", function() return b.moon ~= false end,
                 function(v) b.moon = v and true or false; refresh() end)
-            y = checkbox(p, y, "Erfahrungs-Ast über den Quests (Liane wächst mit den EP)" .. RELOAD,
+            y = checkbox(p, y, "EP-Anzeige über den Quests (wächst mit den EP)" .. RELOAD,
                 function() return b.xpBranch ~= false end, function(v) b.xpBranch = v and true or false end)
-            y = checkbox(p, y, "Ruf-Ast darüber (blaue Liane, verfolgte Fraktion)" .. RELOAD,
+            y = checkbox(p, y, "Ruf-Anzeige darüber (verfolgte Fraktion)" .. RELOAD,
                 function() return b.repBranch ~= false end, function(v) b.repBranch = v and true or false end)
-            y = checkbox(p, y, "Zauber-Ast statt Zauberleiste (rechts der Karte)" .. RELOAD,
+            y = checkbox(p, y, "Zauber-Anzeige im Unterbau statt Zauberleiste (rechts der Karte)" .. RELOAD,
                 function() return b.castBranch ~= false end, function(v) b.castBranch = v and true or false end)
-            y = checkbox(p, y, "Efeu-Büschel am Ast", function() return b.leaves ~= false end,
+            y = checkbox(p, y, "Blätter am Unterbau", function() return b.leaves ~= false end,
                 function(v) b.leaves = v and true or false; refresh() end)
-            y = checkbox(p, y, "Irrlichter", function() return b.wisps ~= false end,
+            y = checkbox(p, y, "Schwebende Lichter", function() return b.wisps ~= false end,
                 function(v) b.wisps = v and true or false; refresh() end)
             return y
         end,
     },
     {
-        key = "root", title = "Wurzel", icon = "Interface\\Icons\\Spell_Nature_StrangleVines",
-        short = "Wurzel am Boden, EP-Ranke",
+        key = "root", title = "Unterbau (klassisch)", icon = "Interface\\Icons\\Spell_Nature_StrangleVines",
+        short = "Der ältere Unterbau mit EP-Anzeige",
         build = function(p)
             local r = ns.db.root
-            local y = pageHeader(p, "Interface\\Icons\\Spell_Nature_StrangleVines", "Wurzel",
-                "Die alte Wurzel am unteren Rand. Wirkt nur, wenn der Ast (Seite „Ast“) aus ist.")
-            y = stepper(p, y, "Dicke des Strangs" .. RELOAD, function() return r.thickness end,
-                function(n) r.thickness = n end, 12, 48, 2)
-            y = checkbox(p, y, "Wurzelbogen über die Leisten" .. RELOAD, function() return r.arch end,
+            local y = pageHeader(p, "Interface\\Icons\\Spell_Nature_StrangleVines", "Unterbau (klassisch)",
+                "Der ältere Unterbau am unteren Rand. Wirkt nur, wenn „Unterbau über die ganze Breite“ (Seite „Skin & Unterbau“) aus ist.")
+            y = master(p, y, "Klassischen Unterbau anzeigen" .. RELOAD, function() return r.enabled end,
+                function(v) r.enabled = v and true or false end)
+            y = stepper(p, y, "Dicke" .. RELOAD, function() return r.thickness end,
+                function(n) r.thickness = n end, 12, 48, 1, "root.thickness")
+            y = checkbox(p, y, "Bogen über die Leisten" .. RELOAD, function() return r.arch end,
                 function(v) r.arch = v and true or false end)
             y = stepper(p, y, "Höhe des Bogens" .. RELOAD, function() return r.archHeight end,
-                function(n) r.archHeight = n end, 80, 260, 5)
-            y = checkbox(p, y, "Wurzelbett auch rechts" .. RELOAD, function() return r.bedRight end,
+                function(n) r.archHeight = n end, 80, 260, 1, "root.archHeight")
+            y = checkbox(p, y, "Fläche auch rechts" .. RELOAD, function() return r.bedRight end,
                 function(v) r.bedRight = v and true or false end)
             y = stepper(p, y, "Höhe rechts" .. RELOAD, function() return r.bedHeightRight end,
-                function(n) r.bedHeightRight = n end, 80, 400, 10)
-            y = checkbox(p, y, "Wurzelbett links hinter Chat und Karte" .. RELOAD, function() return r.bed end,
+                function(n) r.bedHeightRight = n end, 80, 400, 1, "root.bedHeightRight")
+            y = checkbox(p, y, "Fläche links hinter Chat und Karte" .. RELOAD, function() return r.bed end,
                 function(v) r.bed = v and true or false end)
-            y = stepper(p, y, "Höhe des Wurzelbetts" .. RELOAD, function() return r.bedHeight end,
-                function(n) r.bedHeight = n end, 100, 400, 10)
-            y = checkbox(p, y, "Wurzel um den Questtracker" .. RELOAD, function() return r.questWrap end,
+            y = stepper(p, y, "Höhe der Fläche links" .. RELOAD, function() return r.bedHeight end,
+                function(n) r.bedHeight = n end, 100, 400, 1, "root.bedHeight")
+            y = checkbox(p, y, "Rahmen um den Questtracker" .. RELOAD, function() return r.questWrap end,
                 function(v) r.questWrap = v and true or false end)
-            y = checkbox(p, y, "Wurzel um die Tafeln" .. RELOAD, function() return r.wrapBoards end,
+            y = checkbox(p, y, "Rahmen um die Infotafeln" .. RELOAD, function() return r.wrapBoards end,
                 function(v) r.wrapBoards = v and true or false end)
-            y = stepper(p, y, "Dicke der Umrankung" .. RELOAD, function() return r.wrapThickness end,
-                function(n) r.wrapThickness = n end, 12, 48, 2)
+            y = stepper(p, y, "Dicke der Rahmen" .. RELOAD, function() return r.wrapThickness end,
+                function(n) r.wrapThickness = n end, 12, 48, 1, "root.wrapThickness")
             y = checkbox(p, y, "Knoten um die Kartenecke" .. RELOAD, function() return r.knot end,
                 function(v) r.knot = v and true or false end)
-            y = checkbox(p, y, "Triebe hinter Spieler und Ziel" .. RELOAD, function() return r.shoots end,
+            y = checkbox(p, y, "Deko hinter Spieler und Ziel" .. RELOAD, function() return r.shoots end,
                 function(v) r.shoots = v and true or false end)
-            y = checkbox(p, y, "EP-Ranke in der Mulde" .. RELOAD, function() return r.xp end,
+            y = checkbox(p, y, "EP-Anzeige in der Mitte" .. RELOAD, function() return r.xp end,
                 function(v) r.xp = v and true or false end)
             y = checkbox(p, y, "Blizzards EP-Balken ausblenden" .. RELOAD, function() return r.hideXPBar end,
                 function(v) r.hideXPBar = v and true or false end)
-            y = checkbox(p, y, "Wurzel anzeigen" .. RELOAD, function() return r.enabled end,
-                function(v) r.enabled = v and true or false end)
-            y = button(p, y, "Neu laden", function()
-                if InCombatLockdown() then return end
-                ReloadUI()
-            end)
             return y
         end,
     },
     {
-        key = "combat", title = "Kampf", icon = "Interface\\Icons\\Ability_Druid_Rake",
+        key = "combat", title = "Kampfanzeige", icon = "Interface\\Icons\\Ability_Druid_Rake",
         short = "Anzeige bei Kampfbeginn und -ende",
         build = function(p)
             local c = ns.db.combatAlert
             local CA = ns.CombatAlert
-            local y = pageHeader(p, "Interface\\Icons\\Ability_Druid_Rake", "Kampf",
+            local y = pageHeader(p, "Interface\\Icons\\Ability_Druid_Rake", "Kampfanzeige",
                 "Kurze Anzeige mitten im Bild, wenn ein Kampf beginnt oder endet – und gekreuzte Schwerter am Spielerfenster, solange du kämpfst.")
             y = checkbox(p, y, "Anzeige mitten im Bild" .. RELOAD, function() return c.enabled end,
                 function(v) c.enabled = v and true or false end)
@@ -945,19 +1254,19 @@ local AREAS = {
             y = heading(p, y, "Schadensmesser")
             ns.db.meterSkin = ns.db.meterSkin or {}
             local ms = ns.db.meterSkin
-            y = checkbox(p, y, "Blizzards Schadensmesser im Mondhain-Look (Rahmen des Gewands, eigene Balken) – /reload",
+            y = checkbox(p, y, "Blizzards Schadensmesser im Mondhain-Look (Rahmen des Skins, eigene Balken) – /reload",
                 function() return ms.enabled ~= false end, function(v) ms.enabled = v and true or false end)
             return y
         end,
     },
     {
-        key = "loot", title = "Beute", icon = "Interface\\Icons\\INV_Misc_Bag_10_Green",
+        key = "loot", title = "Beute & Händler", icon = "Interface\\Icons\\INV_Misc_Bag_10_Green",
         short = "Automatisch plündern, Hinweis bei guter Beute",
         build = function(p)
             local L = ns.db.loot
-            local y = pageHeader(p, "Interface\\Icons\\INV_Misc_Bag_10_Green", "Beute",
+            local y = pageHeader(p, "Interface\\Icons\\INV_Misc_Bag_10_Green", "Beute & Händler",
                 "Alles wird automatisch geplündert. Bei guter Beute kommt ein kleiner Hinweis, woher sie stammt – und der Gegenstand merkt sich das für später im Tooltip.")
-            y = checkbox(p, y, "Beute-Teil an" .. RELOAD, function() return L.enabled end,
+            y = master(p, y, "Beute-Teil an" .. RELOAD, function() return L.enabled end,
                 function(v) L.enabled = v and true or false end)
             y = checkbox(p, y, "Automatisch plündern", function() return L.autoLoot end,
                 function(v) if ns.Loot then ns.Loot:SetAutoLoot(v) else L.autoLoot = v and true or false end end)
@@ -982,15 +1291,18 @@ local AREAS = {
             y = heading(p, y, "Ausprobieren")
             y = button(p, y, "Probe-Hinweis zeigen", function() if ns.Loot then ns.Loot:Test() end end)
             y = button(p, y, "Letzte Beute im Chat auflisten", function() if ns.Loot then ns.Loot:List() end end)
+            y = heading(p, y, "Händler")
+            y = checkbox(p, y, "Händlerliste mit Suche und Filter (statt Seiten)" .. RELOAD,
+                function() return ns.db.merchant.enabled end, function(v) ns.db.merchant.enabled = v and true or false end)
             return y
         end,
     },
     {
-        key = "quests", title = "Quests", icon = "Interface\\Icons\\INV_Misc_Book_08",
+        key = "questauto", title = "Quest-Automatik", icon = "Interface\\Icons\\INV_Misc_Book_08",
         short = "Automatisch annehmen/abgeben, Meldungen",
         build = function(p)
             local qh = ns.db.questHelp
-            local y = pageHeader(p, "Interface\\Icons\\INV_Misc_Book_08", "Quests",
+            local y = pageHeader(p, "Interface\\Icons\\INV_Misc_Book_08", "Quest-Automatik",
                 "Alles rund um Quests an einem Ort: automatisch annehmen und abgeben, Fortschritt melden, Hilfen im Questlog. Shift beim Ansprechen eines NPCs schaltet die Automatik für dieses eine Mal ab.")
             y = heading(p, y, "Automatik")
             y = checkbox(p, y, "Quests automatisch annehmen",
@@ -1052,14 +1364,14 @@ local AREAS = {
         end,
     },
     {
-        key = "watch", title = "Wächter", icon = "Interface\\Icons\\Spell_Nature_Thorns",
+        key = "watch", title = "Aura-Wächter", icon = "Interface\\Icons\\Spell_Nature_Thorns",
         short = "Buffs, DoTs, Laufzeiten, Abklingzeiten",
         build = function(p)
             -- Ben 28.11.: wie WeakAuras/Blizzards Abklingzeiten-Manager – links die
             -- Liste, rechts die Einstellungen des gewählten Eintrags
             local w = ns.db.tracker
             local T = ns.Tracker
-            local y = pageHeader(p, "Interface\\Icons\\Spell_Nature_Thorns", "Wächter",
+            local y = pageHeader(p, "Interface\\Icons\\Spell_Nature_Thorns", "Aura-Wächter",
                 "Links auswählen, rechts einstellen. Verschieben: „Symbole verschieben“ – dort haften Symbole magnetisch aneinander, Mausrad = Größe.")
             local LIST_X, LIST_W, H = 30, 236, 430
             local DX = LIST_X + LIST_W + 22
@@ -1122,7 +1434,7 @@ local AREAS = {
 
             -- Ansicht „Allgemein“
             local g = dtext("general", 0, 0, "GameFontNormalLarge"); g:SetText("Allgemein")
-            dcheck("general", -30, "Wächter an" .. RELOAD, function() return w.enabled ~= false end, function(v) w.enabled = v end)
+            dcheck("general", -30, "Aura-Wächter an" .. RELOAD, function() return w.enabled ~= false end, function(v) w.enabled = v end)
             dcheck("general", -58, "Sprachausgabe (eigene Aufnahme, sonst Systemstimme)", function() return w.voice ~= false end, function(v) w.voice = v end)
             dcheck("general", -86, "Nachbuffen in Städten/Gasthäusern ausblenden", function() return w.hideResting ~= false end, function(v) w.hideResting = v end)
             dcheck("general", -114, "Vorwarnung 30 s vor dem Auslaufen (ohne Kampf)", function() return (w.warnBefore or 30) > 0 end, function(v) w.warnBefore = v and 30 or 0 end)
@@ -1336,131 +1648,453 @@ local AREAS = {
 }
 
 ---------------------------------------------------------------------------
--- Übersicht mit Kacheln
+-- Baum: 7 Bereiche mit neutralen Namen
 ---------------------------------------------------------------------------
-local TILE_W, TILE_H, GAP, COLS = 126, 128, 12, 5
-
-local function makeTile(parent, area, i)
-    local col = (i - 1) % COLS
-    local row = math.floor((i - 1) / COLS)
-    local t = CreateFrame("Button", nil, parent, "BackdropTemplate")
-    t:SetSize(TILE_W, TILE_H)
-    t:SetPoint("TOPLEFT", 26 + col * (TILE_W + GAP), -92 - row * (TILE_H + GAP))
-    t:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-    t:SetBackdropColor(0.09, 0.08, 0.06, 0.9)
-    t:SetBackdropBorderColor(unpack(ns.colors.border))
-
-    local ic = t:CreateTexture(nil, "ARTWORK")
-    ic:SetSize(52, 52)
-    ic:SetPoint("TOP", 0, -14)
-    ic:SetTexture(area.icon)
-    ic:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-
-    local title = t:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    title:SetPoint("TOP", ic, "BOTTOM", 0, -8)
-    title:SetText(area.title)
-    title:SetTextColor(unpack(ORANGE))
-
-    local d = t:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    d:SetPoint("TOP", title, "BOTTOM", 0, -4)
-    d:SetWidth(TILE_W - 16)
-    d:SetText(area.short)
-    d:SetTextColor(0.7, 0.68, 0.62)
-
-    t:SetScript("OnEnter", function(self)
-        self:SetBackdropBorderColor(1, 0.49, 0.04, 1)
-        self:SetBackdropColor(0.16, 0.11, 0.06, 0.95)
-    end)
-    t:SetScript("OnLeave", function(self)
-        self:SetBackdropBorderColor(unpack(ns.colors.border))
-        self:SetBackdropColor(0.09, 0.08, 0.06, 0.9)
-    end)
-    t:SetScript("OnClick", function()
-        if area.action then area.action() else mod:ShowPage(area) end
-    end)
-end
-
-local function buildHome()
-    home = CreateFrame("Frame", nil, panel)
-    home:SetAllPoints()
-    local t = home:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
-    t:SetPoint("TOP", 0, -22)
-    t:SetText("Mondhain")
-    t:SetTextColor(unpack(ORANGE))
-    local s = home:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    s:SetPoint("TOP", t, "BOTTOM", 0, -8)
-    s:SetText("Wohin willst du?")
-    s:SetTextColor(0.78, 0.76, 0.70)
-    -- Ben 27.11. 18:37: Versionsnummer, damit man sieht, ob das neueste Paket läuft
-    local v = home:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    v:SetPoint("TOPRIGHT", -14, -10)
-    v:SetJustifyH("RIGHT")
-    v:SetText(ns.VersionText and ns.VersionText() or "")
-    home:HookScript("OnShow", function() v:SetText(ns.VersionText and ns.VersionText() or "") end)
-    for i, area in ipairs(AREAS) do makeTile(home, area, i) end
-    local tilesBottom = 92 + math.ceil(#AREAS / COLS) * (TILE_H + GAP)
-
-    -- Großer Knopf unten mittig: alles verschieben und skalieren
-    local move = CreateFrame("Button", nil, home, "UIPanelButtonTemplate")
-    move:SetSize(280, 34)
-    move:SetPoint("TOP", home, "TOP", 0, -tilesBottom - 4)
-    move:SetText(ns.IconText(18) .. "  Verschieben & Größe")
-    move:SetScript("OnClick", function()
-        panel:Hide()
-        ns.SetUnlocked(true)
-    end)
-    move:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:AddLine("Alles neu anordnen", 1, 0.82, 0)
-        GameTooltip:AddLine("Ziehen: verschieben · Mausrad: Größe · Rechtsklick: 100 %", 0.8, 0.8, 0.8)
-        GameTooltip:Show()
-    end)
-    move:SetScript("OnLeave", GameTooltip_Hide)
-    home.height = tilesBottom + 4 + 34 + 18
-end
+local AREA = {}
+for _, a in ipairs(AREAS) do AREA[a.key] = a end
+local TREE = {
+    { "Allgemein",      { "general" } },
+    { "Skin",           { "branch", "root", "center" } },
+    { "Layout",         { "layout" } },
+    { "Leisten",        { "bars", "forms", "items", "keys" } },
+    { "Einheiten",      { "units", "group", "auras" } },
+    { "Kampf",          { "combat", "watch" } },
+    { "Welt & Komfort", { "map", "chat", "questtracker", "questauto", "loot" } },
+}
+local CAT_OF = {}
+for _, c in ipairs(TREE) do for _, k in ipairs(c[2]) do CAT_OF[k] = c[1] end end
+-- alte Schlüssel (Schablonen, andere Module) weiter annehmen
+local ALIAS = { quests = "questtracker", anordnung = "layout", ast = "branch", wurzel = "root", mitte = "center" }
 
 ---------------------------------------------------------------------------
--- Umschalten
+-- Einfach: 8 Kacheln, je höchstens 5–6 Einstellungen, ohne Fachbegriffe
 ---------------------------------------------------------------------------
-function mod:ShowHome()
-    if current then current:Hide() end
-    current = nil
-    home:Show()
-    panel:SetHeight(home.height)
+local SIMPLE = {
+    { key = "s_skin", full = "branch", title = "Aussehen", icon = "Interface\\Icons\\INV_Chest_Cloth_17",
+      short = "Skin, Farbe, Verzierungen",
+      build = function(p, y)
+          local b = ns.db.branch
+          local sb = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+          sb:SetSize(300, 26)
+          sb:SetPoint("TOPLEFT", PAGE_X + 4, y)
+          local function txt() sb:SetText("Skin und Farbe: " .. skinLabel() .. "  ▾") end
+          sb:SetScript("OnClick", function(self) skinMenu(self, txt) end)
+          p.refreshers[#p.refreshers + 1] = txt
+          y = y - 34
+          y = checkbox(p, y, "Verzierungen (Blätter, Lichter, Schnörkel)",
+              function() return b.leaves ~= false and b.wisps ~= false and b.tendrils ~= false end,
+              function(v)
+                  v = v and true or false
+                  b.leaves, b.wisps, b.tendrils = v, v, v
+                  if ns.Branch and ns.Branch.Refresh then ns.Branch:Refresh() end
+              end)
+          y = checkbox(p, y, "Holzrahmen um die Fenster", function() return ns.db.woodFrames ~= false end,
+              function(v) ns.db.woodFrames = v and true or false; ns.SetWoodShown(ns.db.woodFrames) end)
+          return y
+      end },
+    { key = "s_layout", full = "layout", title = "Größe", icon = "Interface\\Icons\\INV_Misc_Spyglass_03",
+      short = "Alles größer oder kleiner, fertige Vorgaben",
+      build = function(p, y)
+          y = stepper(p, y, "Größe von allem (%)", function() return math.floor((ns.db.uiScale or 1) * 100 + 0.5) end,
+              function(n) mod.SetUIScale(n / 100) end, 50, 150, 1, 100)
+          y = heading(p, y, "Fertige Vorgaben")
+          y = presetRow(p, y)
+          y = button(p, y, "Layout bearbeiten", function() panel:Hide(); ns.SetUnlocked(true) end,
+              "Alles mit der Maus verschieben, Mausrad = Größe.")
+          return y
+      end },
+    { key = "s_bars", full = "bars", title = "Leisten", icon = "Interface\\Icons\\Ability_Druid_Ravage",
+      short = "Tasten: Anzahl, Größe, Kürzel",
+      build = function(p, y)
+          local adb, bars = ns.db.actionBars, ns.ActionBars
+          y = stepper(p, y, "Tasten auf der Hauptleiste", function() return adb.counts.bar1 end, function(n)
+              if adb.enabled and bars then bars:SetCount("bar1", n) else adb.counts.bar1 = n end
+          end, 1, 12, 1, "actionBars.counts.bar1")
+          y = sizeRow(p, y, "Aktionsleisten", "Größe der Tasten (%)")
+          y = checkbox(p, y, "Tastenkürzel auf den Tasten zeigen" .. RELOAD,
+              function() return adb.hotkeys ~= false end, function(v) adb.hotkeys = v and true or false end)
+          y = button(p, y, "Tasten belegen", function() panel:Hide(); if ns.KeyBind then ns.KeyBind:SetActive(true) end end,
+              "Maus auf eine Taste, dann die gewünschte Taste drücken.")
+          return y
+      end },
+    { key = "s_units", full = "units", title = "Spieler & Ziel", icon = "Interface\\Icons\\Ability_Hunter_SniperShot",
+      short = "Größe, Schrift, Bild",
+      build = function(p, y)
+          local u = ns.db.unitFrames
+          y = sizeRow(p, y, "Spieler", "Größe Spieler (%)")
+          y = sizeRow(p, y, "Ziel", "Größe Ziel (%)")
+          y = stepper(p, y, "Schriftgröße", function() return u.look.fontSize end,
+              function(n) u.look.fontSize = n; if ns.UnitFrames then ns.UnitFrames:ApplyLook() end end, 9, 18, 1, "unitFrames.look.fontSize")
+          y = checkbox(p, y, "Bild beim Spieler" .. RELOAD,
+              function() return u.player.portrait end, function(v) u.player.portrait = v and true or false end)
+          y = checkbox(p, y, "Bild beim Ziel" .. RELOAD,
+              function() return u.target.portrait end, function(v) u.target.portrait = v and true or false end)
+          return y
+      end },
+    { key = "s_group", full = "group", title = "Gruppe", icon = "Interface\\Icons\\Spell_Nature_Rejuvenation",
+      short = "An/aus, Größe, Test",
+      build = function(p, y)
+          local g, G = ns.db.groupFrames, ns.GroupFrames
+          y = checkbox(p, y, "Mondhain-Gruppenfenster" .. RELOAD,
+              function() return g.enabled end, function(v) g.enabled = v and true or false end)
+          y = sizeRow(p, y, "Gruppe", "Größe (%)")
+          if G then
+              local tb = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+              tb:SetSize(260, 26)
+              tb:SetPoint("TOPLEFT", PAGE_X + 4, y)
+              local function txt() tb:SetText(G:IsTest("party") and "Test aus" or "Test: Gruppe zeigen") end
+              tb:SetScript("OnClick", function()
+                  if InCombatLockdown() then return end
+                  G:SetTest("party", not G:IsTest("party"))
+                  txt()
+              end)
+              p.refreshers[#p.refreshers + 1] = txt
+              y = y - 34
+          end
+          return y
+      end },
+    { key = "s_world", full = "map", title = "Karte & Chat", icon = "Interface\\Icons\\INV_Misc_Map_01",
+      short = "Kartengröße, Chatgröße",
+      build = function(p, y)
+          local cdb = ns.db.chat
+          y = stepper(p, y, "Größe der Karte", function() return ns.db.minimapFrame.size end, function(n)
+              if ns.Minimap then ns.Minimap:SetSize(n) else ns.db.minimapFrame.size = n end
+          end, 120, 320, 1, "minimapFrame.size")
+          y = stepper(p, y, "Breite des Chats", function() return cdb.width end,
+              function(n) if ns.Chat then ns.Chat:SetSize(n, nil) else cdb.width = n end end, 200, 800, 1, "chat.width")
+          y = stepper(p, y, "Höhe des Chats", function() return cdb.height end,
+              function(n) if ns.Chat then ns.Chat:SetSize(nil, n) else cdb.height = n end end, 80, 500, 1, "chat.height")
+          return y
+      end },
+    { key = "s_comfort", full = "loot", title = "Komfort", icon = "Interface\\Icons\\INV_Misc_Bag_10_Green",
+      short = "Plündern, Quests, Händler",
+      build = function(p, y)
+          local L, qh = ns.db.loot, ns.db.questHelp
+          y = checkbox(p, y, "Automatisch plündern", function() return L.autoLoot end,
+              function(v) if ns.Loot then ns.Loot:SetAutoLoot(v) else L.autoLoot = v and true or false end end)
+          y = checkbox(p, y, "Quests automatisch annehmen",
+              function() return qh.autoAccept ~= false end, function(v) qh.autoAccept = v and true or false end)
+          y = checkbox(p, y, "Quests automatisch abgeben",
+              function() return qh.autoTurnIn ~= false end, function(v) qh.autoTurnIn = v and true or false end)
+          y = checkbox(p, y, "Händlerliste mit Suche" .. RELOAD,
+              function() return ns.db.merchant.enabled end, function(v) ns.db.merchant.enabled = v and true or false end)
+          return y
+      end },
+    { key = "s_arrange", full = "layout", title = "Anordnung", icon = "Interface\\Icons\\INV_Misc_Wrench_01",
+      short = "Verschieben, Grundaufstellung",
+      build = function(p, y)
+          y = button(p, y, "Layout bearbeiten", function() panel:Hide(); ns.SetUnlocked(true) end,
+              "Ziehen: verschieben · Mausrad: Größe · Anklicken: genaue Werte.")
+          y = button(p, y, "Grundaufstellung (lädt neu)", function()
+              if InCombatLockdown() then ns.Print("Im Kampf nicht möglich.") return end
+              ns.ApplyDefaultLayout()
+              ReloadUI()
+          end, "Alles zurück an den Mondhain-Platz.")
+          return y
+      end },
+}
+
+---------------------------------------------------------------------------
+-- Fenster
+---------------------------------------------------------------------------
+local tree, treeRows, modeBtns, rbar, results, searchBox, verText
+local function mode() return (ns.db and ns.db.optionsMode) or "einfach" end
+
+local function placeScroll(l, r)
+    scroll:ClearAllPoints()
+    scroll:SetPoint("TOPLEFT", panel, "TOPLEFT", l, -52)
+    scroll:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", r, 46)
 end
 
-function mod:ShowPage(area)
+local function showFrame(p)
+    if current and current ~= p then current:Hide() end
+    current = p
+    p:SetHeight(math.max(p.height or 10, 10))
+    scroll:SetScrollChild(p)
+    p:Show()
+    for _, r in ipairs(p.refreshers or {}) do r() end
+    applyMaster(p)
+    scroll:SetVerticalScroll(0)
+end
+
+local function buildPage(area)
     local p = pages[area.key]
+    if p then return p end
+    p = newPage()
+    building = area.key
+    local ok, y = pcall(area.build, p)
+    building = nil
+    if not ok then
+        ns.Print("Optionen „" .. area.title .. "“: " .. tostring(y))
+        y = -120
+    end
+    p.height = -y + 24
+    pages[area.key] = p
+    return p
+end
+
+local function buildAll()
+    for _, a in ipairs(AREAS) do if a.build then buildPage(a) end end
+end
+
+local function updateTree(sel)
+    if not treeRows then return end
+    local y = 0
+    for _, r in ipairs(treeRows) do
+        local open = not (ns.db.optionsTree and ns.db.optionsTree[r.cat] == false)
+        if r.isCat then
+            r:SetShown(true)
+            r:ClearAllPoints(); r:SetPoint("TOPLEFT", tree, "TOPLEFT", 0, y)
+            r.arrow:SetText(open and "–" or "+")
+            y = y - 24
+        else
+            r:SetShown(open)
+            if open then
+                r:ClearAllPoints(); r:SetPoint("TOPLEFT", tree, "TOPLEFT", 12, y)
+                y = y - 21
+            end
+            r.bg:SetShown(r.key == sel)
+            r.label:SetTextColor(r.key == sel and 1 or 0.85, r.key == sel and 0.82 or 0.82, r.key == sel and 0.3 or 0.72)
+        end
+    end
+end
+
+local function setModeButtons()
+    for k, b in pairs(modeBtns) do
+        local on = mode() == k
+        b:SetBackdropColor(on and 0.32 or 0.08, on and 0.17 or 0.07, on and 0.04 or 0.06, 0.95)
+        b.text:SetTextColor(on and 1 or 0.7, on and 0.82 or 0.68, on and 0.3 or 0.62)
+    end
+end
+
+function mod:ShowHome()
+    ns.db.optionsMode = "einfach"
+    setModeButtons()
+    tree:Hide()
+    placeScroll(12, -36)
+    showFrame(home)
+end
+
+local function showSimple(s)
+    local p = pages[s.key]
     if not p then
         p = newPage()
-        p.height = -area.build(p) + 16
-        pages[area.key] = p
+        p.simple = true
+        p:SetWidth(660)
+        local back = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+        back:SetSize(90, 24)
+        back:SetPoint("TOPRIGHT", -12, -14)
+        back:SetText("< Zurück")
+        back:SetScript("OnClick", function() mod:ShowHome() end)
+        local y = pageHeader(p, s.icon, s.title, s.short)
+        y = s.build(p, y)
+        y = y - 10
+        local more = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+        more:SetSize(200, 26)
+        more:SetPoint("TOPLEFT", PAGE_X + 4, y)
+        more:SetText("Alle Optionen  →")
+        more:SetScript("OnClick", function() mod:ShowArea(s.full) end)
+        p.height = -y + 50
+        pages[s.key] = p
     end
-    home:Hide()
-    if current then current:Hide() end
-    current = p
-    for _, r in ipairs(p.refreshers) do r() end
-    p:Show()
-    panel:SetHeight(math.max(p.height, 260))
+    placeScroll(120, -120)
+    showFrame(p)
 end
 
-function mod:RebuildPage(key)
-    local p = pages[key]
-    if p then p:Hide(); pages[key] = nil end
-    for _, area in ipairs(AREAS) do
-        if area.key == key then self:ShowPage(area) return end
+-- Bereich in der erweiterten Ansicht zeigen; y: Zeile kurz hervorheben
+function mod:ShowArea(key, y)
+    key = ALIAS[key] or key
+    local area = AREA[key] or AREA.general
+    if area.action then area.action() return end
+    ns.db.optionsMode = "erweitert"
+    ns.db.optionsLast = area.key
+    setModeButtons()
+    tree:Show()
+    placeScroll(TREE_W + 24, -36)
+    local cat = CAT_OF[area.key]
+    if cat and ns.db.optionsTree then ns.db.optionsTree[cat] = nil end
+    local p = buildPage(area)
+    showFrame(p)
+    updateTree(area.key)
+    if y then
+        if not p.hl then
+            p.hl = p:CreateTexture(nil, "BACKGROUND")
+            p.hl:SetTexture(WHITE)
+            p.hl:SetVertexColor(1, 0.49, 0.04, 0.28)
+        end
+        p.hl:ClearAllPoints()
+        p.hl:SetPoint("TOPLEFT", PAGE_X - 8, y + 4)
+        p.hl:SetSize(COL_W + 16, 30)
+        p.hl:Show()
+        local token = {}
+        p.hlToken = token
+        C_Timer.After(0, function()
+            local range = scroll:GetVerticalScrollRange() or 0
+            scroll:SetVerticalScroll(math.max(0, math.min(-y - 120, range)))
+        end)
+        C_Timer.After(1.8, function() if p.hlToken == token then p.hl:Hide() end end)
     end
+end
+
+-- Seite neu bauen (z. B. nach dem Laden eines Skins)
+function mod:RebuildPage(key)
+    key = ALIAS[key] or key
+    local p = pages[key]
+    if p then
+        p:Hide()
+        pages[key] = nil
+        for i = #index, 1, -1 do if index[i].area == key then table.remove(index, i) end end
+    end
+    if panel and panel:IsShown() and mode() == "erweitert" then self:ShowArea(key) end
 end
 
 function mod:Hide() if panel then panel:Hide() end end
+
+-- Reload-Balken
+function updateReloadBar()
+    if not rbar then return end
+    local n = 0
+    for _ in pairs(reloadNeed) do n = n + 1 end
+    rbar:SetShown(n > 0)
+    rbar.text:SetText(n == 1 and "1 Änderung braucht Neuladen" or (n .. " Änderungen brauchen Neuladen"))
+end
+
+-- Suche
+local function runSearch(q)
+    q = (q or ""):lower()
+    if #q < 2 then results:Hide() return end
+    buildAll()
+    local hits = {}
+    for _, a in ipairs(AREAS) do
+        if a.title:lower():find(q, 1, true) then
+            hits[#hits + 1] = { text = (CAT_OF[a.key] or "") .. " › " .. a.title, area = a.key }
+        end
+    end
+    for _, e in ipairs(index) do
+        if #hits >= 14 then break end
+        if e.label:lower():find(q, 1, true) then
+            local a = AREA[e.area]
+            hits[#hits + 1] = { text = (CAT_OF[e.area] or "") .. " › " .. (a and a.title or "") .. " › " .. e.label,
+                area = e.area, y = e.y }
+        end
+    end
+    for i, b in ipairs(results.rows) do
+        local h = hits[i]
+        b.hit = h
+        if h then b.text:SetText(h.text); b:Show() else b:Hide() end
+    end
+    results.empty:SetShown(#hits == 0)
+    results:SetHeight(math.max(1, math.min(#hits, #results.rows)) * 22 + 10)
+    results:Show()
+end
+
+local function buildHome()
+    home = newPage()
+    home:SetWidth(WIN_W - 48)
+    local TW, TH, GAP, COLS = 196, 128, 14, 4
+    local x0 = math.floor((WIN_W - 48 - (COLS * TW + (COLS - 1) * GAP)) / 2)
+    local s = home:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    s:SetPoint("TOP", 0, -10)
+    s:SetText("Wohin willst du?  |cff888888Mehr Einstellungen: „Erweitert“ oben rechts.|r")
+    s:SetTextColor(0.78, 0.76, 0.70)
+    for i, a in ipairs(SIMPLE) do
+        local col, row = (i - 1) % COLS, math.floor((i - 1) / COLS)
+        local t = CreateFrame("Button", nil, home, "BackdropTemplate")
+        t:SetSize(TW, TH)
+        t:SetPoint("TOPLEFT", x0 + col * (TW + GAP), -40 - row * (TH + GAP))
+        t:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+        t:SetBackdropColor(0.09, 0.08, 0.06, 0.9)
+        t:SetBackdropBorderColor(unpack(ns.colors.border))
+        local ic = t:CreateTexture(nil, "ARTWORK")
+        ic:SetSize(48, 48)
+        ic:SetPoint("TOP", 0, -14)
+        ic:SetTexture(a.icon)
+        ic:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        local ti = t:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        ti:SetPoint("TOP", ic, "BOTTOM", 0, -8)
+        ti:SetText(a.title)
+        ti:SetTextColor(unpack(ORANGE))
+        local d = t:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        d:SetPoint("TOP", ti, "BOTTOM", 0, -4)
+        d:SetWidth(TW - 16)
+        d:SetText(a.short)
+        d:SetTextColor(0.7, 0.68, 0.62)
+        t:SetScript("OnEnter", function(self)
+            self:SetBackdropBorderColor(1, 0.49, 0.04, 1)
+            self:SetBackdropColor(0.16, 0.11, 0.06, 0.95)
+        end)
+        t:SetScript("OnLeave", function(self)
+            self:SetBackdropBorderColor(unpack(ns.colors.border))
+            self:SetBackdropColor(0.09, 0.08, 0.06, 0.9)
+        end)
+        t:SetScript("OnClick", function() showSimple(a) end)
+    end
+    local bottom = 40 + 2 * (TH + GAP)
+    local move = CreateFrame("Button", nil, home, "UIPanelButtonTemplate")
+    move:SetSize(280, 34)
+    move:SetPoint("TOP", home, "TOP", 0, -bottom - 8)
+    move:SetText(ns.IconText(18) .. "  Layout bearbeiten")
+    move:SetScript("OnClick", function() panel:Hide(); ns.SetUnlocked(true) end)
+    tooltip(move, "Layout bearbeiten", "Ziehen: verschieben · Mausrad: Größe (Umschalt: 5 %) · Anklicken: genaue Werte · Rechtsklick: Einstellungen")
+    home.height = bottom + 60
+end
+
+local function buildTree()
+    tree = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+    tree:SetPoint("TOPLEFT", 12, -52)
+    tree:SetPoint("BOTTOMLEFT", 12, 46)
+    tree:SetWidth(TREE_W)
+    tree:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    tree:SetBackdropColor(0, 0, 0, 0.3)
+    tree:SetBackdropBorderColor(1, 0.49, 0.04, 0.25)
+    ns.db.optionsTree = ns.db.optionsTree or {}
+    treeRows = {}
+    for _, c in ipairs(TREE) do
+        local h = CreateFrame("Button", nil, tree)
+        h:SetSize(TREE_W - 8, 22)
+        h.isCat, h.cat = true, c[1]
+        h.arrow = h:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        h.arrow:SetPoint("LEFT", 6, 0)
+        h.arrow:SetWidth(12)
+        h.label = h:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        h.label:SetPoint("LEFT", 22, 0)
+        h.label:SetText(c[1])
+        h.label:SetTextColor(unpack(ORANGE))
+        h:SetHighlightTexture(WHITE)
+        h:GetHighlightTexture():SetVertexColor(1, 0.49, 0.04, 0.10)
+        h:SetScript("OnClick", function(self)
+            local t = ns.db.optionsTree
+            t[self.cat] = (t[self.cat] == false) and nil or false
+            updateTree(ns.db.optionsLast)
+        end)
+        treeRows[#treeRows + 1] = h
+        for _, k in ipairs(c[2]) do
+            local a = AREA[k]
+            if a then
+                local r = CreateFrame("Button", nil, tree)
+                r:SetSize(TREE_W - 20, 20)
+                r.key, r.cat = k, c[1]
+                r.bg = r:CreateTexture(nil, "BACKGROUND")
+                r.bg:SetAllPoints()
+                r.bg:SetColorTexture(1, 0.49, 0.04, 0.22)
+                r.label = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+                r.label:SetPoint("LEFT", 8, 0)
+                r.label:SetText(a.title)
+                r:SetHighlightTexture(WHITE)
+                r:GetHighlightTexture():SetVertexColor(1, 1, 1, 0.07)
+                r:SetScript("OnClick", function(self) mod:ShowArea(self.key) end)
+                treeRows[#treeRows + 1] = r
+            end
+        end
+    end
+end
 
 local function build()
     panel = CreateFrame("Frame", "MondhainOptions", UIParent, "BackdropTemplate")
     panel:SetFrameStrata("FULLSCREEN_DIALOG") -- über den Verschiebe-Schablonen
     panel:SetToplevel(true)
-    panel:HookScript("OnShow", function(self) self:Raise() end)
     panel:SetPoint("CENTER")
-    panel:SetWidth(W)
+    panel:SetSize(WIN_W, WIN_H)
     panel:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 2 })
     panel:SetBackdropColor(0.04, 0.05, 0.05, 0.96)
     panel:SetBackdropBorderColor(0, 0, 0, 0)
@@ -1471,11 +2105,125 @@ local function build()
     panel:RegisterForDrag("LeftButton")
     panel:SetScript("OnDragStart", panel.StartMoving)
     panel:SetScript("OnDragStop", panel.StopMovingOrSizing)
+    -- passt auf jeden Bildschirm (16:9 wie Breitbild)
+    panel:HookScript("OnShow", function(self)
+        self:Raise()
+        local h = UIParent:GetHeight() or WIN_H
+        self:SetScale(math.min(1, (h - 40) / WIN_H))
+        if verText then verText:SetText(ns.VersionText and ns.VersionText() or "") end
+    end)
+    panel:HookScript("OnHide", function() if results then results:Hide() end end)
     tinsert(UISpecialFrames, "MondhainOptions")
 
     local close = CreateFrame("Button", nil, panel, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", 2, 2)
     close:SetFrameLevel(panel:GetFrameLevel() + 20)
+
+    -- Kopf: Name, Suche, Version, Einfach | Erweitert
+    local title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", 20, -18)
+    title:SetText("Mondhain")
+    title:SetTextColor(unpack(ORANGE))
+
+    searchBox = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
+    searchBox:SetSize(TREE_W + 60, 22)
+    searchBox:SetPoint("TOPLEFT", 130, -16)
+    searchBox:SetAutoFocus(false)
+    local hint = searchBox:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    hint:SetPoint("LEFT", 4, 0)
+    hint:SetText("Einstellung suchen …")
+    searchBox:SetScript("OnTextChanged", function(self)
+        local t = self:GetText() or ""
+        hint:SetShown(t == "")
+        runSearch(t)
+    end)
+    searchBox:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
+    searchBox:SetScript("OnEnterPressed", function(self)
+        local b = results.rows[1]
+        if results:IsShown() and b and b.hit then b:Click() end
+        self:ClearFocus()
+    end)
+
+    verText = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    verText:SetPoint("TOPRIGHT", -214, -22)
+    verText:SetJustifyH("RIGHT")
+
+    modeBtns = {}
+    local function modeButton(key, label, x)
+        local b = CreateFrame("Button", nil, panel, "BackdropTemplate")
+        b:SetSize(86, 24)
+        b:SetPoint("TOPRIGHT", x, -14)
+        b:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+        b:SetBackdropBorderColor(1, 0.49, 0.04, 0.5)
+        b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        b.text:SetPoint("CENTER")
+        b.text:SetText(label)
+        b:SetScript("OnClick", function()
+            if key == "einfach" then mod:ShowHome() else mod:ShowArea(ns.db.optionsLast or "general") end
+        end)
+        modeBtns[key] = b
+    end
+    modeButton("einfach", "Einfach", -124)
+    modeButton("erweitert", "Erweitert", -36)
+
+    buildTree()
+
+    scroll = CreateFrame("ScrollFrame", "MondhainOptionsScroll", panel, "UIPanelScrollFrameTemplate")
+    placeScroll(TREE_W + 24, -36)
+
+    -- Balken: Änderungen, die ein Neuladen brauchen
+    rbar = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+    rbar:SetPoint("BOTTOMLEFT", 12, 10)
+    rbar:SetPoint("BOTTOMRIGHT", -12, 10)
+    rbar:SetHeight(30)
+    rbar:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    rbar:SetBackdropColor(0.35, 0.14, 0.02, 0.85)
+    rbar:SetBackdropBorderColor(1, 0.49, 0.04, 0.8)
+    rbar.text = rbar:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    rbar.text:SetPoint("LEFT", 12, 0)
+    local rl = CreateFrame("Button", nil, rbar, "UIPanelButtonTemplate")
+    rl:SetSize(160, 22)
+    rl:SetPoint("RIGHT", -6, 0)
+    rl:SetText("Jetzt neu laden")
+    rl:SetScript("OnClick", function()
+        if InCombatLockdown() then ns.Print("Im Kampf nicht möglich.") return end
+        ReloadUI()
+    end)
+    rbar:Hide()
+    updateReloadBar()
+
+    -- Suchergebnisse
+    results = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+    results:SetPoint("TOPLEFT", searchBox, "BOTTOMLEFT", -6, -2)
+    results:SetWidth(560)
+    results:SetFrameLevel(panel:GetFrameLevel() + 40)
+    results:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    results:SetBackdropColor(0.05, 0.045, 0.04, 0.98)
+    results:SetBackdropBorderColor(1, 0.49, 0.04, 0.7)
+    results.rows = {}
+    for i = 1, 14 do
+        local b = CreateFrame("Button", nil, results)
+        b:SetSize(548, 22)
+        b:SetPoint("TOPLEFT", 6, -5 - (i - 1) * 22)
+        b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        b.text:SetPoint("LEFT", 4, 0)
+        b.text:SetWidth(540)
+        b.text:SetJustifyH("LEFT")
+        b.text:SetWordWrap(false)
+        b:SetHighlightTexture(WHITE)
+        b:GetHighlightTexture():SetVertexColor(1, 0.49, 0.04, 0.2)
+        b:SetScript("OnClick", function(self)
+            local h = self.hit
+            results:Hide()
+            searchBox:ClearFocus()
+            if h then mod:ShowArea(h.area, h.y) end
+        end)
+        results.rows[i] = b
+    end
+    results.empty = results:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+    results.empty:SetPoint("TOPLEFT", 10, -8)
+    results.empty:SetText("Nichts gefunden.")
+    results:Hide()
 
     buildHome()
     panel:Hide()
@@ -1485,24 +2233,93 @@ end
 function ns.OpenOptions(key)
     if not panel then build() end
     panel:SetFrameStrata("FULLSCREEN_DIALOG")
-    panel:Raise()
-    for _, area in ipairs(AREAS) do
-        if area.key == key and area.build then
-            mod:ShowPage(area)
-            panel:Show()
-            return
-        end
-    end
-    mod:ShowHome()
     panel:Show()
+    if key and (AREA[ALIAS[key] or key]) then mod:ShowArea(key) return end
+    if mode() == "erweitert" then mod:ShowArea(ns.db.optionsLast or "general") else mod:ShowHome() end
 end
 
 function ns.ToggleOptions()
-    if not panel then build() end
-    if panel:IsShown() then
-        panel:Hide()
-    else
-        mod:ShowHome() -- immer mit der Übersicht beginnen
-        panel:Show()
-    end
+    if panel and panel:IsShown() then panel:Hide() return end
+    ns.OpenOptions()
 end
+
+---------------------------------------------------------------------------
+-- Bearbeitungsmodus: angeklickte Schablone → kleine Leiste mit Größenregler
+-- (1 %) und genauer Position (X/Y)
+---------------------------------------------------------------------------
+local mbar, mcur
+function ns.ShowMoverBar(m)
+    if not m or not (ns.db and ns.db.locked == false) then
+        if mbar then mbar:Hide() end
+        mcur = nil
+        return
+    end
+    mcur = m
+    if not mbar then
+        mbar = CreateFrame("Frame", "MondhainMoverBar", UIParent, "BackdropTemplate")
+        mbar:SetSize(640, 92)
+        mbar:SetPoint("TOP", 0, -192)
+        mbar:SetFrameStrata("FULLSCREEN_DIALOG")
+        mbar:EnableMouse(true)
+        mbar.refreshers, mbar.items = {}, {}
+        if ns.SkinPanel then ns.SkinPanel(mbar, 0) end
+        mbar.title = mbar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        mbar.title:SetPoint("TOPLEFT", PAGE_X, -10)
+        mbar.title:SetTextColor(unpack(ORANGE))
+        stepper(mbar, -30, "Größe (%)",
+            function() return mcur and math.floor((mcur.db.scale or 1) * 100 + 0.5) or 100 end,
+            function(n) if mcur and mcur.setScale then mcur.setScale(n / 100) end end, 40, 250, 1, 100)
+        local function pos()
+            local f = mcur and mcur.frame
+            local l, b = f and f:GetLeft(), f and f:GetBottom()
+            if not (l and b) then return 0, 0 end
+            local k = f:GetEffectiveScale() / UIParent:GetEffectiveScale()
+            return math.floor(l * k + 0.5), math.floor(b * k + 0.5)
+        end
+        local boxes = {}
+        local function box(lbl, x)
+            local t = mbar:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            t:SetPoint("TOPLEFT", PAGE_X + 6 + x, -64)
+            t:SetText(lbl)
+            local e = CreateFrame("EditBox", nil, mbar, "InputBoxTemplate")
+            e:SetSize(60, 20)
+            e:SetPoint("LEFT", t, "RIGHT", 10, 0)
+            e:SetAutoFocus(false)
+            e:SetScript("OnEscapePressed", e.ClearFocus)
+            boxes[#boxes + 1] = e
+            return e
+        end
+        local bx, by = box("X", 0), box("Y", 110)
+        local function setPos()
+            local x, y = tonumber(bx:GetText()), tonumber(by:GetText())
+            bx:ClearFocus(); by:ClearFocus()
+            if not (x and y and mcur and mcur.nudge) then return end
+            local cx, cy = pos()
+            mcur.nudge(x - cx, y - cy)
+        end
+        bx:SetScript("OnEnterPressed", setPos)
+        by:SetScript("OnEnterPressed", setPos)
+        local go = CreateFrame("Button", nil, mbar, "UIPanelButtonTemplate")
+        go:SetSize(90, 22)
+        go:SetPoint("TOPLEFT", PAGE_X + 236, -62)
+        go:SetText("Setzen")
+        go:SetScript("OnClick", setPos)
+        mbar.refreshers[#mbar.refreshers + 1] = function()
+            local x, y = pos()
+            bx:SetText(tostring(x)); by:SetText(tostring(y))
+        end
+        local hint = mbar:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        hint:SetPoint("TOPRIGHT", -14, -12)
+        hint:SetText("Pfeiltasten: 1 px (Umschalt 10) · Mausrad: 1 % (Umschalt 5 %)")
+    end
+    mbar.title:SetText(m.label or "")
+    for _, r in ipairs(mbar.refreshers) do r() end
+    mbar:Show()
+end
+
+function mod:OnEnable()
+    if C_Timer and C_Timer.After then C_Timer.After(0.5, applyUIScale) else applyUIScale() end
+end
+
+-- für Tests außerhalb des Spiels
+mod._test = { runSearch = runSearch, showSimple = showSimple, SIMPLE = SIMPLE, index = index, pages = pages }
