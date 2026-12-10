@@ -143,6 +143,11 @@ local function build()
             mod.dismissed, mod.dismissedAt = true, GetTime()
             note("weggeklickt")
             btn:Hide()
+        elseif mouse ~= "RightButton" then
+            -- Ben 10.12.: Lagerfeuergeschichten erzählt beim Hinsetzen – muss im Klick passieren,
+            -- sonst blockt Blizzard das Emote
+            local tell = rawget(_G, "LagerfeuerGeschichten_Erzaehlen")
+            if type(tell) == "function" then pcall(tell) end
         end
     end)
     if ns.SkinButton then

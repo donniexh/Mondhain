@@ -64,6 +64,9 @@ local function openMenu(owner)
             root:CreateCheckbox("Neue Quests automatisch teilen", function() return ns.db.autoShare end,
                 function() if ns.Group then ns.Group:ToggleAutoShare() end end)
             root:CreateButton("Questlog aufräumen (graue ohne Fortschritt)", function() _G.HowToQuest.Cleanup() end)
+            root:CreateButton("Questgegenstände aufräumen", function() if ns.QuestItems then ns.QuestItems:Open() end end)
+            root:CreateCheckbox("Beim Abbrechen Gegenstände anbieten", function() return ns.db.questItemsOnAbandon ~= false end,
+                function() ns.db.questItemsOnAbandon = (ns.db.questItemsOnAbandon == false) end)
         end)
     else
         t:Start()
@@ -185,6 +188,10 @@ SlashCmdList.HOWTOQUEST = function(msg)
     elseif msg == "pfeil" then t:ToggleArrow()
     elseif msg == "bericht" then t:Report()
     elseif msg == "aufraeumen" or msg == "aufräumen" or msg == "clean" then _G.HowToQuest.Cleanup()
+    elseif msg == "gegenstaende zurueck" or msg == "gegenstände zurück" then
+        ns.db.questItemsKeep = nil
+        ns.Print("Behalten-Liste der Questgegenstände geleert.")
+    elseif msg == "gegenstaende" or msg == "gegenstände" or msg == "items" then if ns.QuestItems then ns.QuestItems:Toggle() end
     elseif msg == "knopf" then
         local db = t:DB()
         local shown = btn and btn:IsShown()
@@ -200,6 +207,6 @@ SlashCmdList.HOWTOQUEST = function(msg)
         if btn then btn:ClearAllPoints(); btn:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -60, -220) end
         ns.Print("Fenster, Pfeil und Knopf zurückgesetzt.")
     else
-        ns.Print("Befehle: /htq rundreise · levelplan · neu · stop · aufraeumen · pfeil · bericht · knopf · reset")
+        ns.Print("Befehle: /htq rundreise · levelplan · neu · stop · aufraeumen · gegenstaende · pfeil · bericht · knopf · reset")
     end
 end

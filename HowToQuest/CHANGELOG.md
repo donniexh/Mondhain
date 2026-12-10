@@ -1,5 +1,14 @@
 # How to Quest – Änderungen
 
+## 0.14.1 (Paket v1.60, Ben 10.12.)
+- Rundreise: Gebietswechsel kostet 2 Min. Aufschlag – erst ein Gebiet fertig, kein Zickzack Hyjal/Winterquell mehr
+- Rundreise: springt deine Position weit (Ruhestein, Teleport, Tod), wird die Route automatisch neu berechnet
+
+## 0.14.0 (Paket v1.60, Ben 10.12.)
+- Neu: Questgegenstände aufräumen (/htq gegenstaende oder Menü): listet Questgegenstände, die keine laufende Quest braucht; „Nächstes wegwerfen“ oder × je Zeile – ein Platz pro Klick
+- Neu: Rundreise zeigt bei Abgaben, wie viele Taschenplätze frei werden (+N Plätze); bei fast vollen Taschen (≤ 4 frei) werden solche Abgaben früher eingeplant
+- Neu: Quest abgebrochen → bleiben Gegenstände übrig, öffnet sich das Aufräum-Fenster (im Menü abschaltbar)
+
 ## 0.13.1 (Paket v1.56)
 - Navi-Fenster: verschwand beim Größe-Ziehen (kein Rundreise → ausgeblendet) – behoben; Breite höchstens 520; Rechtsklick auf den Ziehgriff setzt Breite und Höhe zurück (Ben 03.12.)
 

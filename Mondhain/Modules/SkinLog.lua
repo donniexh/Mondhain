@@ -92,7 +92,41 @@ local function sorted(t, max)
     return arr
 end
 
+-- Ben 10.12.: Forever hat ein eigenes Berufefenster „ProfessionsFrame“ (kein
+-- ProfessionsBookFrame/PrimaryProfessionN) → dort den Balken mit „Kürschnerei“ suchen
+local function textOf(obj)
+    for _, r in ipairs({ obj:GetRegions() }) do
+        if r.GetObjectType and r:GetObjectType() == "FontString" then
+            local t = r:GetText()
+            -- Balkentext sieht aus wie „Kürschnerei 300/300“
+            if type(t) == "string" and not isSecret(t) and isSkinSpell(t) and t:find("%d+%s*/%s*%d+") then return true end
+        end
+    end
+end
+-- Ben 10.12.: in Forever ist der Balken kein StatusBar – gesucht wird das Textfeld
+-- „Kürschnerei 300/300“, der Balken ist dessen Elternrahmen
+local function findSkinBar(f, depth)
+    if not f or depth > 8 then return end
+    for _, c in ipairs({ f:GetChildren() }) do
+        if textOf(c) then return c:GetParent() or c end
+        local hit = findSkinBar(c, depth + 1)
+        if hit then return hit end
+    end
+end
+local function foreverBar()
+    local pf = _G.ProfessionsFrame
+    if not (pf and pf:IsShown()) then return end
+    local ok, bar = pcall(findSkinBar, pf, 0)
+    if ok and bar then
+        local holder = bar:GetParent() or pf
+        holder.mhBar = bar
+        return holder, 0
+    end
+end
+
 local function skinningButton()
+    local fb, fi = foreverBar()
+    if fb then return fb, fi end
     if not GetProfessions then return end
     local p1, p2 = GetProfessions()
     for i, idx in ipairs({ p1 or false, p2 or false }) do
@@ -130,7 +164,7 @@ end
 
 function mod:Refresh()
     local b = skinningButton()
-    local bar = b and (b.statusBar or b.StatusBar or b.rank)
+    local bar = b and (b.mhBar or b.statusBar or b.StatusBar or b.rank)
     if not b then
         if line then line:Hide(); hover:Hide() end
         return
@@ -143,7 +177,7 @@ function mod:Refresh()
     end
     if line:GetParent() ~= b then line:SetParent(b); hover:SetParent(b) end
     line:ClearAllPoints()
-    if bar then line:SetPoint("TOP", bar, "BOTTOM", 0, -10)
+    if bar then line:SetPoint("TOP", bar, "BOTTOM", 0, b.mhBar and -6 or -10)
     else line:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -20, 14) end
     local e = entry()
     local top = sorted(e.items, 3)
@@ -159,7 +193,20 @@ function mod:Refresh()
 end
 
 local function hookBook()
-    if mod.hooked or not _G.ProfessionsBookFrame then return end
+    -- Ben 10.12.: Forevers eigenes Berufefenster
+    local pf = _G.ProfessionsFrame
+    if pf and not mod.hookedPF then
+        mod.hookedPF = true
+        pf:HookScript("OnShow", function()
+            pcall(mod.Refresh, mod)
+            C_Timer.After(0.2, function() pcall(mod.Refresh, mod) end)
+        end)
+        pf:HookScript("OnHide", function() if line then line:Hide(); hover:Hide() end end)
+        mod.hooked = true
+        if pf:IsShown() then C_Timer.After(0.2, function() pcall(mod.Refresh, mod) end) end
+    end
+    if mod.hookedBook or not _G.ProfessionsBookFrame then return end
+    mod.hookedBook = true
     mod.hooked = true
     if _G.ProfessionsBookFrame_Update then
         hooksecurefunc("ProfessionsBookFrame_Update", function() pcall(mod.Refresh, mod) end)
@@ -173,7 +220,7 @@ function mod:Diag()
     local e = entry()
     ns.Print(("Kürschner-Tagebuch: Beruf gefunden: %s · Fenster: %s · Zeile: %s · gehäutet: %d"):format(
         b and ("ja (Platz " .. i .. ")") or "|cffff5555nein|r",
-        _G.ProfessionsBookFrame and "da" or "nicht geladen",
+        (_G.ProfessionsBookFrame and "Blizzard") or (_G.ProfessionsFrame and "Forever") or "nicht geladen",
         (line and line:IsShown()) and "sichtbar" or "aus", e.total or 0))
     if GetProfessions then
         local p1, p2 = GetProfessions()
@@ -210,7 +257,9 @@ function mod:OnEnable()
         elseif event == "LOOT_OPENED" then
             pcall(onLoot)
         elseif event == "ADDON_LOADED" then
-            if a1 == "Blizzard_ProfessionsBook" then hookBook() end
+            -- Ben 10.12.: Forevers Berufefenster lädt erst beim ersten K – bei jedem
+            -- geladenen Addon nachsehen, damit schon das erste Öffnen erwischt wird
+            hookBook()
         end
     end)
     hookBook()

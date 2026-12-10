@@ -204,6 +204,7 @@ local function pause()
     while InCombatLockdown() do coroutine.yield() end
 end
 
+local ZONE_SWITCH = 120          -- Sekunden Aufschlag je Gebietswechsel
 local function solve(here, stops)
     local n = #stops
     local nodes = { here }
@@ -217,6 +218,10 @@ local function solve(here, stops)
                 local s, why = cost(nodes[i], nodes[j])
                 while not s and why == "combat" do coroutine.yield(); s, why = cost(nodes[i], nodes[j]) end
                 C[i][j] = s or 99999
+                -- Ben 10.12.: Gebietswechsel kostet extra → erst ein Gebiet fertig machen
+                if nodes[i].map and nodes[j].map and nodes[i].map ~= nodes[j].map then
+                    C[i][j] = C[i][j] + ZONE_SWITCH
+                end
                 pause()
             end
         end
@@ -233,10 +238,35 @@ local function solve(here, stops)
         used[best] = true
         cur = best
     end
-    local function total(p)
+    -- Ben 10.12.: Taschen fast voll → Abgaben, die viele Plätze frei machen, früher
+    -- einplanen (je Platz zählt jede Minute Wartezeit 1,2 s Umweg)
+    local W, lambda = {}, 0
+    local okF, full = pcall(function() return ns.QuestItems and ns.QuestItems.BagsNearlyFull() end)
+    if okF and full then
+        lambda = 0.02
+        for v = 2, n + 1 do
+            local s = 0
+            for _, q in ipairs(nodes[v].quests or {}) do
+                if q.act ~= "accept" and q.act ~= "do" then
+                    local ok, c = pcall(ns.QuestItems.SlotsFor, q.id)
+                    if ok and c then s = s + c end
+                end
+            end
+            W[v] = s
+        end
+    end
+    local function pathTime(p)
         local t, prev = 0, 1
         for _, v in ipairs(p) do t = t + C[prev][v]; prev = v end
         return t
+    end
+    local function total(p)
+        local t, prev, pen = 0, 1, 0
+        for _, v in ipairs(p) do
+            t = t + C[prev][v]; prev = v
+            if lambda > 0 and (W[v] or 0) > 0 then pen = pen + t * W[v] * lambda end
+        end
+        return t + pen
     end
     -- 2) Abschnitte umdrehen, solange es kürzer wird (Hin und Rück können verschieden lang sein)
     local best = total(path)
@@ -263,7 +293,7 @@ local function solve(here, stops)
         ordered[#ordered + 1] = st
         prev = v
     end
-    return ordered, best
+    return ordered, pathTime(path)
 end
 
 ---------------------------------------------------------------------------
@@ -293,7 +323,11 @@ local function questNames(st)
             work[#work + 1] = (o and o.text and o.text ~= "") and o.text or (q.objName or q.title)
         else
             local w = waitingFor(q.id)
+            -- Ben 10.12.: wie viele Taschenplätze die Abgabe frei macht
+            local okS, slots = pcall(function() return ns.QuestItems and ns.QuestItems.SlotsFor(q.id) or 0 end)
+            slots = okS and slots or 0
             give[#give + 1] = q.title .. (w and (" |cffff9933(warte auf " .. table.concat(w, ", ") .. ")|r") or "")
+                .. (slots > 0 and (" |cff88ccff(+" .. slots .. (slots == 1 and " Platz" or " Plätze") .. ")|r") or "")
         end
     end
     if #work > 0 and #give == 0 and #take == 0 then
@@ -2757,6 +2791,26 @@ restoreFrom = function(sv, msg)
     return true
 end
 mod.RestoreFrom = restoreFrom
+
+-- Ben 10.12.: Ruhestein/Teleport/Tod → Position springt weit → Route neu rechnen
+do
+    local lastC, lastX, lastY, lastJump = nil, nil, nil, 0
+    C_Timer.NewTicker(2, function()
+        if not tour or planning or InCombatLockdown() then lastC = nil return end
+        if UnitOnTaxi and UnitOnTaxi("player") then lastC = nil return end
+        local pos = playerPos()
+        if not pos then return end
+        local c, x, y = worldPos(pos)
+        if not c then return end
+        if lastC and (c ~= lastC or math.sqrt((x - lastX) ^ 2 + (y - lastY) ^ 2) > 400)
+            and GetTime() - lastJump > 30 then
+            lastJump = GetTime()
+            say("Ort gewechselt (Ruhestein/Teleport) – Route wird neu berechnet.")
+            C_Timer.After(1, function() if tour and not planning then pcall(mod.Replan, mod) end end)
+        end
+        lastC, lastX, lastY = c, x, y
+    end)
+end
 
 function mod:OnEnable()
     ns.RegisterEvent("QUEST_TURNED_IN", onTurnedIn)

@@ -2,10 +2,12 @@
 --
 -- Zählt mit, was du zwischen zwei Rasten am Lagerfeuer erlebst: Gegner, Tode,
 -- Häuten, Kräuter, Erz, Angeln, Quests, Gold, Wegstrecke, Flugzeit, Stufen.
--- Legst du dich am Feuer in den Schlafsack (Buff „Ausruhen“ 1331671 – Ben 05.12.:
--- am Lagerfeuer liegen alle im Schlafsack, gesessen wird kaum), erzählt dein
--- Charakter manchmal per Emote davon – alle in der Nähe sehen es. Danach beginnt
--- die nächste Etappe bei null.
+-- Ben 10.12.: Erzählt wird beim Klick auf Mondhains Sitz-Knopf am Lagerfeuer
+-- (Blizzard lässt eigene Emotes nur direkt nach einem Klick/Tastendruck durch –
+-- verzögert oder automatisch wird still geblockt). Ob erzählt wird, entscheidet
+-- der Zufall. Als Rast zählt erst die volle Minute am Feuer: Buff „Lagervorteile“
+-- (1229741) kommt neu oder springt wieder auf 60 Min. Danach beginnt die nächste
+-- Etappe bei null. Der Schlafsack („Ausruhen“ 1331671) zählt weiterhin als Rast.
 --
 -- /lagerfeuer          Stand seit der letzten Rast
 -- /lagerfeuer test     zeigt nur dir einen Beispielspruch
@@ -13,8 +15,10 @@
 -- /lagerfeuer chance N Wahrscheinlichkeit in Prozent (Standard 35)
 
 local ADDON = ...
-local SIT_BUFF = 1331671     -- Ausruhen im Schlafsack (nur dieser Buff)
+local SIT_BUFF = 1331671        -- Ausruhen im Schlafsack
+local CAMP_BONUS = 1229741      -- Lagervorteile (nach 1 Min. am Feuer, hält 60 Min.)
 local COOLDOWN = 600            -- höchstens alle 10 Minuten ein Spruch
+local REST_GAP = 120            -- zwei Rasten innerhalb von 2 Min. zählen als eine
 local isSecret = issecretvalue or function() return false end
 
 local db, cdb
@@ -144,28 +148,66 @@ end
 ---------------------------------------------------------------------------
 -- Am Feuer
 ---------------------------------------------------------------------------
-local sitting = nil             -- nil = noch nicht geprüft (beim Einloggen im Schlafsack kein Spruch)
+-- Rast abschließen: Etappe sichern, Zähler auf null (erzählt wird hier nicht mehr)
+local lastRestAt = 0
 local function onRest()
-    local leg = cdb.leg
-    local text = line(leg)
-    if text and db.enabled ~= false and math.random(100) <= (db.chance or 35)
-        and time() - (db.lastSaid or 0) >= COOLDOWN then
-        local ok = pcall(SendChatMessage, text, "EMOTE")
-        if ok then db.lastSaid = time() end
-    end
-    cdb.last = leg
+    if GetTime() - lastRestAt < REST_GAP then return end
+    lastRestAt = GetTime()
+    cdb.last = cdb.leg
     cdb.leg = fresh()
     cdb.rests = (cdb.rests or 0) + 1
 end
 
-local function checkSit()
+-- Erzählen – NUR aus einem Klick/Tastendruck heraus aufrufen (sonst blockt Blizzard)
+local lastTry = 0
+local function tell()
+    if not cdb or db.enabled == false then return end
+    if GetTime() - lastTry < 3 then return end      -- Klick feuert bei Drücken und Loslassen
+    lastTry = GetTime()
+    if time() - (db.lastSaid or 0) < COOLDOWN then return end
+    if math.random(100) > (db.chance or 35) then return end
+    local text = line(cdb.leg)
+    if not text then return end
+    local ok = pcall(SendChatMessage, text, "EMOTE")
+    if ok then db.lastSaid = time() end
+end
+_G.LagerfeuerGeschichten_Erzaehlen = tell
+
+local function auraExpires(id)
     local fn = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID
     if not fn then return end
-    local ok, d = pcall(fn, SIT_BUFF)
-    if not ok then return end                       -- unlesbar: Stand halten
-    local now = d ~= nil
-    if now and sitting == false then onRest() end
-    sitting = now
+    local ok, d = pcall(fn, id)
+    if not ok then return false end                 -- unlesbar
+    if not d then return nil end                    -- nicht da
+    local e = d.expirationTime
+    if type(e) ~= "number" or isSecret(e) then return 0 end
+    return e
+end
+
+-- nil = noch nicht geprüft (beim Einloggen mit Buff wird nichts gezählt)
+local sleeping, bonusExp = nil, nil
+local function checkSit()
+    -- Schlafsack
+    local s = auraExpires(SIT_BUFF)
+    if s ~= false then
+        local now = s ~= nil
+        if now and sleeping == false then onRest() end
+        sleeping = now
+    end
+    -- Lagervorteile: neu bekommen oder Laufzeit springt wieder hoch
+    local b = auraExpires(CAMP_BONUS)
+    if b == false then return end                   -- unlesbar: Stand halten
+    -- bonusExp: nil = ungeprüft, false = nicht da, Zahl = läuft ab um
+    if b ~= nil then
+        if bonusExp == false then
+            onRest()
+        elseif type(bonusExp) == "number" and b > 0 and bonusExp > 0 and b > bonusExp + 60 then
+            onRest()
+        end
+        bonusExp = b
+    else
+        bonusExp = false
+    end
 end
 
 ---------------------------------------------------------------------------

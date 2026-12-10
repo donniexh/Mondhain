@@ -25,6 +25,12 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
+## Paket v1.60 (Mondhain 0.69.13, Lagerfeuergeschichten 0.3.0, How to Quest 0.14.1)
+- Ziel des Ziels: Leben/Kraft blieben im Kampf stehen (WoW meldet für diese Einheit nichts) – wird jetzt 5× pro Sekunde selbst nachgesehen (Ben 10.12.)
+- Kürschner-Tagebuch: erscheint jetzt in Forevers eigenem Berufefenster (ProfessionsFrame) unter dem Kürschnerei-Balken, schon beim ersten Öffnen (Ben 10.12.)
+- Wächter: Freizaubern & Co. zusätzlich über Kampflog und UNIT_AURA erkannt (im Kampf ist die direkte Abfrage geheim); /mh wächter diag zeigt, welcher Weg greift (Ben 10.12.)
+- Lagerfeuer-Sitzknopf: Klick lässt Lagerfeuergeschichten erzählen (Emote nur direkt im Klick erlaubt) (Ben 10.12.)
+
 ## Paket v1.59 (Mondhain 0.69.9, Lagerfeuergeschichten 0.2.0, Greifzeit – Rätsel 0.14.0)
 - Lagerfeuer-Knopf endlich verschiebbar: beim Aufbau stand ein falscher Befehl (Blink-Animation) – der Aufbau brach ab, bevor die Schablone angelegt und der Knopf versteckt wurde (deshalb stand er im Bearbeitungsmodus fest und blieb auch ohne Feuer sichtbar, seit 03.12.); Schablone wird jetzt als Erstes angelegt (Ben 05.12.)
 - Markieren ging nicht mehr (Schnell-Markierung am Ziel und Schlachtzugleiste, Klick kam an, aber nichts passierte): Knöpfe markieren jetzt über Blizzards sichere Aktion „raidtarget“ (wie der Löschen-Knopf) statt per /tm-Makro – Klick setzt, nochmal nimmt weg; Klickmodus (Drücken/Loslassen) ausdrücklich gesetzt und folgt der Einstellung; Ziel-Schwächungen lassen alle Klicks durch (Ben 05.12.)

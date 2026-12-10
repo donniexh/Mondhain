@@ -330,6 +330,60 @@ local function auraByName(t)
     return false
 end
 
+-- Ben 10.12.: Freizaubern kam im Kampf nie – Liste und Namen sind dann geheim,
+-- und die Abfrage nach ID liefert oft nichts. Zusätzliche Wege, die auch im Kampf
+-- noch etwas melden: Kampflog (Aura drauf/weg) und UNIT_AURA mit Aura-Nummern.
+local sig = {}          -- [t.id] = { on = true/false, exp = Zahl, via = "…" }
+local instTo = {}       -- [auraInstanceID] = t.id
+mod.sig = sig
+local diag = false
+local function note(t, on, via)
+    local was = sig[t.id] and sig[t.id].on
+    local d = (db.learned and db.learned[t.id]) or 15
+    sig[t.id] = { on = on, exp = on and (GetTime() + d) or nil, via = via, at = GetTime() }
+    if diag and was ~= on then ns.Print(("Wächter-Diag: %s %s (über %s)"):format(t.name or t.id, on and "AN" or "aus", via)) end
+end
+local function entriesForID(id)
+    if not id or isSecret(id) then return end
+    local out
+    for _, t in ipairs(db.list or {}) do
+        if t.on and (t.kind == "dauer" or t.kind == "buff") and auraIDs(t)[id] then
+            out = out or {}; out[#out + 1] = t
+        end
+    end
+    return out
+end
+local function onCLEU()
+    local _, sub, _, _, _, _, _, dst, _, _, _, spellID = CombatLogGetCurrentEventInfo()
+    if isSecret(dst) or dst ~= UnitGUID("player") then return end
+    if sub ~= "SPELL_AURA_APPLIED" and sub ~= "SPELL_AURA_REFRESH" and sub ~= "SPELL_AURA_REMOVED" then return end
+    for _, t in ipairs(entriesForID(spellID) or {}) do note(t, sub ~= "SPELL_AURA_REMOVED", "Kampflog") end
+end
+local function onUnitAura(unit, info)
+    if unit ~= "player" or type(info) ~= "table" then return end
+    for _, a in ipairs(info.addedAuras or {}) do
+        local id = a.spellId
+        local list = entriesForID(id)
+        if list then
+            for _, t in ipairs(list) do
+                note(t, true, "UNIT_AURA")
+                if a.auraInstanceID and not isSecret(a.auraInstanceID) then instTo[a.auraInstanceID] = t.id end
+                local e = clean(a.expirationTime)
+                if e and e > 0 then sig[t.id].exp = e end
+            end
+        end
+    end
+    for _, iid in ipairs(info.removedAuraInstanceIDs or {}) do
+        local tid = (not isSecret(iid)) and instTo[iid]
+        if tid then
+            instTo[iid] = nil
+            for _, t in ipairs(db.list or {}) do if t.id == tid then note(t, false, "UNIT_AURA") end end
+        end
+    end
+end
+mod.OnCLEU, mod.OnUnitAura = onCLEU, onUnitAura
+function mod:Diag(on) diag = on; ns.Print("Wächter-Diag " .. (on and "an – zeigt im Chat, wenn Freizaubern & Co. erkannt werden" or "aus")) end
+
 local function findIn(list, t)
     for n in pairs(t.names) do if list[n] then return list[n], n, false end end
     for n in pairs(t.alsoNames) do if list[n] then return list[n], n, true end end
@@ -402,6 +456,15 @@ local function update()
                 end
             else
                 local h = (not early) and auraByName(t)
+                -- Ben 10.12.: Kampflog/UNIT_AURA wissen es oft besser als die Abfrage
+                local sg = sig[t.id]
+                if sg and now - (sg.at or 0) < 60 then
+                    if sg.on and (not sg.exp or sg.exp > now) then
+                        h = { exp = sg.exp or 0, dur = (db.learned and db.learned[t.id]) or 0 }
+                    elseif sg.on == false then
+                        h = false
+                    end
+                end
                 if h then
                     st.seen = true
                     st.present = true
@@ -1029,8 +1092,12 @@ function mod:OnEnable()
     ev:RegisterEvent("SPELLS_CHANGED")
     ev:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
     ev:RegisterEvent("UPDATE_MACROS")
+    pcall(ev.RegisterEvent, ev, "COMBAT_LOG_EVENT_UNFILTERED")
+    pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player")
     ev:SetScript("OnEvent", function(_, e, a, b, c)
-        if e == "UNIT_SPELLCAST_SENT" then onSent(a, b, c)
+        if e == "COMBAT_LOG_EVENT_UNFILTERED" then pcall(onCLEU)
+        elseif e == "UNIT_AURA" then pcall(onUnitAura, a, b)
+        elseif e == "UNIT_SPELLCAST_SENT" then onSent(a, b, c)
         elseif e == "UNIT_SPELLCAST_SUCCEEDED" then onSucceeded(a, b, c)
         elseif e == "PLAYER_REGEN_ENABLED" then
             wipe(dismissed)

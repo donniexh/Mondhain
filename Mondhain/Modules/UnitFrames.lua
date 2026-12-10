@@ -1095,6 +1095,19 @@ local function createFrame(unit, key, opts)
         local ev = CreateFrame("Frame")
         for e in pairs(UNIT_EVENTS) do ev:RegisterUnitEvent(e, unit) end
         ev:SetScript("OnEvent", function(_, e) if f:IsVisible() or unit == "player" then UNIT_EVENTS[e](f) end end)
+    else
+        -- Ben 10.12.: „Ziel des Ziels“ bekommt von WoW keine Lebens-Ereignisse – im Kampf
+        -- blieb es auf dem alten Wert stehen. Darum regelmäßig selbst nachsehen.
+        local t = 0
+        f:HookScript("OnUpdate", function(_, el)
+            t = t + el
+            if t < 0.2 then return end
+            t = 0
+            if UnitExists(unit) then
+                pcall(updateHealth, f)
+                pcall(updatePower, f)
+            end
+        end)
     end
 
     if unit ~= "player" then
