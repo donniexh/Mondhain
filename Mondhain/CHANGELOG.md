@@ -26,7 +26,7 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
-## Paket v1.61 (Mondhain 0.70.1, How to Quest 0.14.2) – in Arbeit
+## Paket v1.61 (Mondhain 0.70.1, How to Quest 0.14.2)
 - Aktionsleiste 1 blättert jetzt um, wenn du einen Mob übernimmst (Quest-Mob, Gedankenkontrolle) oder in einem Fahrzeug sitzt – dessen Fähigkeiten liegen dann auf Leiste 1 und ihren Tasten; danach zurück auf die normale Gestaltseite. Vorher blieb die Leiste stehen und die Quest war nicht spielbar. `/mh form` zeigt zusätzlich Übernahme/Fahrzeug und ob die Begleiterleiste Aktionen hat und sichtbar ist (Ben 12.12.)
 - How to Quest: Questgegenstände mit Apostroph im Namen („Thomas' Ring“) werden ihrer Quest wieder zugeordnet, nicht mehr als „kann weg“ angeboten (Ben 10.12.)
 - Retail (Midnight): Mondhain lädt jetzt auch in Retail (Interface 120105/120107/120200) – Basis: Aktionsleisten, Gruppen-/Einheitenfenster, Ast und Rahmen. Gewänder, HowToQuest und die Forever-Extras bleiben nur für Forever (Ben 10.12.)

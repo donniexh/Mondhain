@@ -4,7 +4,7 @@
 ## Author: Ben
 ## Version: 0.70.1
 ## IconTexture: Interface\AddOns\Mondhain\media\logo
-## X-Paket: v1.60
+## X-Paket: v1.61
 ## SavedVariables: MondhainDB
 
 Core.lua

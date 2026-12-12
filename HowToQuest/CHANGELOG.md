@@ -1,6 +1,6 @@
 # How to Quest – Änderungen
 
-## Nächster Patch
+## 0.14.2 (Paket v1.61, Ben 12.12.)
 - Questgegenstände: „Thomas' Ring“ wurde nicht zur Quest „Belles Ring“ (Ziel „Thomas's Ring“) erkannt – Tooltip sagte „kann vermutlich weg“, das Aufräum-Fenster hätte ihn zum Wegwerfen angeboten. Namen werden jetzt ohne Apostroph/„'s“ verglichen; zeigt der Tooltip schon eine Quest an, kein „kann weg“ mehr (Ben 10.12.)
 
 ## 0.14.1 (Paket v1.60, Ben 10.12.)
