@@ -422,6 +422,21 @@ function mod.SoloDispel(f)
         g:Hide()
         f.dispelGlow = g
     end
+    -- Ben 08.12.: der Rand kam nur außerhalb des Kampfes – Forever gibt Addons im
+    -- Kampf keine Aurendaten. Gibt es den AuraContainer, übernimmt der Symbole
+    -- und Bannrand (wie im Gruppenfenster); der alte Weg bleibt nur als Ersatz.
+    local GA = ns.GroupAuras
+    if GA and GA.BuildPlayer and not f.acTried then
+        local can = ns.DispelCan and ns.DispelCan() or {}
+        local ok, on = pcall(GA.BuildPlayer, f, can)
+        if not (ok and on) then f.acTried = true end
+    end
+    if f.acHigh then
+        f.dispelGlow:Hide()
+        -- in der Gruppe zeigt es das Gruppenfenster
+        f.acHigh:SetAlpha((IsInGroup and IsInGroup()) and 0 or 1)
+        return
+    end
     local found, kind, color
     if not (IsInGroup and IsInGroup()) and ns.FindDispellable then
         found, kind, color = ns.FindDispellable("player")
@@ -1064,6 +1079,7 @@ local function createFrame(unit, key, opts)
     -- Ben 25.11. 13:40: so groß wie die Stufen-Plakette, damit man das Wappen erkennt
     if opts.pvp then makePvP(f, opts.pvp, opts.small and 26 or (opts.h >= 50 and 40 or 32)) end
     if opts.auras then makeAuras(f) end
+    if opts.playerDebuffs then pcall(mod.SoloDispel, f) end
     if opts.combo then makeCombo(f) end
     if opts.combat then
         -- Gekreuzte Schwerter an der Porträt-Ecke, pulsieren im Kampf (Ben 25.11.
@@ -1218,7 +1234,7 @@ function mod:OnEnable()
     end
 
     createFrame("player", "player", { w = 260, h = 54, healthH = 28, powerH = 12, portrait = "left",
-        druidMana = true, combo = true, combat = true, pvp = "left", label = "Spieler",
+        druidMana = true, combo = true, combat = true, pvp = "left", playerDebuffs = true, label = "Spieler",
         onMoved = function() mod:Mirror("player", "target") end })
     createFrame("target", "target", { w = 260, h = 54, healthH = 34, powerH = 14, portrait = "right",
         level = true, auras = true, dragon = true, pvp = "right", label = "Ziel",

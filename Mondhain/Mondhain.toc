@@ -1,8 +1,8 @@
-## Interface: 16001
+## Interface: 16001, 120105, 120107, 120200
 ## Title: |cffff7c0aMondhain|r
 ## Notes: Leichtes Druiden-Interface für WoW Forever
 ## Author: Ben
-## Version: 0.70.0
+## Version: 0.70.1
 ## IconTexture: Interface\AddOns\Mondhain\media\logo
 ## X-Paket: v1.60
 ## SavedVariables: MondhainDB

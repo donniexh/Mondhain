@@ -120,6 +120,13 @@ local function learnDispels()
         if known then for _, t in ipairs(e[2]) do CAN[t] = true end end
     end
 end
+-- fürs Spielerfenster (auch wenn das Gruppenfenster aus ist)
+local canLearned
+function ns.DispelCan()
+    if not canLearned then canLearned = true; learnDispels() end
+    return CAN
+end
+ns.RegisterEvent("SPELLS_CHANGED", function() if canLearned then learnDispels() end end)
 
 -- Farbe im Kampf, wenn der Typ geheim ist: Blizzards Farbkurve (falls vorhanden)
 local dispelCurve

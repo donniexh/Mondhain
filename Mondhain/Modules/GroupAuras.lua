@@ -401,7 +401,78 @@ function mod.Build(b, content, big, can)
     b.acHigh = buildHighlight(b, content, can)
 end
 
-local function setUnit(c, u)
+---------------------------------------------------------------------------
+local setUnit
+-- Spielerfenster (Ben 08.12.: „Schwächungen im Kampf auch am Unitframe“):
+-- Symbol-Reihe über dem Rahmen + Bannrand – beides über den AuraContainer,
+-- weil Forever das eigene Auslesen im Kampf sperrt
+---------------------------------------------------------------------------
+local function buildPlayerDebuffs(f, size, per, maxN)
+    local c = newContainer(f)
+    if not c then return end
+    local w = per * (size + 2) - 2
+    c:SetSize(w, size)
+    c:SetFrameLevel(f:GetFrameLevel() + 6)
+    -- links über dem Rahmen, rechts neben dem Wappen; Kombopunkte sitzen rechts
+    c:SetPoint("BOTTOMLEFT", f, "TOPLEFT", 24, 6)
+    local AU = AnchorUtil
+    pcall(function()
+        c:SetFlowLayoutAnchorPoint("BOTTOMLEFT")
+        c:SetFlowLayoutGrowthDirection(AU.FlowDirection.Right, AU.FlowDirection.Up)
+        if c.SetFlowLayoutAxis then c:SetFlowLayoutAxis(AU.FlowLayoutAxis.Horizontal) end
+        c:SetFlowLayoutMaximumLineSize(w)
+    end)
+    local group = {
+        maxFrameCount = maxN,
+        candidateFilters = { excludeSpellIDs = IGNORE },
+        sortMethod = SORT_M and SORT_M.Default or nil,
+        sortDirection = SORT_D and SORT_D.Normal or nil,
+        layout = { elementSpacing = 2, elementWidth = size, elementHeight = size },
+        initializeFrame = function(btn)
+            btn:SetSize(size, size)
+            if btn.SetMouseMotionEnabled then btn:SetMouseMotionEnabled(false) end
+            local edge = btn:CreateTexture(nil, "BACKGROUND", nil, -1)
+            edge:SetAllPoints()
+            edge:SetTexture(WHITE)
+            edge:SetVertexColor(0.8, 0, 0)
+            local t = btn:CreateTexture(nil, "ARTWORK")
+            t:SetPoint("TOPLEFT", 1, -1); t:SetPoint("BOTTOMRIGHT", -1, 1)
+            t:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            local cd = CreateFrame("Cooldown", nil, btn, "CooldownFrameTemplate")
+            cd:SetAllPoints(t)
+            cd:SetDrawEdge(false)
+            cd:SetReverse(true)
+            if cd.SetHideCountdownNumbers then cd:SetHideCountdownNumbers(true) end
+            local n = btn:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+            n:SetPoint("BOTTOMRIGHT", 2, -2)
+            pcall(btn.SetIcon, btn, t)
+            pcall(btn.SetDurationCooldown, btn, cd)
+            pcall(btn.SetApplicationCount, btn, n)
+            pcall(btn.ClearDispelTypeTextures, btn)
+            pcall(btn.AddDispelTypeTexture, btn, edge, styleTable())
+        end,
+    }
+    local okG, errG = pcall(c.AddAuraGroup, c, "harm", "HARMFUL", group)
+    if not okG then mod.err = "Spieler: " .. tostring(errG) return end
+    return c
+end
+
+-- gibt true zurück, wenn der AuraContainer am Spielerfenster läuft
+function mod.BuildPlayer(f, can)
+    if not supported() then return false end
+    if not f.acDebuff then
+        f.acDebuff = buildPlayerDebuffs(f, 22, 5, 10)
+        if f.acDebuff then setUnit(f.acDebuff, "player") end
+    end
+    f.acCan = can
+    if not f.acHigh and can and next(can) and not InCombatLockdown() then
+        f.acHigh = buildHighlight(f, f, can)
+        if f.acHigh then setUnit(f.acHigh, "player") end
+    end
+    return f.acDebuff ~= nil
+end
+
+setUnit = function(c, u)
     if not c then return end
     pcall(c.SetUnit, c, u or "")
     local on = u and UnitExists(u) and true or false

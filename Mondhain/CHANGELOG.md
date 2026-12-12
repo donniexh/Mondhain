@@ -26,9 +26,10 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
-## Paket v1.61 (Mondhain 0.70.0, How to Quest 0.14.2) – in Arbeit
+## Paket v1.61 (Mondhain 0.70.1, How to Quest 0.14.2) – in Arbeit
 - Aktionsleiste 1 blättert jetzt um, wenn du einen Mob übernimmst (Quest-Mob, Gedankenkontrolle) oder in einem Fahrzeug sitzt – dessen Fähigkeiten liegen dann auf Leiste 1 und ihren Tasten; danach zurück auf die normale Gestaltseite. Vorher blieb die Leiste stehen und die Quest war nicht spielbar. `/mh form` zeigt zusätzlich Übernahme/Fahrzeug und ob die Begleiterleiste Aktionen hat und sichtbar ist (Ben 12.12.)
 - How to Quest: Questgegenstände mit Apostroph im Namen („Thomas' Ring“) werden ihrer Quest wieder zugeordnet, nicht mehr als „kann weg“ angeboten (Ben 10.12.)
+- Retail (Midnight): Mondhain lädt jetzt auch in Retail (Interface 120105/120107/120200) – Basis: Aktionsleisten, Gruppen-/Einheitenfenster, Ast und Rahmen. Gewänder, HowToQuest und die Forever-Extras bleiben nur für Forever (Ben 10.12.)
 - **Neues Optionsmenü** (Ben 08.12., docs/Optionsmenue.md): zwei Ansichten, oben rechts umschaltbar, die Wahl bleibt gespeichert
   - Einfach (Standard): 8 Kacheln (Aussehen, Größe, Leisten, Spieler & Ziel, Gruppe, Karte & Chat, Komfort, Anordnung) mit je 3–5 Einstellungen ohne Fachbegriffe, unten „Alle Optionen →“
   - Erweitert: links ein Baum mit 7 Bereichen (Allgemein, Skin, Layout, Leisten, Einheiten, Kampf, Welt & Komfort), rechts die Seite; das Fenster hat feste Größe (900 × 620), der Inhalt scrollt, auf kleinen Bildschirmen schrumpft das Fenster
@@ -40,6 +41,7 @@
   - Fehler behoben: die zwei Kacheln „Quests“ hatten denselben Schlüssel, die Quest-Automatik zeigte die Tracker-Seite (jetzt „Questtracker“ und „Quest-Automatik“)
   - neu: UI-Größe gesamt 50–150 %, Vorgaben Kompakt/Normal/Groß/Streamer 16:9, Größenregler 40–250 % für jedes verschiebbare Teil (Layout › Größe einzelner Teile, dazu auf den Seiten Spieler & Ziel und Gruppe)
 - Bearbeitungsmodus: Mausrad ändert die Größe um 1 % (Umschalt: 5 %); ein Klick auf eine Schablone öffnet eine Leiste mit Größenregler und genauer Position (X/Y)
+- Spielerfenster: Schwächungen auf dir erscheinen jetzt als Symbole über dem Rahmen (bis 5 je Reihe, Uhr, Stapel, Rand nach Typ) – auch im Kampf; der farbige Bannrand (allein unterwegs) kommt ebenfalls im Kampf, nicht mehr nur danach. Beides über Forevers AuraContainer wie im Gruppenfenster (Ben 08.12.)
 
 ## Paket v1.60 (Mondhain 0.69.13, Lagerfeuergeschichten 0.3.0, How to Quest 0.14.1)
 - Ziel des Ziels: Leben/Kraft blieben im Kampf stehen (WoW meldet für diese Einheit nichts) – wird jetzt 5× pro Sekunde selbst nachgesehen (Ben 10.12.)
