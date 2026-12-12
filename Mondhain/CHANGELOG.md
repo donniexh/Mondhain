@@ -25,6 +25,10 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
+## Paket v1.61 (Mondhain 0.69.14, How to Quest 0.14.2) – in Arbeit
+- Aktionsleiste 1 blättert jetzt um, wenn du einen Mob übernimmst (Quest-Mob, Gedankenkontrolle) oder in einem Fahrzeug sitzt – dessen Fähigkeiten liegen dann auf Leiste 1 und ihren Tasten; danach zurück auf die normale Gestaltseite. Vorher blieb die Leiste stehen und die Quest war nicht spielbar. `/mh form` zeigt zusätzlich Übernahme/Fahrzeug und ob die Begleiterleiste Aktionen hat und sichtbar ist (Ben 12.12.)
+- How to Quest: Questgegenstände mit Apostroph im Namen („Thomas' Ring“) werden ihrer Quest wieder zugeordnet, nicht mehr als „kann weg“ angeboten (Ben 10.12.)
+
 ## Paket v1.60 (Mondhain 0.69.13, Lagerfeuergeschichten 0.3.0, How to Quest 0.14.1)
 - Ziel des Ziels: Leben/Kraft blieben im Kampf stehen (WoW meldet für diese Einheit nichts) – wird jetzt 5× pro Sekunde selbst nachgesehen (Ben 10.12.)
 - Kürschner-Tagebuch: erscheint jetzt in Forevers eigenem Berufefenster (ProfessionsFrame) unter dem Kürschnerei-Balken, schon beim ersten Öffnen (Ben 10.12.)

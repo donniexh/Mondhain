@@ -33,9 +33,16 @@ local function objectives()
     return cache
 end
 
+-- Namen angleichen: „Thomas' Ring“ (Gegenstand) ↔ „Thomas's Ring“ (Questziel)
+local function norm(s)
+    s = s:lower():gsub("’", "'"):gsub("´", "'")
+    s = s:gsub("'s%f[^%a]", ""):gsub("'", ""):gsub("%s+", " ")
+    return (s:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
 -- Namen weich vergleichen (Mehrzahl im Ziel: „Eberrippen“ ↔ Gegenstand „Eberrippe“)
 local function sameName(a, b)
-    a, b = a:lower(), b:lower()
+    a, b = norm(a), norm(b)
     return a == b or b:find(a, 1, true) or a:find(b, 1, true)
         or (#a >= 6 and #b >= 6 and a:sub(1, #a - 1) == b:sub(1, #a - 1))
 end
@@ -56,6 +63,17 @@ end
 mod.Hits = hitsFor
 mod.Objectives = objectives
 
+-- Zeigt der Tooltip selbst schon eine Quest an? („[58] Belles Ring (Fertig)“)
+local function tooltipShowsQuest(tt)
+    local data = tt.GetTooltipData and tt:GetTooltipData()
+    local LT = Enum and Enum.TooltipDataLineType
+    for _, ln in ipairs(data and data.lines or {}) do
+        if LT and (ln.type == LT.QuestTitle or ln.type == LT.QuestObjective or ln.type == LT.QuestPlayer) then return true end
+        if (ln.leftText or ""):find("^%[%d+%] ") then return true end
+    end
+    return false
+end
+
 local function addLines(tt, itemID)
     if not itemID or (ns.db and ns.db.itemTip == false) then return end
     local name, _, _, _, _, classID = C_Item.GetItemInfoInstant(itemID)
@@ -72,7 +90,7 @@ local function addLines(tt, itemID)
             end
         end
         tt:Show()
-    elseif classID == 12 then                                  -- Questgegenstand ohne laufende Quest
+    elseif classID == 12 and not tooltipShowsQuest(tt) then    -- Questgegenstand ohne laufende Quest
         local starts = false
         -- beginnt der Gegenstand eine Quest? (dann nicht „kann weg“)
         local data = tt.GetTooltipData and tt:GetTooltipData()

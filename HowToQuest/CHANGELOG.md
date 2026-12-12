@@ -1,5 +1,8 @@
 # How to Quest – Änderungen
 
+## Nächster Patch
+- Questgegenstände: „Thomas' Ring“ wurde nicht zur Quest „Belles Ring“ (Ziel „Thomas's Ring“) erkannt – Tooltip sagte „kann vermutlich weg“, das Aufräum-Fenster hätte ihn zum Wegwerfen angeboten. Namen werden jetzt ohne Apostroph/„'s“ verglichen; zeigt der Tooltip schon eine Quest an, kein „kann weg“ mehr (Ben 10.12.)
+
 ## 0.14.1 (Paket v1.60, Ben 10.12.)
 - Rundreise: Gebietswechsel kostet 2 Min. Aufschlag – erst ein Gebiet fertig, kein Zickzack Hyjal/Winterquell mehr
 - Rundreise: springt deine Position weit (Ruhestein, Teleport, Tod), wird die Route automatisch neu berechnet

@@ -20,8 +20,26 @@ local mod = ns.NewModule("ActionBars")
 ns.ActionBars = mod
 
 local FORMS = { "cat", "prowl", "bear", "moonkin" }
-local FORM_LABEL = { normal = "Normal", cat = "Katze", prowl = "Schleichen", bear = "Bär", moonkin = "Mondkin" }
+local FORM_LABEL = { normal = "Normal", cat = "Katze", prowl = "Schleichen", bear = "Bär", moonkin = "Mondkin",
+    control = "Übernahme/Fahrzeug" }
 local STATE_DRIVER = "[bonusbar:1,stealth] prowl; [bonusbar:1] cat; [bonusbar:3] bear; [bonusbar:4] moonkin; normal"
+-- Leiste 1 zusätzlich: Übernimmst du einen Mob (Quest, Gedankenkontrolle) oder sitzt
+-- in einem Fahrzeug, blättert sie auf dessen Fähigkeiten um.
+local CONTROL_DRIVER = "[overridebar][vehicleui][possessbar][shapeshift][bonusbar:5] control; " .. STATE_DRIVER
+-- Welche Seite? Wird beim Umschalten ermittelt (geschützte Spiellogik, klappt im Kampf).
+-- Trifft nichts zu, bleibt es bei der normalen Gestaltseite.
+local CONTROL_SNIPPET = [[
+    local page
+    if newstate == "control" then
+        if HasVehicleActionBar and HasVehicleActionBar() then page = GetVehicleBarIndex()
+        elseif HasOverrideActionBar and HasOverrideActionBar() then page = GetOverrideBarIndex()
+        elseif HasTempShapeshiftActionBar and HasTempShapeshiftActionBar() then page = GetTempShapeshiftBarIndex()
+        elseif (GetBonusBarOffset and GetBonusBarOffset() == 5) or SecureCmdOptionParse("[possessbar] 1") == "1" then page = 11
+        end
+        if not page then newstate = SecureCmdOptionParse(self:GetAttribute("formdriver")) end
+    end
+    control:ChildUpdate("form", page or newstate)
+]]
 
 -- Leiste 1 nutzt die Blizzard-Gestaltseiten (dort liegen deine Katze-/Bär-Fähigkeiten schon)
 local BAR1_OFFSET = { cat = 72, prowl = 84, bear = 96, moonkin = 108 }
@@ -168,7 +186,9 @@ local function configure(b)
         if sl then b:SetAttribute("mo-" .. sl, mo[sl] and 1 or nil) end
     end
     local state = b:GetParent():GetAttribute("state-form") or "normal"
-    b:SetAttribute("action", b:GetAttribute("slot-" .. state) or base)
+    if state ~= "control" then -- bei Übernahme die Mob-/Fahrzeugseite stehen lassen
+        b:SetAttribute("action", b:GetAttribute("slot-" .. state) or base)
+    end
     mod.PaintWandel(b)
     updateOverlay(b)
 end
@@ -543,6 +563,8 @@ local EVENT_LIST = {
     "ACTIONBAR_UPDATE_STATE", "UPDATE_SHAPESHIFT_FORM", "SPELL_UPDATE_CHARGES",
     "BAG_UPDATE_DELAYED", "PLAYER_TARGET_CHANGED", "UNIT_INVENTORY_CHANGED",
     "LOSS_OF_CONTROL_UPDATE", "UPDATE_MACROS",
+    "UPDATE_BONUS_ACTIONBAR", "UPDATE_OVERRIDE_ACTIONBAR", "UPDATE_VEHICLE_ACTIONBAR",
+    "UPDATE_POSSESS_BAR", "ACTIONBAR_PAGE_CHANGED",
 }
 events:SetScript("OnEvent", function(_, event, arg1)
     if event == "ACTIONBAR_SLOT_CHANGED" then
@@ -583,8 +605,14 @@ local function createButton(def, i, header)
 
     b:SetAttribute("type", "action")
     b:SetAttribute("action", b.baseSlot)
+    b:SetAttribute("index", i)
     b:SetAttribute("_childupdate-form", [[
-        local slot = self:GetAttribute("slot-" .. (message or "normal")) or self:GetAttribute("slot-normal")
+        local slot
+        if type(message) == "number" then -- Übernahme/Fahrzeug: Seite des Mobs
+            slot = (message - 1) * 12 + self:GetAttribute("index")
+        else
+            slot = self:GetAttribute("slot-" .. (message or "normal")) or self:GetAttribute("slot-normal")
+        end
         self:SetAttribute("action", slot)
     ]])
 
@@ -734,7 +762,12 @@ end
 
 local function createBar(def, parent)
     local h = CreateFrame("Frame", "MondhainBar" .. def.id, parent, "SecureHandlerStateTemplate")
-    h:SetAttribute("_onstate-form", [[ control:ChildUpdate("form", newstate) ]])
+    if def.allWandel then
+        h:SetAttribute("formdriver", STATE_DRIVER)
+        h:SetAttribute("_onstate-form", CONTROL_SNIPPET)
+    else
+        h:SetAttribute("_onstate-form", [[ control:ChildUpdate("form", newstate) ]])
+    end
     headers[def.id] = h
 
     h.buttons = {}
@@ -867,7 +900,7 @@ function mod:OnEnable()
     for _, b in ipairs(buttons) do configure(b) end
     ns.On("FORM_CHANGED", onFormChanged)
     for _, def in ipairs(BARS) do
-        RegisterStateDriver(headers[def.id], "form", STATE_DRIVER)
+        RegisterStateDriver(headers[def.id], "form", def.allWandel and CONTROL_DRIVER or STATE_DRIVER)
     end
 
     groups.park:SetShown(db.park.enabled)
@@ -879,7 +912,7 @@ function mod:OnEnable()
 
     applyBindings()
 
-    for _, e in ipairs(EVENT_LIST) do events:RegisterEvent(e) end
+    for _, e in ipairs(EVENT_LIST) do pcall(events.RegisterEvent, events, e) end
     for _, b in ipairs(buttons) do updateAll(b) end
 
     ns.RegisterEvent("UPDATE_BINDINGS", applyBindings)
@@ -905,5 +938,10 @@ end
 function mod:CurrentPage()
     local h = headers[1]
     local s = h and h:GetAttribute("state-form") or "normal"
-    return s, FORM_LABEL[s] or s
+    local label = FORM_LABEL[s] or s
+    if s == "control" and h.buttons[1] then
+        local a = h.buttons[1]:GetAttribute("action") or 1
+        label = label .. (" (Seite %d)"):format(math.floor((a - 1) / 12) + 1)
+    end
+    return s, label
 end

@@ -2001,6 +2001,13 @@ SlashCmdList.MONDHAIN = function(msg)
         local id, key = ns.GetForm()
         local page = ns.ActionBars and select(2, ns.ActionBars:CurrentPage()) or "?"
         ns.Print(("Gestalt-ID: %s  →  %s   |  Leistenseite: %s"):format(tostring(id), key, page))
+        -- Übernahme/Fahrzeug und Begleiterleiste (Quest-Mobs, Gedankenkontrolle)
+        local function yn(f) local ok, v = pcall(f); return ok and v and "ja" or "nein" end
+        local pet = _G.PetActionBar or _G.PetActionBarFrame
+        ns.Print(("Fahrzeug: %s  Sonderleiste: %s  Übernahme: %s  Bonusseite: %s  |  Begleiterleiste: Aktionen %s, sichtbar %s"):format(
+            yn(HasVehicleActionBar), yn(HasOverrideActionBar), yn(function() return SecureCmdOptionParse("[possessbar] 1") end),
+            tostring(GetBonusBarOffset and GetBonusBarOffset() or "?"),
+            yn(PetHasActionBar), pet and (pet:IsVisible() and "ja" or "nein") or "fehlt"))
     elseif msg == "wandel" then
         if ns.ActionBars then ns.ActionBars:SetWandelMode(not ns.ActionBars:IsWandelMode()) end
     elseif msg == "vorrat" then
