@@ -1046,6 +1046,8 @@ local AREAS = {
                 y = heading(p, y, "Buff-Knopf")
                 y = checkbox(p, y, "Buff-Knopf zeigen", function() return BB:IsShown() end,
                     function(v) return BB:SetShown(v) end)
+                y = checkbox(p, y, "Für 10 Spieler (im Schlachtzug Gruppe 1 und 2; aus = nur eigene 5er-Gruppe)",
+                    function() return BB:GetSize() == 10 end, function(v) return BB:SetSize(v and 10 or 5) end)
                 y = button(p, y, "Buffs verteilen …", function() BB:TogglePanel() end)
                 y = button(p, y, "Buff-Knopf in die Bildmitte holen", function() BB:Center() end)
             end

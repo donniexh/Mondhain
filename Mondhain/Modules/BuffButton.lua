@@ -14,7 +14,24 @@ ns.BuffButton = mod
 
 local ICON_DONE = "Interface\\RaidFrame\\ReadyCheck-Ready"
 local REBUFF = 30                -- Sekunden Rest, ab dann gilt der Buff als „fällig“
-local UNITS = { "player", "party1", "party2", "party3", "party4" }
+local PARTY = { "player", "party1", "party2", "party3", "party4" }
+-- Ben 13.12.: bis 10 Spieler. Größe 10 (Standard) = im Schlachtzug Gruppe 1 und 2,
+-- Größe 5 = nur die eigene Gruppe. In einer normalen Gruppe ist beides gleich.
+local function groupSize(db) return (db and db.size == 5) and 5 or 10 end
+local function currentUnits(db)
+    if not (IsInRaid and IsInRaid()) or groupSize(db) == 5 then return PARTY end
+    local out, me = {}, nil
+    for i = 1, (GetNumGroupMembers and GetNumGroupMembers() or 0) do
+        local u = "raid" .. i
+        local ok, _, _, sub = pcall(GetRaidRosterInfo, i)
+        if ok and type(sub) == "number" and sub <= 2 then
+            if UnitIsUnit(u, "player") then me = u else out[#out + 1] = u end
+        end
+    end
+    table.insert(out, 1, me or "player")
+    while #out > 10 do table.remove(out) end
+    return out
+end
 -- Auswahl im Fenster: nur, was der Char kennt
 local BUFF_CANDIDATES = {
     "Segen der Macht", "Segen der Weisheit", "Segen der Könige", "Segen des Refugiums",
@@ -72,7 +89,7 @@ end
 
 -- außer Reichweite → nicht umspringen (sonst bufft man sich selbst). Im Zweifel „nicht in Reichweite“.
 local function inRange(spell, unit)
-    if unit == "player" then return true end
+    if unit == "player" or UnitIsUnit(unit, "player") then return true end
     if UnitIsVisible and not UnitIsVisible(unit) then return false end
     local f = (C_Spell and C_Spell.IsSpellInRange) or IsSpellInRange
     if f then
@@ -119,7 +136,7 @@ local lastTarget
 local function buffTarget()
     if not db then return nil end
     local best, bestLeft
-    for _, u in ipairs(UNITS) do
+    for _, u in ipairs(currentUnits(db)) do
         if UnitExists(u) and UnitIsConnected(u) and not UnitIsDeadOrGhost(u) then
             local nm = unitName(u)
             for _, spell in ipairs(buffsFor(nm)) do
@@ -146,7 +163,7 @@ end
 
 local function dueCount()
     local n = 0
-    for _, u in ipairs(UNITS) do
+    for _, u in ipairs(currentUnits(db)) do
         if UnitExists(u) and UnitIsConnected(u) and not UnitIsDeadOrGhost(u) then
             for _, spell in ipairs(buffsFor(unitName(u))) do
                 if spell and (auraLeft(u, spell) or -1) < REBUFF and inRange(spell, u) then n = n + 1 end
@@ -300,8 +317,25 @@ local function buildPanel()
         openMenu(self, "*", function(n) db.default2 = (n ~= "none") and n or nil; f.refresh() end)
     end)
     y = y - 30
+    -- Größe umschalten: 5 (eigene Gruppe) oder 10 (Schlachtzug Gruppe 1–2)
+    local sz = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    sz:SetSize(150, 22)
+    sz:SetPoint("TOPRIGHT", -30, -8)
+    sz:SetScript("OnClick", function()
+        db.size = (groupSize(db) == 10) and 5 or 10
+        f.refresh()
+    end)
+    sz:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Für wie viele Spieler?", 1, 0.82, 0.25)
+        GameTooltip:AddLine("10: im Schlachtzug Gruppe 1 und 2", 1, 1, 1)
+        GameTooltip:AddLine("5: nur deine eigene Gruppe", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    sz:SetScript("OnLeave", GameTooltip_Hide)
+
     local rows = {}
-    for r = 1, 5 do
+    for r = 1, 10 do
         local row = {}
         row.name = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         row.name:SetPoint("TOPLEFT", 16, y - 5)
@@ -319,13 +353,13 @@ local function buildPanel()
         y = y - 26
     end
     local st = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    st:SetPoint("TOPLEFT", 16, y - 10)
+    st:SetPoint("BOTTOMLEFT", 16, 40)
     st:SetText("Verschieben: Mondhain-Bearbeitungsmodus · An/aus: Mondhain-Menü › Stärkungen")
 
     -- Taste festlegen: Knopf drücken, dann gewünschte Taste/Maustaste
     local kb = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
     kb:SetSize(220, 22)
-    kb:SetPoint("TOPLEFT", 16, y - 32)
+    kb:SetPoint("BOTTOMLEFT", 16, 8)
     local kt = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     kt:SetPoint("LEFT", kb, "RIGHT", 8, 0)
     kt:SetText("Rechtsklick: Taste löschen")
@@ -374,14 +408,19 @@ local function buildPanel()
     f.refresh = function()
         gpick:SetText(db.default or "|cff999999– kein Buff –|r")
         gpick2:SetText(db.default2 or "|cff999999– kein Buff –|r")
-        for r = 1, 5 do
-            local u = UNITS[r]
+        local size = groupSize(db)
+        sz:SetText(size == 10 and "Für 10 Spieler" or "Für 5 Spieler")
+        f:SetHeight(292 + (size - 5) * 26)
+        local units = currentUnits(db)
+        for r = 1, 10 do
+            local u = units[r]
             local row = rows[r]
-            local nm = UnitExists(u) and unitName(u) or nil
+            local nm = (r <= size and u and UnitExists(u)) and unitName(u) or nil
             if nm == "" then nm = nil end
             row.who = nm
+            row.name:SetShown(r <= size)
             if nm then
-                row.name:SetText((r == 1 and "|cffd8b26eDu|r  " or "") .. nm)
+                row.name:SetText((UnitIsUnit(u, "player") and "|cffd8b26eDu|r  " or "") .. nm)
                 local v = db.buffs[nm]
                 row.pick:SetText(v == "none" and "|cff999999– kein Buff –|r" or v or "|cff999999wie Gruppe|r")
                 local v2 = db.buffs2[nm]
@@ -481,6 +520,13 @@ function mod:Center()
     return true
 end
 function mod:TogglePanel() togglePanel() end
+function mod:GetSize() return groupSize(db) end
+function mod:SetSize(n)
+    if not db then return false end
+    db.size = (n == 5) and 5 or 10
+    if panel and panel:IsShown() then panel.refresh() else update(true) end
+    return true
+end
 -- nächster fälliger Buff als Makro (die Multibox-Taste 4 nutzt dieselbe Liste)
 function mod:NextMacro() return nextMacro() end
 
@@ -550,5 +596,5 @@ ns.RegisterEvent("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
     end
 end)
 ns.RegisterEvent("UNIT_AURA", function(_, unit)
-    if unit == "player" or (unit and unit:find("^party%d")) then update() end
+    if unit == "player" or (unit and (unit:find("^party%d") or unit:find("^raid%d"))) then update() end
 end)

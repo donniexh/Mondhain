@@ -26,6 +26,9 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
+## Paket v1.62 (Mondhain 0.70.2) – in Arbeit
+- Buff-Knopf für bis zu 10 Spieler: im Schlachtzug kümmert er sich um Gruppe 1 und 2, das Fenster „Buffs verteilen“ hat 10 Zeilen. Umschaltbar oben rechts im Fenster oder im Menü › Stärkungen („Für 10 Spieler“); aus = nur die eigene 5er-Gruppe. In einer normalen Gruppe ändert sich nichts (Ben 13.12.)
+
 ## Paket v1.61 (Mondhain 0.70.1, How to Quest 0.14.2)
 - Aktionsleiste 1 blättert jetzt um, wenn du einen Mob übernimmst (Quest-Mob, Gedankenkontrolle) oder in einem Fahrzeug sitzt – dessen Fähigkeiten liegen dann auf Leiste 1 und ihren Tasten; danach zurück auf die normale Gestaltseite. Vorher blieb die Leiste stehen und die Quest war nicht spielbar. `/mh form` zeigt zusätzlich Übernahme/Fahrzeug und ob die Begleiterleiste Aktionen hat und sichtbar ist (Ben 12.12.)
 - How to Quest: Questgegenstände mit Apostroph im Namen („Thomas' Ring“) werden ihrer Quest wieder zugeordnet, nicht mehr als „kann weg“ angeboten (Ben 10.12.)
