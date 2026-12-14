@@ -26,7 +26,8 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
-## Paket v1.62 (Mondhain 0.70.15) – in Arbeit
+## Paket v1.62 (Mondhain 0.70.16) – in Arbeit
+- Wächter: im Schlachtfeld dauerhaft „Dornen/Mal fehlt“, obwohl gebufft – die Buff-Liste ist dort unvollständig. Im Schlachtfeld wird aus der Liste kein „fehlt“ mehr geschlossen; gewarnt wird nur, wenn das Spiel das Ende meldet oder die Zeit des eigenen Buffs abläuft (Ben 14.12.)
 - Zielfenster: Maus über einen Buff/Debuff zeigt wieder den Tooltip (Ben 14.12.)
 - Wächter: Dornen/Mal galten im Schlachtfeld nach 15 s als abgelaufen – aus dem Kampflog wurde eine geratene Dauer angenommen, wenn das Spiel den Buff nicht lesen lässt. Bei Buffs wird jetzt nichts mehr geraten; „weg“ gilt nur, wenn das Spiel es meldet. Neu: `/mh wächter warum` zeigt je Buff in einem Fenster, was jeder Weg sagt (Ben 14.12.)
 - Wächter: meldete Dornen/Mal der Wildnis als fehlend, obwohl sie drauf waren (Schlachtfeld, auch außerhalb des Kampfes) – „gar nichts lesbar“ wurde als „kein Buff da“ gewertet. Jetzt wird über dieselben Plätze gelesen wie bei den Rahmen; ist nichts lesbar, fragt der Wächter gezielt nach Name/Zauber-ID (Ben 14.12.)

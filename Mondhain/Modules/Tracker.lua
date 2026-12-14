@@ -477,6 +477,12 @@ local function update()
     local careful = mod.restrictedAt and now - mod.restrictedAt < 3
     local me = (not early) and readAuras("player", "HELPFUL") or nil
     if me and next(me) == nil and careful then me = nil end
+    -- Ben 14.12.: im Schlachtfeld liefert die Liste nur einen Teil der Buffs (Dornen/Mal
+    -- fehlten darin, obwohl drauf) → dort nie aus der Liste „fehlt“ schließen, sondern
+    -- gezielt fragen; „fehlt“ nur, wenn das Spiel das Ende meldet oder die Uhr abläuft
+    local inst, itype = IsInInstance()
+    local pvp = inst and (itype == "pvp" or itype == "arena")
+    if pvp then me = nil end
     local tk = targetKey()
     local tgt = tk and readAuras("target", "HARMFUL|PLAYER") or nil
     for _, t in ipairs(db.list) do
@@ -515,7 +521,7 @@ local function update()
                 end
                 if h then
                     st.seen = true
-                    st.present = true
+                    st.present, st.byTimer = true, nil
                     st.expires = (h.exp and h.exp > 0) and h.exp or 0
                     st.dur = (h.dur and h.dur > 0) and h.dur or st.dur
                     if h.icon and t.custom then db.icons[t.id] = h.icon; t.icon = h.icon end
@@ -523,8 +529,10 @@ local function update()
                     -- Procs/„aktiv zeigen“: sicher weg → Symbol aus (Buff-fehlt-Warnungen
                     -- bleiben vorsichtig, damit im Kampf kein Fehlalarm kommt)
                     st.present, st.expires = false, nil
+                elseif pvp and t.kind == "buff" and st.present == false and not st.byTimer and not (sg and sg.on == false) then
+                    st.present = nil   -- unbekannt: keine Warnung
                 elseif st.present and st.expires and st.expires > 0 and st.expires <= now then
-                    st.present = false
+                    st.present, st.byTimer = false, true
                 end
             end
         elseif t.kind == "debuff" then
