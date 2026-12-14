@@ -576,9 +576,15 @@ ns.RegisterEvent("PLAYER_REGEN_ENABLED", function()
     if bindPending then applyKey() end
     update(true)
 end)
+local rosterPending = false
 ns.RegisterEvent("GROUP_ROSTER_UPDATE", function()
-    if panel and panel:IsShown() then panel.refresh() end
-    update(true)
+    if rosterPending then return end
+    rosterPending = true
+    C_Timer.After(0.5, function()
+        rosterPending = false
+        if panel and panel:IsShown() then panel.refresh() end
+        update(true)
+    end)
 end)
 -- gerade gewirkt → dieses Ziel kurz auslassen, bis die Aura da ist
 ns.RegisterEvent("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
@@ -595,6 +601,20 @@ ns.RegisterEvent("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
         if MondhainMultiboxRefresh then pcall(MondhainMultiboxRefresh) end
     end
 end)
+-- Ben 14.12.: im Schlachtfeld (40 Leute) kommen hunderte Auren-Ereignisse pro
+-- Sekunde – nicht jedes Mal neu rechnen, sondern höchstens alle 0,5 s
+local soonPending, soonForce = false, false
+local function soon(force)
+    if force then soonForce = true end
+    if soonPending then return end
+    soonPending = true
+    C_Timer.After(0.5, function()
+        soonPending = false
+        local f = soonForce
+        soonForce = false
+        update(f)
+    end)
+end
 ns.RegisterEvent("UNIT_AURA", function(_, unit)
-    if unit == "player" or (unit and (unit:find("^party%d") or unit:find("^raid%d"))) then update() end
+    if unit == "player" or (unit and (unit:find("^party%d") or unit:find("^raid%d"))) then soon() end
 end)

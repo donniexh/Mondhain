@@ -804,7 +804,13 @@ end
 local function updateAuras(f)
     local a, u = f.auras, f.unit
     if a and u == "target" and targetContainer(f) then
-        ns.GroupAuras.SetTargetUnit(f.acTarget, UnitExists(u) and u or nil)
+        -- Ben 14.12. (Ruckeln): der Container aktualisiert sich selbst – neu setzen
+        -- nur beim Zielwechsel, nicht bei jeder Auren-Änderung
+        local has = UnitExists(u) and true or false
+        if f.acDirty or f.acHas ~= has then
+            f.acDirty, f.acHas = false, has
+            ns.GroupAuras.SetTargetUnit(f.acTarget, has and u or nil)
+        end
         if blizzStats then blizzStats.container = true end
         return
     end
@@ -1372,6 +1378,7 @@ function mod:OnEnable()
         for _, f in pairs(frames) do updateAll(f) end
     end)
     ns.RegisterEvent("PLAYER_TARGET_CHANGED", function()
+        if frames.target then frames.target.acDirty = true end
         refresh("target"); refresh("targettarget")
         if frames.player then updateCombo(frames.player) end
         mod:RequestTargetAuras()
