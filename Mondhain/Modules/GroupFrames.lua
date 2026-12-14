@@ -421,18 +421,36 @@ function mod.Missing(b, u)
             local alive = u and UnitExists(u) and safeBool(UnitIsConnected, u) ~= false
                 and not safeBool(UnitIsDeadOrGhost, u)
             local has = b.miss[key]
+            -- Ben 14.12.: weit weg (z. B. im Schlachtfeld) liefert das Spiel keine Auren –
+            -- dann nicht „fehlt“ melden, letzter Stand bleibt
+            local far = u and UnitIsVisible and safeBool(UnitIsVisible, u) == false
             if not known or not alive then
                 has = true
+            elseif far then
+                -- nichts tun
             elseif not careful then
                 local ids = { [d.id] = true }
                 for _, x in ipairs(d.inc or {}) do ids[x] = true end
+                -- Ben 14.12.: auch nach Namen – fremde Druiden wirken teils andere IDs/Ränge
+                local names = {}
+                for _, nm in ipairs(familyNames(d)) do names[nm] = true end
                 local found, unknown, count = false, false, 0
                 ns.ForEachAura(u, "HELPFUL", function(data)
                     count = count + 1
-                    local id = data.spellId
-                    if id == nil or isSecret(id) then unknown = true
-                    elseif ids[id] then found = true end
+                    local id, nm = data.spellId, data.name
+                    if id ~= nil and not isSecret(id) and ids[id] then found = true
+                    elseif nm ~= nil and not isSecret(nm) and names[nm] then found = true
+                    elseif id == nil or isSecret(id) then unknown = true end
                 end)
+                if not found then
+                    local byName = C_UnitAuras and C_UnitAuras.GetAuraDataBySpellName
+                    if byName then
+                        for nm in pairs(names) do
+                            local ok, data = pcall(byName, u, nm, "HELPFUL")
+                            if ok and data then found = true break end
+                        end
+                    end
+                end
                 if found then has = true
                 elseif not unknown then has = false end    -- unbekannt: letzter Stand bleibt
             else
