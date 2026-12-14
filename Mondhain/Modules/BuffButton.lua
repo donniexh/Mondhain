@@ -588,7 +588,7 @@ ns.RegisterEvent("GROUP_ROSTER_UPDATE", function()
     end)
 end)
 -- gerade gewirkt → dieses Ziel kurz auslassen, bis die Aura da ist
-ns.RegisterEvent("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
+ns.RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player", function(_, unit, _, spellID)
     if unit ~= "player" or not lastTarget or not spellID then return end
     local n
     if C_Spell and C_Spell.GetSpellName then

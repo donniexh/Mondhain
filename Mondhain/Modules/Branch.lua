@@ -3582,18 +3582,18 @@ function mod:OnEnable()
             local kind, _, _, startMS, endMS = castInfo()
             if kind and not ns.isSecret(startMS) then cast.startMS, cast.endMS = startMS, endMS end
         end
-        ns.RegisterEvent("UNIT_SPELLCAST_START", onStart)
-        ns.RegisterEvent("UNIT_SPELLCAST_CHANNEL_START", onStart)
-        ns.RegisterEvent("UNIT_SPELLCAST_STOP", onStop)
-        ns.RegisterEvent("UNIT_SPELLCAST_CHANNEL_STOP", onStop)
-        ns.RegisterEvent("UNIT_SPELLCAST_INTERRUPTED", onFail)
-        ns.RegisterEvent("UNIT_SPELLCAST_FAILED", function(_, unit, castGUID)
+        ns.RegisterUnitEvent("UNIT_SPELLCAST_START", "player", onStart)
+        ns.RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_START", "player", onStart)
+        ns.RegisterUnitEvent("UNIT_SPELLCAST_STOP", "player", onStop)
+        ns.RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_STOP", "player", onStop)
+        ns.RegisterUnitEvent("UNIT_SPELLCAST_INTERRUPTED", "player", onFail)
+        ns.RegisterUnitEvent("UNIT_SPELLCAST_FAILED", "player", function(_, unit, castGUID)
             if unit == "player" and cast.state == "run" and not UnitCastingInfo("player") and not UnitChannelInfo("player") then
                 endCast(true)
             end
         end)
-        ns.RegisterEvent("UNIT_SPELLCAST_DELAYED", onDelay)
-        ns.RegisterEvent("UNIT_SPELLCAST_CHANNEL_UPDATE", onDelay)
+        ns.RegisterUnitEvent("UNIT_SPELLCAST_DELAYED", "player", onDelay)
+        ns.RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_UPDATE", "player", onDelay)
         C_Timer.After(1.6, function() blizzCastAlpha(0) end)
     end
     ns.RegisterEvent("PLAYER_REGEN_DISABLED", function() moonCombat(true) end)

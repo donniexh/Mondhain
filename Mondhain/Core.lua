@@ -1567,6 +1567,26 @@ events:SetScript("OnEvent", function(_, event, ...)
     end
 end)
 
+-- Ben 14.12. („Mondhain fühlt sich schwer an“): Ereignisse nur für bestimmte
+-- Einheiten – das Spiel filtert selbst (wie ElvUI/oUF), Namensplaketten und
+-- fremde Raidmitglieder kommen gar nicht erst in Lua an. Höchstens 2 Einheiten.
+function ns.RegisterUnitEvent(event, unit1, unit2, func)
+    if type(unit2) == "function" then func, unit2 = unit2, nil end
+    local f = CreateFrame("Frame")
+    if unit2 then f:RegisterUnitEvent(event, unit1, unit2) else f:RegisterUnitEvent(event, unit1) end
+    local label = "Ereignis " .. event .. " (" .. unit1 .. ")"
+    f:SetScript("OnEvent", function(_, e, ...)
+        local s, m0 = ns.profOn and dps(), ns.profOn and collectgarbage("count")
+        local ok, err = pcall(func, e, ...)
+        if s then profAdd(label, dps() - s, collectgarbage("count") - m0) end
+        if not ok then
+            local h = geterrorhandler and geterrorhandler()
+            if h then C_Timer.After(0, function() h(err) end) end
+        end
+    end)
+    return f
+end
+
 ---------------------------------------------------------------------------
 -- Je Charakter (Ben 30.11.): Wächter, Vorratsleiste, Mouseover-Plätze und das
 -- Gewand gehören zum Charakter. Ein neuer Charakter startet leer mit

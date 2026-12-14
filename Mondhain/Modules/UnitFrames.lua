@@ -1398,13 +1398,13 @@ function mod:OnEnable()
         if useBlizzAuras() and UnitExists("target") then mod:RequestTargetAuras() end
     end))
     ns.RegisterEvent("PLAYER_FOCUS_CHANGED", function() refresh("focus") end)
-    ns.RegisterEvent("UNIT_PET", function(_, u) if u == "player" then refresh("pet") end end)
+    ns.RegisterUnitEvent("UNIT_PET", "player", function(_, u) if u == "player" then refresh("pet") end end)
     ns.RegisterEvent("GROUP_ROSTER_UPDATE", function() if frames.player then pcall(mod.SoloDispel, frames.player) end end)
-    ns.RegisterEvent("UNIT_TARGET", function(_, u) if u == "target" then refresh("targettarget") end end)
-    ns.RegisterEvent("UNIT_POWER_FREQUENT", function(_, u, kind)
+    ns.RegisterUnitEvent("UNIT_TARGET", "target", function(_, u) if u == "target" then refresh("targettarget") end end)
+    ns.RegisterUnitEvent("UNIT_POWER_FREQUENT", "player", function(_, u, kind)
         if u == "player" and frames.player and (kind == "COMBO_POINTS" or kind == "ENERGY") then updateCombo(frames.player) end
     end)
-    ns.RegisterEvent("UNIT_COMBO_POINTS", function() if frames.player then updateCombo(frames.player) end end)
+    ns.RegisterUnitEvent("UNIT_COMBO_POINTS", "player", function() if frames.player then updateCombo(frames.player) end end)
     ns.RegisterEvent("UPDATE_SHAPESHIFT_FORM", function() if frames.player then updateAll(frames.player) end end)
     -- PvP an/aus (eigenes Flag; bei anderen kommt UNIT_FACTION)
     local function pvpAll() for _, f in pairs(frames) do if (f.pvp or f.levelBadge) and f:IsVisible() then updatePvP(f) end end end

@@ -372,9 +372,11 @@ local function entriesForID(id)
     end
     return out
 end
+local playerGUID   -- Ben 14.12.: einmal merken statt bei jedem Kampflog-Eintrag fragen
 local function onCLEU()
     local _, sub, _, _, _, _, _, dst, _, _, _, spellID = CombatLogGetCurrentEventInfo()
-    if isSecret(dst) or dst ~= UnitGUID("player") then return end
+    playerGUID = playerGUID or UnitGUID("player")
+    if isSecret(dst) or dst ~= playerGUID then return end
     if sub ~= "SPELL_AURA_APPLIED" and sub ~= "SPELL_AURA_REFRESH" and sub ~= "SPELL_AURA_REMOVED" then return end
     for _, t in ipairs(entriesForID(spellID) or {}) do note(t, sub ~= "SPELL_AURA_REMOVED", "Kampflog") end
 end

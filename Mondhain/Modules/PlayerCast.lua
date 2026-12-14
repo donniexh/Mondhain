@@ -137,17 +137,17 @@ function mod:OnEnable()
     local function onStart(_, unit) if unit == "player" then start() end end
     local function onStop(_, unit) if unit == "player" then stop(false) end end
     local function onFail(_, unit) if unit == "player" then stop(true) end end
-    ns.RegisterEvent("UNIT_SPELLCAST_START", onStart)
-    ns.RegisterEvent("UNIT_SPELLCAST_CHANNEL_START", onStart)
-    ns.RegisterEvent("UNIT_SPELLCAST_STOP", onStop)
-    ns.RegisterEvent("UNIT_SPELLCAST_CHANNEL_STOP", onStop)
-    ns.RegisterEvent("UNIT_SPELLCAST_INTERRUPTED", onFail)
-    ns.RegisterEvent("UNIT_SPELLCAST_DELAYED", function(_, unit)
+    ns.RegisterUnitEvent("UNIT_SPELLCAST_START", "player", onStart)
+    ns.RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_START", "player", onStart)
+    ns.RegisterUnitEvent("UNIT_SPELLCAST_STOP", "player", onStop)
+    ns.RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_STOP", "player", onStop)
+    ns.RegisterUnitEvent("UNIT_SPELLCAST_INTERRUPTED", "player", onFail)
+    ns.RegisterUnitEvent("UNIT_SPELLCAST_DELAYED", "player", function(_, unit)
         if unit ~= "player" or not cast.startMS then return end
         local _, _, _, st, en = info()
         if st and not ns.isSecret(st) then cast.startMS, cast.endMS = st, en end
     end)
-    ns.RegisterEvent("UNIT_SPELLCAST_CHANNEL_UPDATE", function(_, unit)
+    ns.RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_UPDATE", "player", function(_, unit)
         if unit ~= "player" or not cast.startMS then return end
         local _, _, _, st, en = info()
         if st and not ns.isSecret(st) then cast.startMS, cast.endMS = st, en end

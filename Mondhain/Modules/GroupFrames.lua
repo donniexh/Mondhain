@@ -1091,11 +1091,15 @@ function mod:OnEnable()
         UNIT_POWER_UPDATE = updatePower, UNIT_MAXPOWER = updatePower, UNIT_DISPLAYPOWER = updatePower,
         UNIT_AURA = updateAuras, UNIT_NAME_UPDATE = updateAll,
     }
-    for e in pairs(handlers) do ev:RegisterEvent(e) end
+    -- Ben 14.12. („fühlt sich schwer an“): wie ElvUI/oUF meldet sich jede Einheit
+    -- einzeln beim Spiel an (RegisterUnitEvent). Ereignisse von Namensplaketten und
+    -- Einheiten ohne Rahmen erreichen Lua gar nicht mehr.
+    local listeners = {}
     -- Ben 14.12.: Leistung. Im Schlachtfeld kamen Ereignisse aller 40 Spieler und
     -- Namensplaketten; jedes lief über alle Rahmen, Auren sofort neu → Ruckeln.
     -- Jetzt: nur Einheiten mit eigenem Rahmen, Auren gesammelt alle 0,2 s.
     local owned, auraDirty = {}, {}
+    local onEvent   -- unten
     local function rebuildOwned()
         wipe(owned)
         for _, b in ipairs(buttons) do
@@ -1105,10 +1109,24 @@ function mod:OnEnable()
                 l[#l + 1] = b
             end
         end
+        for u in pairs(owned) do
+            local L = listeners[u]
+            if not L then
+                L = CreateFrame("Frame")
+                L:SetScript("OnEvent", function(_, e, unit, info) onEvent(nil, e, unit or u, info) end)
+                listeners[u] = L
+            end
+            if not L.on then
+                for e in pairs(handlers) do pcall(L.RegisterUnitEvent, L, e, u) end
+                L.on = true
+            end
+        end
+        for u, L in pairs(listeners) do
+            if L.on and not owned[u] then L:UnregisterAllEvents(); L.on = nil end
+        end
     end
     mod.RebuildOwned = rebuildOwned
-    rebuildOwned()
-    ev:SetScript("OnEvent", ns.Timed("GroupFrames OnEvent Z.1094", function(_, e, u, info)
+    onEvent = ns.Timed("GroupFrames OnEvent Z.1094", function(_, e, u, info)
         local l = owned[u]
         if not l then return end
         if e == "UNIT_AURA" then
@@ -1120,7 +1138,8 @@ function mod:OnEnable()
         for _, b in ipairs(l) do
             if b.unit == u and b:IsVisible() then h(b) end
         end
-    end))
+    end)
+    rebuildOwned()
     -- Ben 29.11.: Buffs kamen gefühlt zu spät – regelmäßig nachsehen
     -- (Einheiten-Zuordnung frisch halten, falls sich party1/party2 verschoben haben).
     -- Im Schlachtzug reihum nur ein paar Rahmen pro Durchgang.
@@ -1144,7 +1163,8 @@ function mod:OnEnable()
             local b = buttons[rr]
             if b and b:IsVisible() then
                 local u = b:GetAttribute("unit")
-                if u ~= b.unit then changed = true; pcall(updateAll, b) else pcall(updateAuras, b) end
+                if u ~= b.unit then changed = true; pcall(updateAll, b)
+                elseif n <= 8 then pcall(updateAuras, b) end
             end
         end
         if changed then rebuildOwned() end
