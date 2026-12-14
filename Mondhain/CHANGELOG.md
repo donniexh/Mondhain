@@ -26,7 +26,8 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
-## Paket v1.62 (Mondhain 0.70.8) – in Arbeit
+## Paket v1.62 (Mondhain 0.70.9) – in Arbeit
+- Zielfenster: jeder Aktualisierungsschritt (Farbe, Leben, Kraft, Bild, Stufe, Auren …) ist jetzt einzeln abgesichert – bricht einer an gesperrten Werten ab, kommen die Buffs trotzdem (Ben 14.12.)
 - Zielfenster im Schlachtfeld: Gegner hatten keine Klassenfarbe und nur einen Totenkopf als Bild. Ist die Klasse gesperrt, färbt jetzt das Spiel selbst den Balken; als Bild steht im Schlachtfeld/Arena bei Spielern das Klassensymbol. Gegner ohne lesbare Reaktion werden rot statt grün (Ben 14.12.)
 - Schlachtfeld-Spam, dritter Anlauf: im Schlachtfeld ist der Meldungstext oft gesperrt und nicht lesbar – solche Systemmeldungen kommen dort jetzt höchstens einmal alle 10 s. Zusätzlich fängt Mondhain die Meldung direkt am Chatfenster ab, falls sie am Filter vorbeiläuft. `/mh bgfilter` zeigt das Ergebnis in einem eigenen Fenster statt im Chat (Ben 14.12.)
 - Schlachtfeld/Arena: dort keine „Mal der Wildnis fehlt“-Symbole mehr (fremde Buffs sind dort gesperrt). Neu: `/mh fehlt` (mit Ziel) zeigt, warum ein Buff als fehlend gilt (Ben 14.12.)

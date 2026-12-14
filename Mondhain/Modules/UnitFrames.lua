@@ -881,15 +881,17 @@ local function updateAll(f)
     local u = f.unit
     if not UnitExists(u) then return end
     pcall(f.name.SetText, f.name, UnitName(u))
-    paintHealth(f, u)
-    updateHealth(f)
-    updatePower(f)
+    -- Ben 14.12.: jeder Schritt einzeln abgesichert – bricht einer ab (z. B. an
+    -- gesperrten Werten im Schlachtfeld), laufen Auren & Co. trotzdem weiter
+    pcall(paintHealth, f, u)
+    pcall(updateHealth, f)
+    pcall(updatePower, f)
     if f.portrait then pcall(paintPortrait, f, u) end
-    updateLevel(f)
-    updateDragon(f)
-    updatePvP(f)
-    if f.auras then updateAuras(f) end
-    if f.combo then updateCombo(f) end
+    pcall(updateLevel, f)
+    pcall(updateDragon, f)
+    pcall(updatePvP, f)
+    if f.auras then pcall(updateAuras, f) end
+    if f.combo then pcall(updateCombo, f) end
 end
 
 local UNIT_EVENTS = {
