@@ -255,7 +255,9 @@ local SECRET_GAP = 10
 local lastSecretAt, lastSecretFrame
 local function inPvP()
     local _, t = IsInInstance()
-    return t == "pvp" or t == "arena"
+    if t == "pvp" or t == "arena" then return true end
+    local ok, bg = pcall(function() return C_PvP and C_PvP.IsBattleground and C_PvP.IsBattleground() end)
+    return ok and bg == true
 end
 local function isBGSpam(msg)
     for _, p in ipairs(BG_SPAM) do if msg:find(p) then return true end end
@@ -322,10 +324,39 @@ hookAll()
 ns.RegisterEvent("PLAYER_LOGIN", hookAll)
 ns.RegisterEvent("UPDATE_CHAT_WINDOWS", hookAll)
 
+-- Ben 14.12., vierter Anlauf: im Schlachtfeld kommt der Filter nicht an den Text.
+-- Darum dort den Chatfenstern die Systemmeldungen ganz abnehmen (nur das Ereignis
+-- am Fenster, nichts wird in den Chat-Einstellungen gespeichert) und beim
+-- Verlassen wieder anschalten. Ehre, Beute, Gilde usw. sind eigene Meldungen
+-- und bleiben. Aus mit ns.db.chat.bgSystem = true.
+local bgMuted = {}
+bgStat.muted = 0
+local function bgMute()
+    local want = inPvP() and not (ns.db and ns.db.chat and ns.db.chat.bgSystem)
+    for i = 1, (NUM_CHAT_WINDOWS or 10) do
+        local cf = _G["ChatFrame" .. i]
+        if cf and cf.IsEventRegistered then
+            if want and not bgMuted[cf] and cf:IsEventRegistered("CHAT_MSG_SYSTEM") then
+                cf:UnregisterEvent("CHAT_MSG_SYSTEM")
+                bgMuted[cf] = true
+            elseif not want and bgMuted[cf] then
+                cf:RegisterEvent("CHAT_MSG_SYSTEM")
+                bgMuted[cf] = nil
+            end
+        end
+    end
+    local n = 0
+    for _ in pairs(bgMuted) do n = n + 1 end
+    bgStat.muted = n
+end
+ns.RegisterEvent("PLAYER_ENTERING_WORLD", function() pcall(bgMute) end)
+ns.RegisterEvent("ZONE_CHANGED_NEW_AREA", function() pcall(bgMute) end)
+ns.RegisterEvent("UPDATE_CHAT_WINDOWS", function() pcall(bgMute) end)
+
 -- /mh bgfilter: in einem eigenen Fenster (im Chat frisst es der Spam)
 function ns.BGFilterDiag()
-    local text = ("BG-Filter (%s)\nim Schlachtfeld: %s\nFilter-Aufrufe: %d, davon gesperrt (geheim): %d\nam Chatfenster abgefangen: %d\ngezeigt: %d · geschluckt: %d\nzuletzt lesbar: %s"):format(
-        table.concat(bgStat.reg, ", "), tostring(inPvP()), bgStat.calls, bgStat.secret, bgStat.frame,
+    local text = ("BG-Filter (%s)\nim Schlachtfeld: %s · Systemmeldungen abgeschaltet in %d Chatfenstern\nFilter-Aufrufe: %d, davon gesperrt (geheim): %d\nam Chatfenster abgefangen: %d\ngezeigt: %d · geschluckt: %d\nzuletzt lesbar: %s"):format(
+        table.concat(bgStat.reg, ", "), tostring(inPvP()), bgStat.muted or 0, bgStat.calls, bgStat.secret, bgStat.frame,
         bgStat.shown, bgStat.blocked, bgStat.last or "nichts")
     local f = _G.MondhainBGDiag
     if not f then
