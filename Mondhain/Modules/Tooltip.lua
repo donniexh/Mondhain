@@ -152,25 +152,25 @@ local function hookIDs()
     -- ältere Schnittstelle
     local function auraHook(method, getter)
         if not GameTooltip[method] then return end
-        hooksecurefunc(GameTooltip, method, function(tt, ...)
+        hooksecurefunc(GameTooltip, method, ns.Timed("Tooltip Hook GameTooltip, method Z.155", function(tt, ...)
             local ok, id = pcall(getter, ...)
             if ok then pcall(addID, tt, "Zauber-ID", id) end
-        end)
+        end))
     end
     auraHook("SetUnitAura", function(u, i, f) return select(10, UnitAura(u, i, f)) end)
     auraHook("SetUnitBuff", function(u, i, f) return select(10, UnitBuff(u, i, f)) end)
     auraHook("SetUnitDebuff", function(u, i, f) return select(10, UnitDebuff(u, i, f)) end)
-    GameTooltip:HookScript("OnTooltipSetSpell", function(tt)
+    GameTooltip:HookScript("OnTooltipSetSpell", ns.Timed("Tooltip Hook OnTooltipSetSpell Z.163", function(tt)
         local _, id = tt:GetSpell()
         pcall(addID, tt, "Zauber-ID", id)
-    end)
-    GameTooltip:HookScript("OnTooltipSetItem", function(tt)
+    end))
+    GameTooltip:HookScript("OnTooltipSetItem", ns.Timed("Tooltip Hook OnTooltipSetItem Z.167", function(tt)
         local _, link = tt:GetItem()
         local id = link and tonumber(link:match("item:(%d+)"))
         tt.mhPriceDone = nil
         pcall(addSellPrice, tt, id)
         pcall(addID, tt, "Item-ID", id)
-    end)
+    end))
 end
 
 ---------------------------------------------------------------------------
@@ -182,17 +182,17 @@ function mod:OnEnable()
     pcall(hookIDs)
     if db.enabled then
         buildAnchor()
-        hooksecurefunc("GameTooltip_SetDefaultAnchor", function(tt)
+        hooksecurefunc("GameTooltip_SetDefaultAnchor", ns.Timed("Tooltip Hook GameTooltip_SetDefaultAnchor Z.185", function(tt)
             pcall(placeTooltip, tt)
-        end)
+        end))
     end
     if db.skin then
         skinAll()
         -- Blizzard setzt den Rahmen bei manchen Inhalten neu → wieder verstecken
         if SharedTooltip_SetBackdropStyle then
-            hooksecurefunc("SharedTooltip_SetBackdropStyle", function(tt)
+            hooksecurefunc("SharedTooltip_SetBackdropStyle", ns.Timed("Tooltip Hook SharedTooltip_SetBackdropStyle Z.193", function(tt)
                 if tt and tt.mondhainSkin then hideBlizzBorder(tt) end
-            end)
+            end))
         end
         -- spät geladene Tooltips (Blizzard-Addons) nachziehen
         C_Timer.After(2, skinAll)

@@ -138,7 +138,7 @@ local function build()
     btn:SetAttribute("macrotext1", "/sit")
     -- Rechtsklick: Knopf für dieses Feuer wegklicken
     btn:SetAttribute("type2", "mhnone")
-    btn:HookScript("OnClick", function(_, mouse)
+    btn:HookScript("OnClick", ns.Timed("CampSit Hook OnClick Z.141", function(_, mouse)
         if mouse == "RightButton" and not InCombatLockdown() then
             mod.dismissed, mod.dismissedAt = true, GetTime()
             note("weggeklickt")
@@ -149,7 +149,7 @@ local function build()
             local tell = rawget(_G, "LagerfeuerGeschichten_Erzaehlen")
             if type(tell) == "function" then pcall(tell) end
         end
-    end)
+    end))
     if ns.SkinButton then
         ns.SkinButton(btn, 52)
     end
@@ -185,11 +185,11 @@ local function build()
         GameTooltip:Show()
     end)
     btn:SetScript("OnLeave", GameTooltip_Hide)
-    btn:HookScript("OnShow", function(self)
+    btn:HookScript("OnShow", ns.Timed("CampSit Hook OnShow Z.188", function(self)
         if self.mine then self.mine = nil return end
         note("von außen eingeblendet → wieder aus")
         if not InCombatLockdown() then self:Hide() end
-    end)
+    end))
     btn:Hide()
     if db.scale then btn:SetScale(db.scale) end
     -- Umschalt + Ziehen am Knopf geht weiterhin (schiebt den Halter)

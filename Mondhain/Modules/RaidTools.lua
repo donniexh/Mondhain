@@ -397,15 +397,15 @@ local function buildPanel()
             end
         end)
     end
-    bubble:HookScript("OnClick", function()
+    bubble:HookScript("OnClick", ns.Timed("RaidTools Hook OnClick Z.400", function()
         if InCombatLockdown() then return end
         local want = not panel:IsShown()
         panel:SetShown(want); check(want)
-    end)
-    close:HookScript("OnClick", function()
+    end))
+    close:HookScript("OnClick", ns.Timed("RaidTools Hook OnClick Z.405", function()
         if InCombatLockdown() then return end
         panel:Hide(); check(false)
-    end)
+    end))
     -- Rechtsklick auf das Fenster: einklappen (außerhalb des Kampfes)
     panel:SetScript("OnMouseUp", function(_, mouse)
         if mouse == "RightButton" and not InCombatLockdown() then panel:Hide() end

@@ -555,10 +555,10 @@ local function hookTooltipID()
             pcall(add, tt, data and data.id)
         end)
     elseif GameTooltip.HookScript then
-        GameTooltip:HookScript("OnTooltipSetItem", function(tt)
+        GameTooltip:HookScript("OnTooltipSetItem", ns.Timed("ItemBar Hook OnTooltipSetItem Z.558", function(tt)
             local _, link = tt:GetItem()
             pcall(add, tt, link and tonumber(link:match("item:(%d+)")))
-        end)
+        end))
     end
 end
 

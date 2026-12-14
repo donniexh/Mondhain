@@ -240,9 +240,9 @@ local function hideBlizzard()
         local f = _G[n]
         if f and not f.mhLevelHook then
             f.mhLevelHook = true
-            hooksecurefunc(f, "Show", function(self)
+            hooksecurefunc(f, "Show", ns.Timed("LevelUp Hook f, Show Z.243", function(self)
                 if db.hideBlizzard ~= false and mod.recent and GetTime() - mod.recent < 6 then self:Hide() end
-            end)
+            end))
         end
     end
 end

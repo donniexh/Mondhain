@@ -113,20 +113,20 @@ local function wrap(part)
         holder:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
         db.point = { "CENTER", "UIParent", "BOTTOMLEFT", x, y }
     end
-    hooksecurefunc(target, "StopMovingOrSizing", function()
+    hooksecurefunc(target, "StopMovingOrSizing", ns.Timed("BlizzardFrames Hook target, StopMovingOrSizing Z.116", function()
         if busy then return end
         if InCombatLockdown() and holder:IsProtected() then return end
         adoptPosition()
         anchor()
-    end)
+    end))
 
     hooksecurefunc(target, "SetPoint", function() if not busy then anchor() end end)
     hooksecurefunc(target, "SetParent", function() if not busy then anchor() end end)
-    target:HookScript("OnSizeChanged", function(_, nw, nh)
+    target:HookScript("OnSizeChanged", ns.Timed("BlizzardFrames Hook OnSizeChanged Z.125", function(_, nw, nh)
         if not (InCombatLockdown() and holder:IsProtected()) then
             holder:SetSize(math.max(nw or 0, minW), math.max(nh or 0, minH))
         end
-    end)
+    end))
 
     anchor()
     -- selbst verschoben → hängt nicht mehr am Mittelblock
@@ -402,19 +402,19 @@ local function hookEditMode()
     end
     hooksecurefunc(em, "SetHeight", blizzSet)
     hooksecurefunc(em, "SetSize", blizzSet)
-    em:HookScript("OnShow", function()
+    em:HookScript("OnShow", ns.Timed("BlizzardFrames Hook OnShow Z.405", function()
         emGiveUp, emResets = nil, {}
         -- Blizzard baut das Fenster beim Öffnen in mehreren Schritten → mehrmals nachziehen
         for _, d in ipairs({ 0, 0.1, 0.4, 1, 2 }) do
             C_Timer.After(d, function() fitEditMode() end)
         end
-    end)
-    em:HookScript("OnHide", function()
+    end))
+    em:HookScript("OnHide", ns.Timed("BlizzardFrames Hook OnHide Z.412", function()
         if emChanged and emBase and not (InCombatLockdown() and em:IsProtected()) then
             setEmHeight(em, emBase)
             emChanged = false
         end
-    end)
+    end))
     -- Auf-/Zuklappen der Optionen ändert nicht immer eine Größe → solange das
     -- Fenster offen ist, alle 0,3 s nachsehen
     local acc = 0

@@ -108,7 +108,7 @@ function mod:OnEnable()
     local f = CreateFrame("Frame")
     f:SetScript("OnUpdate", ns.Timed("MeterSkin OnUpdate Z.109", function(_, el)
         acc = acc + el
-        if acc < 0.5 then return end
+        if acc < 2 then return end   -- Ben 14.12.: war 0,5 s (22 KB Müll/s)
         acc = 0
         mod:Scan()
     end))

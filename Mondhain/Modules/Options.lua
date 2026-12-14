@@ -55,13 +55,13 @@ local function track(p, ...)
 end
 
 local function tooltip(owner, title, text, reload)
-    owner:HookScript("OnEnter", function(self)
+    owner:HookScript("OnEnter", ns.Timed("Options Hook OnEnter Z.58", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine(plain(title), 1, 0.82, 0)
         if text then GameTooltip:AddLine(text, 0.85, 0.85, 0.85, true) end
         if reload then GameTooltip:AddLine("Wirkt nach dem Neuladen – Balken unten.", 1, 0.55, 0.2, true) end
         GameTooltip:Show()
-    end)
+    end))
     owner:HookScript("OnLeave", GameTooltip_Hide)
 end
 
@@ -208,7 +208,7 @@ local function stepper(p, y, label, get, set, min, max, step, def, tip)
         if reload then noteReload(text) end
         eb:SetText(tostring(get() or n))
     end
-    s:SetScript("OnValueChanged", function(_, v)
+    s:SetScript("OnValueChanged", ns.Timed("Options OnValueChanged Z.211", function(_, v)
         if busy then return end
         v = snap(v)
         eb:SetText(tostring(v))
@@ -221,7 +221,7 @@ local function stepper(p, y, label, get, set, min, max, step, def, tip)
             end)
         end
         pending = v
-    end)
+    end))
     s:SetScript("OnMouseWheel", function(_, dl)
         local n = snap((tonumber(get()) or min) + dl * step * (IsShiftKeyDown() and 10 or 1))
         show(n)
@@ -1477,12 +1477,12 @@ local AREAS = {
             mod.trackerBox = eb
             if not mod.linkHooked and ChatEdit_InsertLink then
                 mod.linkHooked = true
-                hooksecurefunc("ChatEdit_InsertLink", function(link)
+                hooksecurefunc("ChatEdit_InsertLink", ns.Timed("Options Hook ChatEdit_InsertLink Z.1480", function(link)
                     if mod.trackerBox and mod.trackerBox:IsVisible() and mod.trackerBox:HasFocus() and type(link) == "string" then
                         local n = link:match("%[(.-)%]")
                         mod.trackerBox:SetText(link:find("item:") and link or (n or link))
                     end
-                end)
+                end))
             end
             local n3 = dtext("new", 0, -104); n3:SetText("Was soll es zeigen?")
             local KINDS = {
@@ -2109,12 +2109,12 @@ local function build()
     panel:SetScript("OnDragStart", panel.StartMoving)
     panel:SetScript("OnDragStop", panel.StopMovingOrSizing)
     -- passt auf jeden Bildschirm (16:9 wie Breitbild)
-    panel:HookScript("OnShow", function(self)
+    panel:HookScript("OnShow", ns.Timed("Options Hook OnShow Z.2112", function(self)
         self:Raise()
         local h = UIParent:GetHeight() or WIN_H
         self:SetScale(math.min(1, (h - 40) / WIN_H))
         if verText then verText:SetText(ns.VersionText and ns.VersionText() or "") end
-    end)
+    end))
     panel:HookScript("OnHide", function() if results then results:Hide() end end)
     tinsert(UISpecialFrames, "MondhainOptions")
 

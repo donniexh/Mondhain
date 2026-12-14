@@ -462,9 +462,9 @@ local function build()
     b:SetAttribute("macrotext", "")
     b:SetAttribute("type2", "mhnone")              -- Rechtsklick wirkt nichts, öffnet nur das Fenster
     ns.NoSelfCast(b)
-    b:HookScript("OnClick", function(_, mouse, down)
+    b:HookScript("OnClick", ns.Timed("BuffButton Hook OnClick Z.465", function(_, mouse, down)
         if mouse == "RightButton" and not down then togglePanel() end
-    end)
+    end))
     -- über einen leeren Halter verschieben (der Knopf selbst ist geschützt)
     local h = CreateFrame("Frame", "MondhainSegenHalter", UIParent)
     holder = h

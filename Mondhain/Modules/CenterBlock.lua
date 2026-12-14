@@ -365,13 +365,13 @@ local function fade()
             if t.SetIgnoreParentAlpha then t:SetIgnoreParentAlpha(false) end
             if not hooked[t] then
                 hooked[t] = true
-                hooksecurefunc(t, "SetAlpha", function(self, a)
+                hooksecurefunc(t, "SetAlpha", ns.Timed("CenterBlock Hook t, SetAlpha Z.368", function(self, a)
                     if not swingShown and a and a > 0 and not self.mhFading then
                         self.mhFading = true
                         self:SetAlpha(0)
                         self.mhFading = nil
                     end
-                end)
+                end))
             end
             t.mhFading = true
             t:SetAlpha(show and 1 or 0)

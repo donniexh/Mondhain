@@ -598,15 +598,15 @@ end
 local function hookIntent()
     if mod.hooked then return end
     mod.hooked = true
-    if UseAction then hooksecurefunc("UseAction", function(slot)
+    if UseAction then hooksecurefunc("UseAction", ns.Timed("Tracker Hook UseAction Z.601", function(slot)
         if type(slot) == "number" then noteIntent(slotSpell[slot]) end
-    end) end
-    if CastSpellByName then hooksecurefunc("CastSpellByName", function(n)
+    end)) end
+    if CastSpellByName then hooksecurefunc("CastSpellByName", ns.Timed("Tracker Hook CastSpellByName Z.604", function(n)
         if type(n) == "string" then noteIntent((n:gsub("%(.-%)", ""):gsub("^%s+", ""):gsub("%s+$", ""))) end
-    end) end
-    if CastSpellByID then hooksecurefunc("CastSpellByID", function(id)
+    end)) end
+    if CastSpellByID then hooksecurefunc("CastSpellByID", ns.Timed("Tracker Hook CastSpellByID Z.607", function(id)
         if type(id) == "number" then noteIntent(spellName(id)) end
-    end) end
+    end)) end
 end
 
 local function onSucceeded(unit, castGUID, spellID)
@@ -1176,7 +1176,7 @@ function mod:OnEnable()
     ticker:SetScript("OnUpdate", ns.Timed("Tracker OnUpdate Z.1176", function(_, el)
         acc, acc2 = acc + el, acc2 + el
         if acc >= 0.5 then acc = 0; pcall(update) end   -- Ben 14.12.: Leistung (war 0,25 / 0,05 s)
-        if acc2 >= 0.1 then
+        if acc2 >= 0.2 then   -- Ben 14.12.: Müll (war 0,1 s)
             acc2 = 0
             local ok, err = pcall(draw)
             if not ok and not mod.errShown then mod.errShown = true; ns.Print("Wächter: " .. tostring(err)) end

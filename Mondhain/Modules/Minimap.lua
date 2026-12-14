@@ -159,10 +159,10 @@ function mod:OnEnable()
     -- Knöpfe über der Karte: Verfolgung links oben, Post rechts oben
     rescueButtons(textLayer)
     C_Timer.After(1.5, function() rescueButtons(textLayer) end)
-    Minimap:HookScript("OnEnter", function()
+    Minimap:HookScript("OnEnter", ns.Timed("Minimap Hook OnEnter Z.162", function()
         zone:SetText(GetMinimapZoneText and GetMinimapZoneText() or "")
         zone:Show()
-    end)
+    end))
     Minimap:HookScript("OnLeave", function() zone:Hide() end)
 
     -- Tafeln (Inhalte folgen später):

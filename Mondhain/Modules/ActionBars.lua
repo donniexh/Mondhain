@@ -566,6 +566,15 @@ local EVENT_LIST = {
     "UPDATE_BONUS_ACTIONBAR", "UPDATE_OVERRIDE_ACTIONBAR", "UPDATE_VEHICLE_ACTIONBAR",
     "UPDATE_POSSESS_BAR", "ACTIONBAR_PAGE_CHANGED",
 }
+local abPending = {}
+local abDriver = CreateFrame("Frame")
+abDriver:Hide()
+abDriver:SetScript("OnUpdate", ns.Timed("ActionBars gesammelt", function(self)
+    self:Hide()
+    if abPending.cd then for _, b in ipairs(buttons) do updateCooldown(b) end end
+    if abPending.usable then for _, b in ipairs(buttons) do updateUsable(b) end end
+    abPending.cd, abPending.usable = nil, nil
+end))
 events:SetScript("OnEvent", ns.Timed("ActionBars OnEvent Z.569", function(_, event, arg1)
     if event == "ACTIONBAR_SLOT_CHANGED" then
         for _, b in ipairs(buttons) do
@@ -573,9 +582,10 @@ events:SetScript("OnEvent", ns.Timed("ActionBars OnEvent Z.569", function(_, eve
         end
     elseif event == "ACTIONBAR_UPDATE_COOLDOWN" or event == "SPELL_UPDATE_COOLDOWN"
         or event == "LOSS_OF_CONTROL_UPDATE" then
-        for _, b in ipairs(buttons) do updateCooldown(b) end
+        -- Ben 14.12.: kommen oft mehrfach im selben Bild → einmal gesammelt im nächsten Bild
+        abPending.cd = true; abDriver:Show()
     elseif event == "ACTIONBAR_UPDATE_USABLE" or event == "SPELL_UPDATE_USABLE" then
-        for _, b in ipairs(buttons) do updateUsable(b) end
+        abPending.usable = true; abDriver:Show()
     elseif event == "ACTIONBAR_UPDATE_STATE" then
         for _, b in ipairs(buttons) do updateChecked(b) end
     elseif event == "SPELL_UPDATE_CHARGES" or event == "BAG_UPDATE_DELAYED" then
@@ -704,15 +714,15 @@ local function createButton(def, i, header)
     -- Eine Prüftaste schaltet sich beim Drücken selbst auf „aktiv“. Schlägt der
     -- Zauber fehl (zu wenig Wut/Energie), kommt kein Ereignis, das das zurücknimmt –
     -- die orange Tönung blieb hängen. Darum nach jedem Druck den echten Stand setzen.
-    b:HookScript("OnClick", function(self)
+    b:HookScript("OnClick", ns.Timed("ActionBars Hook OnClick Z.707", function(self)
         updateChecked(self)
         updateUsable(self)
-    end)
+    end))
 
     -- Nach jedem Seitenwechsel die Anzeige auffrischen
-    b:HookScript("OnAttributeChanged", function(self, attr)
+    b:HookScript("OnAttributeChanged", ns.Timed("ActionBars Hook OnAttributeChanged Z.713", function(self, attr)
         if attr == "action" then updateAll(self) end
-    end)
+    end))
 
     -- Wandeltasten: kurzes Aufleuchten beim Gestaltwechsel (sonst unsichtbar)
     local flash = b:CreateTexture(nil, "OVERLAY", nil, 7)

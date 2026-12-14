@@ -197,10 +197,10 @@ local function hookBook()
     local pf = _G.ProfessionsFrame
     if pf and not mod.hookedPF then
         mod.hookedPF = true
-        pf:HookScript("OnShow", function()
+        pf:HookScript("OnShow", ns.Timed("SkinLog Hook OnShow Z.200", function()
             pcall(mod.Refresh, mod)
             C_Timer.After(0.2, function() pcall(mod.Refresh, mod) end)
-        end)
+        end))
         pf:HookScript("OnHide", function() if line then line:Hide(); hover:Hide() end end)
         mod.hooked = true
         if pf:IsShown() then C_Timer.After(0.2, function() pcall(mod.Refresh, mod) end) end

@@ -368,10 +368,10 @@ local function build()
     bar:SetThumbTexture(bar.thumb)
     bar:SetValueStep(1)
     bar:SetObeyStepOnDrag(true)
-    bar:SetScript("OnValueChanged", function(self, v)
+    bar:SetScript("OnValueChanged", ns.Timed("MailContacts OnValueChanged Z.371", function(self, v)
         if self.lock then return end
         scroll = math.floor(v + 0.5); mod.Refresh()
-    end)
+    end))
     win.bar = bar
     win:EnableMouseWheel(true)
     win:SetScript("OnMouseWheel", function(_, d) scroll = scroll - d; mod.Refresh() end)

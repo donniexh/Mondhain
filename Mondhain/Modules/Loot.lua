@@ -342,10 +342,10 @@ local function hookTooltips()
     else
         for _, tt in ipairs({ GameTooltip, ItemRefTooltip }) do
             if tt and tt.HookScript then
-                tt:HookScript("OnTooltipSetItem", function(self)
+                tt:HookScript("OnTooltipSetItem", ns.Timed("Loot Hook OnTooltipSetItem Z.345", function(self)
                     local _, link = self:GetItem()
                     pcall(addOrigin, self, itemID(safe(link)))
-                end)
+                end))
             end
         end
     end

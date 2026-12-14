@@ -327,11 +327,11 @@ function mod:OnEnable()
         if money and money > 0 then pending.quest = pending.quest + money end
     end)
     if RepairAllItems then
-        hooksecurefunc("RepairAllItems", function(guildBank)
+        hooksecurefunc("RepairAllItems", ns.Timed("GoldLedger Hook RepairAllItems Z.330", function(guildBank)
             pending.repairAt = now()
             if guildBank and visit then visit.guild = visit.guild + repairCost end
             C_Timer.After(0.5, noteRepairCost)
-        end)
+        end))
     end
     ns.RegisterEvent("MERCHANT_SHOW", function()
         if not visit then visit = { sold = 0, repair = 0, guild = 0, buy = 0 } end
@@ -346,12 +346,12 @@ function mod:OnEnable()
         end
     end)
     if TakeInboxMoney then
-        hooksecurefunc("TakeInboxMoney", function(index)
+        hooksecurefunc("TakeInboxMoney", ns.Timed("GoldLedger Hook TakeInboxMoney Z.349", function(index)
             local cat = "mail"
             local ok, invoiceType = pcall(GetInboxInvoiceInfo, index)
             if ok and invoiceType == "seller" then cat = "ah" end
             pending.mailCat, pending.mailAt = cat, now()
-        end)
+        end))
     end
     ns.RegisterEvent("PLAYER_MONEY", onMoney)
 end

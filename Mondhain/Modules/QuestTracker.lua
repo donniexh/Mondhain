@@ -1135,13 +1135,13 @@ local function hideBlizzardTracker()
             fr:SetParent(trackerHider)
             if not fr.mondhainHooked then
                 fr.mondhainHooked = true
-                hooksecurefunc(fr, "SetParent", function(self, parent)
+                hooksecurefunc(fr, "SetParent", ns.Timed("QuestTracker Hook fr, SetParent Z.1138", function(self, parent)
                     if parent ~= trackerHider and not self.mondhainBusy and not InCombatLockdown() then
                         self.mondhainBusy = true
                         self:SetParent(trackerHider)
                         self.mondhainBusy = false
                     end
-                end)
+                end))
             end
         end
     end
@@ -1166,9 +1166,9 @@ function mod:OnEnable()
             f:Hide()
             if not f.mhHooked then
                 f.mhHooked = true
-                hooksecurefunc(f, "Show", function(self)
+                hooksecurefunc(f, "Show", ns.Timed("QuestTracker Hook f, Show Z.1169", function(self)
                     if db.hideQuestieTracker ~= false then self:Hide() end
-                end)
+                end))
             end
         end
     end
@@ -1226,14 +1226,14 @@ function mod:OnEnable()
     searchBox:SetPoint("TOP", f, "TOP", 0, -5)
     searchBox:SetAutoFocus(false)
     if searchBox.Instructions then searchBox.Instructions:SetText("Quest suchen") end
-    searchBox:HookScript("OnTextChanged", function(self)
+    searchBox:HookScript("OnTextChanged", ns.Timed("QuestTracker Hook OnTextChanged Z.1229", function(self)
         local text = self:GetText() or ""
         if text ~= searchText then
             searchText = text
             offset = 0
             mod:Refresh()
         end
-    end)
+    end))
 
     -- Rechts: Buch-Icon → komplettes Questlog, links daneben der Zähler
     local book = CreateFrame("Button", "MondhainQuestLogButton", f, "BackdropTemplate")

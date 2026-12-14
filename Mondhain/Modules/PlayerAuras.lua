@@ -417,13 +417,13 @@ local function hideBlizzard()
             f:SetParent(hider)
             if not f.mondhainHooked then
                 f.mondhainHooked = true
-                hooksecurefunc(f, "SetParent", function(self, parent)
+                hooksecurefunc(f, "SetParent", ns.Timed("PlayerAuras Hook f, SetParent Z.420", function(self, parent)
                     if parent ~= hider and not self.mondhainBusy and not InCombatLockdown() then
                         self.mondhainBusy = true
                         self:SetParent(hider)
                         self.mondhainBusy = false
                     end
-                end)
+                end))
             end
         end
     end
@@ -735,7 +735,8 @@ local swipeDriver = CreateFrame("Frame")
 local swipeAcc = 0
 swipeDriver:SetScript("OnUpdate", ns.Timed("PlayerAuras OnUpdate Z.736", function(_, el)
     swipeAcc = swipeAcc + el
-    if not swipeDirty and swipeAcc < 1 then return end
+    -- Ben 14.12.: lief bei jeder Änderung jedes Bild (35 KB Müll/s) → höchstens 4× pro Sekunde
+    if swipeAcc < 0.25 or (not swipeDirty and swipeAcc < 1) then return end
     if not (db and db.blizzardMode) then return end
     swipeDirty, swipeAcc = false, 0
     local ok, err = pcall(applySwipes)
@@ -967,11 +968,11 @@ function mod:OnEnable()
         -- eigenes Raster: Kurzes/HoTs links, sofort bei jeder Änderung
         if BuffFrame_UpdateAllBuffAnchors then hooksecurefunc("BuffFrame_UpdateAllBuffAnchors", layoutBuffs) end
         if AuraButton_Update then
-            hooksecurefunc("AuraButton_Update", function(name, index)
+            hooksecurefunc("AuraButton_Update", ns.Timed("PlayerAuras Hook AuraButton_Update Z.970", function(name, index)
                 local b = _G[(name or "") .. (index or "")]
                 if b then styleButton(b); watchButton(b) end
                 layoutBuffs()
-            end)
+            end))
         end
         watchAll()
         C_Timer.NewTicker(1, function() watchAll(); pcall(layoutBuffs) end)

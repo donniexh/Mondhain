@@ -1194,7 +1194,7 @@ local function createFrame(unit, key, opts)
     if unit ~= "targettarget" then
         local ev = CreateFrame("Frame")
         for e in pairs(UNIT_EVENTS) do ev:RegisterUnitEvent(e, unit) end
-        ev:SetScript("OnEvent", function(_, e) if f:IsVisible() or unit == "player" then UNIT_EVENTS[e](f) end end)
+        ev:SetScript("OnEvent", ns.Timed("UnitFrames Ereignis " .. unit, function(_, e) if f:IsVisible() or unit == "player" then UNIT_EVENTS[e](f) end end))
     else
         -- Ben 10.12.: „Ziel des Ziels“ bekommt von WoW keine Lebens-Ereignisse – im Kampf
         -- blieb es auf dem alten Wert stehen. Darum regelmäßig selbst nachsehen.
@@ -1222,11 +1222,11 @@ local function createFrame(unit, key, opts)
     f.mhLabel = opts.label
     f:HookScript("OnShow", updateAll)
     -- Tooltip beim Drüberfahren (wie bei Blizzard), am Mondhain-Tooltipanker
-    f:HookScript("OnEnter", function(self)
+    f:HookScript("OnEnter", ns.Timed("UnitFrames Hook OnEnter Z.1225", function(self)
         if not UnitExists(self.unit) then return end
         GameTooltip_SetDefaultAnchor(GameTooltip, self)
         if pcall(GameTooltip.SetUnit, GameTooltip, self.unit) then GameTooltip:Show() end
-    end)
+    end))
     f:HookScript("OnLeave", function() GameTooltip:Hide() end)
     ns.MakeMovable(f, cfg, opts.label, opts.onMoved)
     frames[key] = f
@@ -1250,13 +1250,13 @@ local function hideBlizzard()
             f:SetParent(hider)
             if not f.mondhainHooked then
                 f.mondhainHooked = true
-                hooksecurefunc(f, "SetParent", function(self, parent)
+                hooksecurefunc(f, "SetParent", ns.Timed("UnitFrames Hook f, SetParent Z.1253", function(self, parent)
                     if parent ~= hider and not self.mondhainBusy and not InCombatLockdown() then
                         self.mondhainBusy = true
                         self:SetParent(hider)
                         self.mondhainBusy = false
                     end
-                end)
+                end))
             end
         end
     end

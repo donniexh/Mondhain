@@ -408,11 +408,11 @@ local function build()
     bar:SetThumbTexture(bar.thumb)
     bar:SetValueStep(1)
     bar:SetObeyStepOnDrag(true)
-    bar:SetScript("OnValueChanged", function(self, v)
+    bar:SetScript("OnValueChanged", ns.Timed("MailCollector OnValueChanged Z.411", function(self, v)
         if self.lock then return end
         scroll = math.floor(v + 0.5)
         mod.Refresh()
-    end)
+    end))
     win.bar = bar
     win:EnableMouseWheel(true)
     win:SetScript("OnMouseWheel", function(_, d) scroll = scroll - d; mod.Refresh() end)
@@ -529,10 +529,10 @@ function mod:OnEnable()
     end)
     if InboxFrame then
         InboxFrame:HookScript("OnShow", showForInbox)
-        InboxFrame:HookScript("OnHide", function()
+        InboxFrame:HookScript("OnHide", ns.Timed("MailCollector Hook OnHide Z.532", function()
             if win then win:Hide() end
             if reopen then reopen:Hide() end
-        end)
+        end))
     end
     -- Brief geöffnet/geschlossen → Platz machen
     if OpenMailFrame then

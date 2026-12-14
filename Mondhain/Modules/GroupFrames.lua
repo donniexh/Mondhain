@@ -778,18 +778,18 @@ local function style(b, big, fake)
     if ns.GroupAuras and not fake then pcall(ns.GroupAuras.Build, b, c, big, CAN) end
 
     -- Maus drüber: Tooltip wie bei Blizzard
-    b:HookScript("OnEnter", function(self)
+    b:HookScript("OnEnter", ns.Timed("GroupFrames Hook OnEnter Z.781", function(self)
         if self.unit then
             GameTooltip_SetDefaultAnchor(GameTooltip, self)
             pcall(GameTooltip.SetUnit, GameTooltip, self.unit)
         end
-    end)
+    end))
     b:HookScript("OnLeave", GameTooltip_Hide)
     if fake then return end
     ns.NoSelfCast(b)
-    b:HookScript("OnAttributeChanged", function(self, attr)
+    b:HookScript("OnAttributeChanged", ns.Timed("GroupFrames Hook OnAttributeChanged Z.790", function(self, attr)
         if attr == "unit" then updateAll(self) end
-    end)
+    end))
     b:HookScript("OnShow", updateAll)
     buttons[#buttons + 1] = b
 end
@@ -930,13 +930,13 @@ local function hideBlizzard()
             f:SetParent(hider)
             if not f.mondhainHooked then
                 f.mondhainHooked = true
-                hooksecurefunc(f, "SetParent", function(self, parent)
+                hooksecurefunc(f, "SetParent", ns.Timed("GroupFrames Hook f, SetParent Z.933", function(self, parent)
                     if parent ~= hider and not self.mondhainBusy and not InCombatLockdown() then
                         self.mondhainBusy = true
                         self:SetParent(hider)
                         self.mondhainBusy = false
                     end
-                end)
+                end))
             end
         end
     end

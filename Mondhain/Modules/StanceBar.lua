@@ -226,13 +226,13 @@ local function hideBlizzard()
             f:SetParent(hider)
             if not f.mondhainHooked then
                 f.mondhainHooked = true
-                hooksecurefunc(f, "SetParent", function(self, parent)
+                hooksecurefunc(f, "SetParent", ns.Timed("StanceBar Hook f, SetParent Z.229", function(self, parent)
                     if parent ~= hider and not self.mondhainBusy and not InCombatLockdown() then
                         self.mondhainBusy = true
                         self:SetParent(hider)
                         self.mondhainBusy = false
                     end
-                end)
+                end))
             end
         end
     end

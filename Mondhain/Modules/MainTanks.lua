@@ -130,10 +130,10 @@ function mod:OnEnable()
         RegisterStateDriver(tanks, "visibility", "[group:raid] show; hide")
         RegisterStateDriver(targets, "visibility", "[group:raid] show; hide")
         mod.tanks, mod.targets = tanks, targets
-        hooksecurefunc(grip, "SetScale", function(_, sc)
+        hooksecurefunc(grip, "SetScale", ns.Timed("MainTanks Hook grip, SetScale Z.133", function(_, sc)
             if InCombatLockdown() then return end
             tanks:SetScale(sc or 1); targets:SetScale(sc or 1)
-        end)
+        end))
         if ns.MakeMovable then ns.MakeMovable(grip, db, "Haupttanks") end
 
         -- Ziele ändern sich ohne zuverlässige Ereignisse → regelmäßig nachsehen

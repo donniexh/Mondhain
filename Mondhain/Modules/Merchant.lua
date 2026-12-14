@@ -636,7 +636,7 @@ function mod:OnEnable()
     if not db.enabled or not MerchantFrame then return end
     build()
     panel:Hide()
-    MerchantFrame:HookScript("OnShow", function()
+    MerchantFrame:HookScript("OnShow", ns.Timed("Merchant Hook OnShow Z.639", function()
         page = 1
         mod.slot, mod.set = nil, nil
         db.filter = "all" -- jeder Händler zeigt erst einmal alles
@@ -645,7 +645,7 @@ function mod:OnEnable()
         -- Daten kommen manchmal verzögert: kurz danach noch zweimal frisch lesen
         C_Timer.After(0.6, function() refresh(true) end)
         C_Timer.After(2, function() refresh(true) end)
-    end)
+    end))
     MerchantFrame:HookScript("OnHide", function() panel:Hide() end)
     if MerchantFrame_Update then hooksecurefunc("MerchantFrame_Update", updateShown) end
     ns.RegisterEvent("MERCHANT_UPDATE", function() refresh(false) end)

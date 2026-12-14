@@ -80,10 +80,10 @@ local function hook(name)
     f:HookScript("OnDragStart", function(self) mod:BeginDrag(self) end)
     f:HookScript("OnDragStop", function(self) mod:EndDrag(self, name) end)
     -- Blizzard setzt Fenster beim Öffnen neu → danach wieder an unseren Platz
-    f:HookScript("OnShow", function(self)
+    f:HookScript("OnShow", ns.Timed("Windows Hook OnShow Z.83", function(self)
         apply(self, name)
         C_Timer.After(0, function() if self:IsShown() then apply(self, name) end end)
-    end)
+    end))
     -- Kinder fangen die Maus ab (Liste, Titel) → unsichtbare Griffleiste oben
     if HANDLES[name] then
         local h = CreateFrame("Frame", nil, f)
@@ -123,11 +123,11 @@ function mod:OnEnable()
     ns.RegisterEvent("PLAYER_REGEN_ENABLED", function() hookAll() end)
     -- Blizzards Fensterverwaltung schiebt offene Fenster beim Öffnen anderer zurecht
     if UpdateUIPanelPositions then
-        hooksecurefunc("UpdateUIPanelPositions", function()
+        hooksecurefunc("UpdateUIPanelPositions", ns.Timed("Windows Hook UpdateUIPanelPositions Z.126", function()
             for name in pairs(done) do
                 local f = _G[name]
                 if f and f:IsShown() then apply(f, name) end
             end
-        end)
+        end))
     end
 end

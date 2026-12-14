@@ -56,12 +56,12 @@ local function placeBag()
         ic:SetAllPoints()
         ic:SetTexture(ICON)
         ic:SetTexCoord(0, 1, 0, 1)
-        f:HookScript("OnEnter", function(self)
+        f:HookScript("OnEnter", ns.Timed("ButtonBag Hook OnEnter Z.59", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:AddLine("Mondhain – Addons", 1, 0.82, 0)
             GameTooltip:AddLine("Klick: Liste deiner Addons", 0.8, 0.8, 0.8)
             GameTooltip:Show()
-        end)
+        end))
         f:HookScript("OnLeave", GameTooltip_Hide)
     end
 
@@ -95,9 +95,9 @@ local function stash(f)
     if stashed[f] then return end
     stashed[f] = true
     f:SetParent(hider)
-    hooksecurefunc(f, "SetParent", function(self, parent)
+    hooksecurefunc(f, "SetParent", ns.Timed("ButtonBag Hook f, SetParent Z.98", function(self, parent)
         if parent ~= hider and db.hideButtons then self:SetParent(hider) end
-    end)
+    end))
 end
 
 function mod:Collect()

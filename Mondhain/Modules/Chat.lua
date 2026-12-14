@@ -34,9 +34,9 @@ local function zero(tex)
     if not tex or tex.mondhainZero then return end
     tex.mondhainZero = true
     tex:SetAlpha(0)
-    hooksecurefunc(tex, "SetAlpha", function(self, a)
+    hooksecurefunc(tex, "SetAlpha", ns.Timed("Chat Hook tex, SetAlpha Z.37", function(self, a)
         if a and a ~= 0 then self:SetAlpha(0) end
-    end)
+    end))
 end
 
 local function stripTextures(frame)
@@ -100,9 +100,9 @@ local function anchorEditBoxes()
             eb:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", 0, 0)
             if not hookedEdit[eb] then
                 hookedEdit[eb] = true
-                hooksecurefunc(eb, "SetPoint", function()
+                hooksecurefunc(eb, "SetPoint", ns.Timed("Chat Hook eb, SetPoint Z.103", function()
                     if not busy then busy = true; anchorEditBoxes(); busy = false end
-                end)
+                end))
             end
         end
     end
@@ -447,10 +447,10 @@ function mod:OnEnable()
     for i = 1, (NUM_CHAT_WINDOWS or 10) do
         local tab = _G["ChatFrame" .. i .. "Tab"]
         if tab then
-            tab:HookScript("OnClick", function(_, btn)
+            tab:HookScript("OnClick", ns.Timed("Chat Hook OnClick Z.450", function(_, btn)
                 if btn == "RightButton" and not menuSeen then ns.OpenOptions("chat") end
                 menuSeen = false
-            end)
+            end))
         end
     end
 

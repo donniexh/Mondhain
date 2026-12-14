@@ -118,11 +118,11 @@ local function buildKnot()
     -- Ecke im Bild liegt bei etwa 7 % von links / 5 % von unten
     t:SetPoint("BOTTOMLEFT", holder, "BOTTOMLEFT", -size * 0.10, -size * 0.07)
     f:SetAllPoints(holder)
-    holder:HookScript("OnSizeChanged", function()
+    holder:HookScript("OnSizeChanged", ns.Timed("Root Hook OnSizeChanged Z.121", function()
         local s2 = holder:GetHeight() * 0.62
         t:SetSize(s2, s2)
         t:SetPoint("BOTTOMLEFT", holder, "BOTTOMLEFT", -s2 * 0.10, -s2 * 0.07)
-    end)
+    end))
 end
 
 ---------------------------------------------------------------------------
