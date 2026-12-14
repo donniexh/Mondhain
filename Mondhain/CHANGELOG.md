@@ -26,7 +26,9 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
-## Paket v1.62 (Mondhain 0.70.5) – in Arbeit
+## Paket v1.62 (Mondhain 0.70.6) – in Arbeit
+- Schlachtfeld/Arena: dort keine „Mal der Wildnis fehlt“-Symbole mehr (fremde Buffs sind dort gesperrt). Neu: `/mh fehlt` (mit Ziel) zeigt, warum ein Buff als fehlend gilt (Ben 14.12.)
+- Schlachtfeld-Chatfilter: hört jetzt auch auf Schlachtfeld-Meldungen (BG-System), erkennt die gleiche Meldung in mehreren Chatfenstern über die Zeit statt die Zeilennummer. `/mh bgfilter` zeigt, ob er läuft und was er geschluckt hat (Ben 14.12.)
 - Gruppen-/Schlachtzugsrahmen: „Mal der Wildnis fehlt“ (rotes Symbol oben links) kam auch, wenn ein anderer Druide gebufft hatte – erkannt wird der Buff jetzt auch am Namen (Mal/Gabe der Wildnis, jeder Rang). Spieler weit weg (z. B. im Schlachtfeld), deren Buffs das Spiel gar nicht liefert, werden nicht mehr als „fehlt“ markiert (Ben 14.12.)
 - Schlachtfeld: „8 Spieler sind der Schlacht beigetreten.“ und „2 Spieler haben das Schlachtfeld verlassen: …“ kamen ständig neu und schob den Chat weg – jetzt nur noch einmal, Wiederholungen werden geschluckt; ändert sich die Zahl, kommt sie wieder. Gilt in allen Chatfenstern, auch ohne Mondhain-Chatgestaltung (Ben 14.12.)
 - Buff-Knopf für bis zu 10 Spieler: im Schlachtzug kümmert er sich um Gruppe 1 und 2, das Fenster „Buffs verteilen“ hat 10 Zeilen. Umschaltbar oben rechts im Fenster oder im Menü › Stärkungen („Für 10 Spieler“); aus = nur die eigene 5er-Gruppe. In einer normalen Gruppe ändert sich nichts (Ben 13.12.)

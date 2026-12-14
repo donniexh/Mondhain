@@ -405,6 +405,43 @@ local function safeBool(fn, u)
     if not ok or isSecret(v) then return nil end
     return v
 end
+-- /mh fehlt: warum gilt ein Buff beim Ziel als fehlend? (Ben 14.12.)
+function ns.MissingDiag()
+    local u = UnitExists("target") and "target" or "player"
+    local _, list = watchList()
+    local _, itype = IsInInstance()
+    for _, d in ipairs(list or {}) do
+        if d.missing then
+            local ids = { [d.id] = true }
+            for _, x in ipairs(d.inc or {}) do ids[x] = true end
+            local names = {}
+            for _, nm in ipairs(familyNames(d)) do names[nm] = true end
+            local byId, byNm, secret, count, other = false, false, 0, 0, {}
+            ns.ForEachAura(u, "HELPFUL", function(data)
+                count = count + 1
+                local id, nm = data.spellId, data.name
+                if id == nil or isSecret(id) then secret = secret + 1 end
+                if id ~= nil and not isSecret(id) and ids[id] then byId = true end
+                if nm ~= nil and not isSecret(nm) and names[nm] then byNm = true
+                    if not (id ~= nil and not isSecret(id) and ids[id]) then other[#other + 1] = tostring(id) end
+                end
+            end)
+            local q = false
+            local byName = C_UnitAuras and C_UnitAuras.GetAuraDataBySpellName
+            for nm in pairs(names) do
+                local ok, data = byName and pcall(byName, u, nm, "HELPFUL")
+                if ok and data then q = true end
+            end
+            local keys = {}
+            for nm in pairs(names) do keys[#keys + 1] = nm end
+            ns.Print(("Fehlt-Prüfung %s auf %s: Zauber gelernt %s · sichtbar %s · Gebiet %s · Buffs %d (geheim %d) · per ID %s · per Name %s%s · Abfrage %s"):format(
+                table.concat(keys, "/"), UnitName(u) or u, tostring(IsPlayerSpell and IsPlayerSpell(d.id)),
+                tostring(safeBool(UnitIsVisible, u)), tostring(itype), count, secret, tostring(byId), tostring(byNm),
+                #other > 0 and (" (fremde ID " .. table.concat(other, ",") .. ")") or "", tostring(q)))
+        end
+    end
+end
+
 local restrictedAt
 function mod.Missing(b, u)
     local _, list = watchList()
@@ -424,6 +461,9 @@ function mod.Missing(b, u)
             -- Ben 14.12.: weit weg (z. B. im Schlachtfeld) liefert das Spiel keine Auren –
             -- dann nicht „fehlt“ melden, letzter Stand bleibt
             local far = u and UnitIsVisible and safeBool(UnitIsVisible, u) == false
+            -- Schlachtfeld/Arena: fremde Buffs sind dort meist gesperrt → keine „fehlt“-Warnung
+            local _, itype = IsInInstance()
+            if itype == "pvp" or itype == "arena" then known = false end
             if not known or not alive then
                 has = true
             elseif far then

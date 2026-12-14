@@ -1891,6 +1891,10 @@ SlashCmdList.MONDHAIN = function(msg)
         if ns.Tracker and ns.Tracker.Diag then ns.Tracker.mhDiag = not ns.Tracker.mhDiag; ns.Tracker:Diag(ns.Tracker.mhDiag) end
     elseif msg == "kürschner" or msg == "kuerschner" then
         if ns.SkinLog and ns.SkinLog.Diag then ns.SkinLog:Diag() end
+    elseif msg == "fehlt" then
+        if ns.MissingDiag then ns.MissingDiag() end
+    elseif msg == "bgfilter" then
+        if ns.BGFilterDiag then ns.BGFilterDiag() end
     elseif msg == "auren ziel" then
         if ns.GroupAuras and ns.GroupAuras.DiagTarget then ns.GroupAuras.DiagTarget() end
     elseif msg == "auren" then

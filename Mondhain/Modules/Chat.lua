@@ -244,22 +244,42 @@ local BG_SPAM = {
     "^%d+ Spieler .*Schlacht",
     "^%d+ players? .*battle",
 }
-local bgSeen = {}   -- Meldungstext → Zeilennummer, bei der sie zuerst kam
-local function bgFilter(_, _, msg, ...)
+-- Merken je Text mit dem Zeitpunkt (GetTime ist innerhalb eines Bildes gleich): dieselbe
+-- Meldung in mehreren Chatfenstern kommt im selben Bild → zeigen; später → schlucken.
+-- Ben 14.12.: die Zeilennummer war dafür unzuverlässig, darum Zeit statt Zeile.
+local bgSeen = {}
+local bgStat = { reg = {}, shown = 0, blocked = 0, last = nil }
+local function bgFilter(_, event, msg, ...)
     if type(msg) ~= "string" or (issecretvalue and issecretvalue(msg)) then return false end
     local hit
     for _, p in ipairs(BG_SPAM) do if msg:find(p) then hit = true break end end
     if not hit then return false end
-    local line = select(10, ...) or true
+    bgStat.last = event .. ": " .. msg
+    local now = GetTime()
     local first = bgSeen[msg]
-    if not first then bgSeen[msg] = line return false end  -- zum ersten Mal: zeigen
-    if first == line then return false end                 -- dieselbe Zeile im nächsten Chatfenster
+    if not first or first == now then                     -- zum ersten Mal (bzw. nächstes Chatfenster)
+        bgSeen[msg] = now
+        bgStat.shown = bgStat.shown + 1
+        return false
+    end
+    bgStat.blocked = bgStat.blocked + 1
     return true                                            -- Wiederholung: weg
 end
 do
     local add = (ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter) or ChatFrame_AddMessageEventFilter
-    if add then pcall(add, "CHAT_MSG_SYSTEM", bgFilter) end
+    -- Schlachtfeld-Meldungen kommen je nach Server als System- oder BG-Meldung
+    for _, ev in ipairs({ "CHAT_MSG_SYSTEM", "CHAT_MSG_BG_SYSTEM_NEUTRAL", "CHAT_MSG_BG_SYSTEM_ALLIANCE",
+        "CHAT_MSG_BG_SYSTEM_HORDE", "CHAT_MSG_RAID_BOSS_EMOTE", "CHAT_MSG_MONSTER_EMOTE" }) do
+        local ok = add and pcall(add, ev, bgFilter)
+        bgStat.reg[#bgStat.reg + 1] = ev:gsub("CHAT_MSG_", "") .. (ok and "" or " (|cffff5555nein|r)")
+    end
     ns.RegisterEvent("PLAYER_ENTERING_WORLD", function() wipe(bgSeen) end)
+end
+-- /mh bgfilter: läuft der Filter, was hat er gesehen?
+function ns.BGFilterDiag()
+    ns.Print(("BG-Filter: %s · gezeigt %d · geschluckt %d"):format(table.concat(bgStat.reg, ", "),
+        bgStat.shown, bgStat.blocked))
+    ns.Print("Zuletzt: " .. (bgStat.last or "noch nichts"))
 end
 
 ---------------------------------------------------------------------------
