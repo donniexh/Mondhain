@@ -1175,8 +1175,8 @@ function mod:OnEnable()
     local ticker = CreateFrame("Frame")
     ticker:SetScript("OnUpdate", function(_, el)
         acc, acc2 = acc + el, acc2 + el
-        if acc >= 0.25 then acc = 0; pcall(update) end
-        if acc2 >= 0.05 then
+        if acc >= 0.5 then acc = 0; pcall(update) end   -- Ben 14.12.: Leistung (war 0,25 / 0,05 s)
+        if acc2 >= 0.1 then
             acc2 = 0
             local ok, err = pcall(draw)
             if not ok and not mod.errShown then mod.errShown = true; ns.Print("Wächter: " .. tostring(err)) end

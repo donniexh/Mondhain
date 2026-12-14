@@ -626,6 +626,7 @@ mod.UpdateRaidIcon = updateRaidIcon
 
 local function updateAll(b)
     local u = b:GetAttribute("unit")
+    if b.unit ~= u then mod.ownedStale = true end
     b.unit = u
     if ns.GroupAuras and b.mhAC then pcall(ns.GroupAuras.SetUnit, b, u) end
     if not u or not UnitExists(u) then return end
@@ -1074,31 +1075,69 @@ function mod:OnEnable()
         UNIT_AURA = updateAuras, UNIT_NAME_UPDATE = updateAll,
     }
     for e in pairs(handlers) do ev:RegisterEvent(e) end
-    ev:SetScript("OnEvent", function(_, e, u, info)
-        if e == "UNIT_AURA" then pcall(mod.AuraEvent, u, info) end
+    -- Ben 14.12.: Leistung. Im Schlachtfeld kamen Ereignisse aller 40 Spieler und
+    -- Namensplaketten; jedes lief über alle Rahmen, Auren sofort neu → Ruckeln.
+    -- Jetzt: nur Einheiten mit eigenem Rahmen, Auren gesammelt alle 0,2 s.
+    local owned, auraDirty = {}, {}
+    local function rebuildOwned()
+        wipe(owned)
         for _, b in ipairs(buttons) do
-            if b.unit == u and b:IsVisible() then handlers[e](b) end
-        end
-    end)
-    -- Ben 29.11.: Buffs kamen gefühlt zu spät – zusätzlich alle 0,4 s nachsehen
-    -- (Einheiten-Zuordnung frisch halten, falls sich party1/party2 verschoben haben)
-    local acc = 0
-    ev:SetScript("OnUpdate", function(_, el)
-        acc = acc + el
-        if acc < 0.4 then return end
-        acc = 0
-        for _, b in ipairs(buttons) do
-            if b:IsVisible() then
-                local u = b:GetAttribute("unit")
-                if u ~= b.unit then pcall(updateAll, b) else pcall(updateAuras, b) end
+            if b.unit then
+                local l = owned[b.unit]
+                if not l then l = {}; owned[b.unit] = l end
+                l[#l + 1] = b
             end
         end
+    end
+    mod.RebuildOwned = rebuildOwned
+    rebuildOwned()
+    ev:SetScript("OnEvent", function(_, e, u, info)
+        local l = owned[u]
+        if not l then return end
+        if e == "UNIT_AURA" then
+            pcall(mod.AuraEvent, u, info)
+            for _, b in ipairs(l) do auraDirty[b] = true end
+            return
+        end
+        local h = handlers[e]
+        for _, b in ipairs(l) do
+            if b.unit == u and b:IsVisible() then h(b) end
+        end
+    end)
+    -- Ben 29.11.: Buffs kamen gefühlt zu spät – regelmäßig nachsehen
+    -- (Einheiten-Zuordnung frisch halten, falls sich party1/party2 verschoben haben).
+    -- Im Schlachtzug reihum nur ein paar Rahmen pro Durchgang.
+    local acc, accA, rr = 0, 0, 0
+    ev:SetScript("OnUpdate", function(_, el)
+        acc, accA = acc + el, accA + el
+        if mod.ownedStale then mod.ownedStale = nil; rebuildOwned() end
+        if accA >= 0.2 then
+            accA = 0
+            for b in pairs(auraDirty) do
+                auraDirty[b] = nil
+                if b:IsVisible() then pcall(updateAuras, b) end
+            end
+        end
+        if acc < 0.4 then return end
+        acc = 0
+        local n, changed = #buttons, false
+        local step = n <= 8 and n or 4
+        for _ = 1, step do
+            rr = rr % math.max(n, 1) + 1
+            local b = buttons[rr]
+            if b and b:IsVisible() then
+                local u = b:GetAttribute("unit")
+                if u ~= b.unit then changed = true; pcall(updateAll, b) else pcall(updateAuras, b) end
+            end
+        end
+        if changed then rebuildOwned() end
     end)
     ns.RegisterEvent("RAID_TARGET_UPDATE", function()
         for _, b in ipairs(buttons) do if b:IsVisible() then pcall(updateRaidIcon, b) end end
     end)
     ns.RegisterEvent("GROUP_ROSTER_UPDATE", function()
         mod.ClearAuraCache()
+        if mod.RebuildOwned then mod.RebuildOwned() end
         for _, b in ipairs(buttons) do if b:IsVisible() then updateAll(b) end end
     end)
     -- Testmodus beim Kampfbeginn ausschalten
@@ -1114,8 +1153,8 @@ function mod:OnEnable()
         end
     end)
 
-    -- Reichweite: alle 0,3 s blasser, wer zu weit weg ist
-    C_Timer.NewTicker(0.3, function()
+    -- Reichweite: alle 0,5 s blasser, wer zu weit weg ist (Ben 14.12.: war 0,3 s)
+    C_Timer.NewTicker(0.5, function()
         for _, b in ipairs(buttons) do
             if b:IsVisible() and b.unit then
                 -- Ben 28.11.: UnitInRange liefert in Forever oft nichts → Messung

@@ -1424,7 +1424,7 @@ function mod:OnEnable()
 
     -- Ziel des Ziels meldet keine eigenen Ereignisse: leise alle 0,25 s nachsehen
     if frames.targettarget then
-        C_Timer.NewTicker(0.25, function()
+        C_Timer.NewTicker(0.5, function()   -- Ben 14.12.: Leistung (war 0,25 s)
             local f = frames.targettarget
             if f:IsVisible() then updateAll(f) end
         end)

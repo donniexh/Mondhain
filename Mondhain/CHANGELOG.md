@@ -26,7 +26,8 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
-## Paket v1.62 (Mondhain 0.70.16) – in Arbeit
+## Paket v1.62 (Mondhain 0.70.17) – in Arbeit
+- Leistung: Mondhain ruckelte (v. a. im Schlachtfeld). Gruppen-/Raidrahmen reagieren nur noch auf Einheiten mit eigenem Rahmen (vorher auf alle 40 Spieler und Namensplaketten, jedes Mal über alle Rahmen); Buffs werden gesammelt alle 0,2 s neu gezeichnet, die Nachkontrolle läuft im Schlachtzug reihum. Wächter, Reichweite und Ziel des Ziels laufen seltener (Ben 14.12.)
 - Wächter: im Schlachtfeld dauerhaft „Dornen/Mal fehlt“, obwohl gebufft – die Buff-Liste ist dort unvollständig. Im Schlachtfeld wird aus der Liste kein „fehlt“ mehr geschlossen; gewarnt wird nur, wenn das Spiel das Ende meldet oder die Zeit des eigenen Buffs abläuft (Ben 14.12.)
 - Zielfenster: Maus über einen Buff/Debuff zeigt wieder den Tooltip (Ben 14.12.)
 - Wächter: Dornen/Mal galten im Schlachtfeld nach 15 s als abgelaufen – aus dem Kampflog wurde eine geratene Dauer angenommen, wenn das Spiel den Buff nicht lesen lässt. Bei Buffs wird jetzt nichts mehr geraten; „weg“ gilt nur, wenn das Spiel es meldet. Neu: `/mh wächter warum` zeigt je Buff in einem Fenster, was jeder Weg sagt (Ben 14.12.)
