@@ -566,33 +566,49 @@ local EVENT_LIST = {
     "UPDATE_BONUS_ACTIONBAR", "UPDATE_OVERRIDE_ACTIONBAR", "UPDATE_VEHICLE_ACTIONBAR",
     "UPDATE_POSSESS_BAR", "ACTIONBAR_PAGE_CHANGED",
 }
-local abPending = {}
+local abPending, abButtons = {}, {}
 local abDriver = CreateFrame("Frame")
 abDriver:Hide()
 abDriver:SetScript("OnUpdate", ns.Timed("ActionBars gesammelt", function(self)
     self:Hide()
-    if abPending.cd then for _, b in ipairs(buttons) do updateCooldown(b) end end
-    if abPending.usable then for _, b in ipairs(buttons) do updateUsable(b) end end
-    abPending.cd, abPending.usable = nil, nil
+    local P = abPending
+    if P.all then
+        for _, b in ipairs(buttons) do updateAll(b) end
+        wipe(abButtons)
+    else
+        for b in pairs(abButtons) do abButtons[b] = nil; updateAll(b) end
+        if P.cd then for _, b in ipairs(buttons) do updateCooldown(b) end end
+        if P.usable then for _, b in ipairs(buttons) do updateUsable(b) end end
+        if P.checked then for _, b in ipairs(buttons) do updateChecked(b) end end
+        if P.count then for _, b in ipairs(buttons) do updateCount(b) end end
+    end
+    P.all, P.cd, P.usable, P.checked, P.count = nil, nil, nil, nil, nil
 end))
+ns.ActionBarsLater = function(b) abButtons[b] = true; abDriver:Show() end
+-- Ben 14.12.: alles einmal gesammelt im nächsten Bild (vorher jedes Ereignis sofort
+-- über alle Tasten – im Schlachtfeld 30 KB Müll/s)
 events:SetScript("OnEvent", ns.Timed("ActionBars OnEvent Z.569", function(_, event, arg1)
+    if event == "UNIT_INVENTORY_CHANGED" and arg1 ~= "player" then return end
     if event == "ACTIONBAR_SLOT_CHANGED" then
-        for _, b in ipairs(buttons) do
-            if arg1 == 0 or actionOf(b) == arg1 then updateAll(b) end
+        if arg1 == 0 then abPending.all = true
+        else
+            for _, b in ipairs(buttons) do
+                if actionOf(b) == arg1 then abButtons[b] = true end
+            end
         end
     elseif event == "ACTIONBAR_UPDATE_COOLDOWN" or event == "SPELL_UPDATE_COOLDOWN"
         or event == "LOSS_OF_CONTROL_UPDATE" then
-        -- Ben 14.12.: kommen oft mehrfach im selben Bild → einmal gesammelt im nächsten Bild
-        abPending.cd = true; abDriver:Show()
+        abPending.cd = true
     elseif event == "ACTIONBAR_UPDATE_USABLE" or event == "SPELL_UPDATE_USABLE" then
-        abPending.usable = true; abDriver:Show()
+        abPending.usable = true
     elseif event == "ACTIONBAR_UPDATE_STATE" then
-        for _, b in ipairs(buttons) do updateChecked(b) end
+        abPending.checked = true
     elseif event == "SPELL_UPDATE_CHARGES" or event == "BAG_UPDATE_DELAYED" then
-        for _, b in ipairs(buttons) do updateCount(b) end
+        abPending.count = true
     else
-        for _, b in ipairs(buttons) do updateAll(b) end
+        abPending.all = true
     end
+    abDriver:Show()
 end))
 
 local function buttonOnEnter(self)
@@ -721,7 +737,7 @@ local function createButton(def, i, header)
 
     -- Nach jedem Seitenwechsel die Anzeige auffrischen
     b:HookScript("OnAttributeChanged", ns.Timed("ActionBars Hook OnAttributeChanged Z.713", function(self, attr)
-        if attr == "action" then updateAll(self) end
+        if attr == "action" then ns.ActionBarsLater(self) end   -- Ben 14.12.: gesammelt
     end))
 
     -- Wandeltasten: kurzes Aufleuchten beim Gestaltwechsel (sonst unsichtbar)

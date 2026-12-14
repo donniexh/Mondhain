@@ -26,7 +26,8 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
-## Paket v1.62 (Mondhain 0.70.24) – in Arbeit
+## Paket v1.62 (Mondhain 0.70.25) – in Arbeit
+- Leistung: Aktionsleisten sammeln alle Meldungen (Ziel, Ausrüstung, Status, Tastenwechsel) und zeichnen einmal im nächsten Bild; Ausrüstungswechsel anderer Spieler werden ignoriert (im Schlachtfeld vorher 30 KB Müll/s) (Ben 14.12.)
 - Chat: Beitritts-/Verlassen-Spam im Schlachtfeld kam zurück – Blizzard meldet die Chatfenster immer wieder für Systemmeldungen an, Mondhain hatte nur einmal abgemeldet. Jetzt wird jedes erneute Anmelden sofort abgefangen, dazu Nachkontrolle alle 2 s (Ben 14.12.)
 - Leistung: Raidrahmen bauten sich bei jedem Neusetzen der Einheit komplett neu auf – im Schlachtfeld rund 200× pro Sekunde (93 KB Müll/s, größter Einzelposten). Jetzt nur bei echter Änderung und gesammelt einmal pro Bild (Ben 14.12.)
 - Leistung: Meter-Gestaltung durchläuft die Fenster ohne neue Tabellen (vorher ~45 KB Müll je Durchlauf), Buff-Uhren am Spieler höchstens 2× pro Sekunde, Symbol-Liste nur alle 2 s neu. `/mh last` misst jetzt auch benannte Zeitgeber, Bild-Läufer und Hooks (Ben 14.12.)
