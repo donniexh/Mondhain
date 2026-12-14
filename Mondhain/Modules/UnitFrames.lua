@@ -73,11 +73,21 @@ local function setBar(bar, cur, max)
     pcall(bar.SetValue, bar, cur or 0)
 end
 
+-- Klasse sicher holen: im Schlachtfeld ist sie bei Gegnern oft „geheim“ (Ben 14.12.)
+local function unitClass(u)
+    local ok, _, class = pcall(UnitClass, u)
+    if ok then return class end
+end
+local function inPvP()
+    local _, t = IsInInstance()
+    return t == "pvp" or t == "arena"
+end
+
 local function rawHealthColor(u)
     if UnitIsTapDenied and UnitIsTapDenied(u) and not UnitPlayerControlled(u) then return 0.5, 0.5, 0.5 end
     if UnitIsPlayer(u) then
-        local _, class = UnitClass(u)
-        local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+        local class = unitClass(u)
+        local c = class and not isSecret(class) and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
         if c then return c.r, c.g, c.b end
     end
     if u == "player" or u == "pet" then return 0.25, 0.72, 0.30 end
@@ -85,11 +95,49 @@ local function rawHealthColor(u)
     if r and not isSecret(r) then
         if r <= 3 then return 0.85, 0.25, 0.20 end
         if r == 4 then return 0.90, 0.78, 0.25 end
+    elseif UnitCanAttack then                                -- Reaktion geheim: angreifbar = rot
+        local ok, can = pcall(UnitCanAttack, "player", u)
+        if ok and can == true then return 0.85, 0.25, 0.20 end
     end
     return 0.25, 0.72, 0.30
 end
 
 local function healthColor(u) return dim(rawHealthColor(u)) end
+
+-- Lebensbalken färben; ist die Klasse geheim, rechnet das Spiel die Farbe selbst aus
+local function paintHealth(f, u)
+    if UnitIsPlayer(u) then
+        local class = unitClass(u)
+        if class and isSecret(class) and C_ClassColor and C_ClassColor.GetClassColor then
+            local ok, col = pcall(C_ClassColor.GetClassColor, class)
+            if ok and col and pcall(function() f.health:SetStatusBarColor(col:GetRGB()) end) then return end
+        end
+    end
+    f.health:SetStatusBarColor(healthColor(u))
+end
+
+-- Bild: im Schlachtfeld/Arena bei Spielern das Klassensymbol (Porträts zeigen dort oft
+-- nur einen Totenkopf), sonst das normale Porträt
+local function paintPortrait(f, u)
+    local p = f.portrait
+    if not p then return end
+    if UnitIsPlayer(u) and inPvP() then
+        local class = unitClass(u)
+        if class and not isSecret(class) and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class] then
+            local c = CLASS_ICON_TCOORDS[class]
+            p:SetTexture("Interface\\TargetingFrame\\UI-Classes-Circles")
+            p:SetTexCoord(c[1], c[2], c[3], c[4])
+            f.mhClassIcon = true
+            return
+        end
+        if class and GetClassAtlas then
+            local ok, atlas = pcall(GetClassAtlas, class)
+            if ok and atlas and pcall(p.SetAtlas, p, atlas) then f.mhClassIcon = true return end
+        end
+    end
+    if f.mhClassIcon then p:SetTexCoord(0.15, 0.85, 0.15, 0.85); f.mhClassIcon = nil end
+    SetPortraitTexture(p, u)
+end
 
 local function powerColor(ptype, token)
     local c = PowerBarColor and (PowerBarColor[token] or PowerBarColor[ptype])
@@ -833,10 +881,10 @@ local function updateAll(f)
     local u = f.unit
     if not UnitExists(u) then return end
     pcall(f.name.SetText, f.name, UnitName(u))
-    f.health:SetStatusBarColor(healthColor(u))
+    paintHealth(f, u)
     updateHealth(f)
     updatePower(f)
-    if f.portrait then SetPortraitTexture(f.portrait, u) end
+    if f.portrait then pcall(paintPortrait, f, u) end
     updateLevel(f)
     updateDragon(f)
     updatePvP(f)
