@@ -1997,6 +1997,7 @@ SlashCmdList.MONDHAIN = function(msg)
         local st = ns.UnitFrames and ns.UnitFrames.TargetAuraStats and ns.UnitFrames:TargetAuraStats() or {}
         local tf = _G.TargetFrame
         local c = ns.db.unitFrames.targetAuras or {}
+        if st.container then ns.Print("Ziel-Auren: über den AuraContainer (läuft auch im Kampf/Schlachtfeld)" .. (ns.GroupAuras and ns.GroupAuras.err and (" · Fehler: " .. ns.GroupAuras.err) or "")) end
         ns.Print(("Ziel-Auren aus Blizzards Zielfenster: %s gefunden, %s sichtbar, %s angeordnet · Pools: %s · klassisch: %s"):format(
             tostring(st.found or "–"), tostring(st.shown or "–"), tostring(st.placed or "–"),
             tostring(tf and tf.auraPools ~= nil), tostring(_G.TargetFrameBuff1 ~= nil or _G.TargetFrameDebuff1 ~= nil)))

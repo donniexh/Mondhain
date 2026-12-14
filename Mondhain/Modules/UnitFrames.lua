@@ -508,6 +508,7 @@ end
 -- aus den Optionen). Wie oben rechts bei den eigenen Stärkungen.
 ---------------------------------------------------------------------------
 local function useBlizzAuras()
+    if frames.target and frames.target.acTarget then return false end   -- AuraContainer übernimmt
     local c = db and db.targetAuras
     return c and c.blizzard ~= false and _G.TargetFrame ~= nil
 end
@@ -778,8 +779,35 @@ ownAuras = function(f)
     if u == "target" then blizzStats.ownShown = n end
 end
 
+-- Ben 14.12.: Ziel-Auren über Forevers AuraContainer (läuft im Kampf und im
+-- Schlachtfeld weiter). Einmal außerhalb des Kampfes gebaut; aus mit
+-- db.targetAuras.container = false (dann die alten Wege).
+local function targetContainer(f)
+    if f.acTarget or f.acTargetTried then return f.acTarget end
+    if InCombatLockdown() then return nil end
+    f.acTargetTried = true
+    local GA = ns.GroupAuras
+    local c = auraCfg()
+    if c.container == false or not (GA and GA.BuildTarget) then return nil end
+    local size = c.size or 22
+    local per = math.max(3, math.floor((f:GetWidth() - 22 + 3) / (size + 3)))
+    local ok, list = pcall(GA.BuildTarget, f.auras, size, per, c.max or 16, c.buffs ~= false,
+        c.debuffs ~= false and not ns.TargetDebuffs, c.onlyMine)
+    if ok and list then
+        f.acTarget = list
+        for i = 1, #f.auras.icons do f.auras.icons[i]:Hide() end
+        setAuraBox(f.auras, per, size, per)                   -- eine Reihe Platz
+    end
+    return f.acTarget
+end
+
 local function updateAuras(f)
     local a, u = f.auras, f.unit
+    if a and u == "target" and targetContainer(f) then
+        ns.GroupAuras.SetTargetUnit(f.acTarget, UnitExists(u) and u or nil)
+        if blizzStats then blizzStats.container = true end
+        return
+    end
     if a and u == "target" and useBlizzAuras() then
         if blizzMissing then pcall(ownAuras, f) end
         mod:RequestTargetAuras()

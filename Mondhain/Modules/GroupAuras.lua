@@ -472,6 +472,87 @@ function mod.BuildPlayer(f, can)
     return f.acDebuff ~= nil
 end
 
+---------------------------------------------------------------------------
+-- Zielfenster (Ben 14.12.): Blizzards Zielfenster liefert keine Symbole mehr und
+-- das eigene Auslesen ist im Kampf/Schlachtfeld gesperrt → Stärkungen (und auf
+-- Wunsch Schwächungen) über den AuraContainer, der läuft auch mit geheimen Werten.
+---------------------------------------------------------------------------
+local function targetGroup(box, key, filter, size, per, maxN, harm, anchorTo)
+    local c = newContainer(box)
+    if not c then return end
+    local w = per * (size + 3) - 3
+    c:SetSize(w, size)
+    c:SetFrameLevel(box:GetFrameLevel() + 2)
+    if anchorTo then
+        c:SetPoint("BOTTOMLEFT", anchorTo, "TOPLEFT", 0, 3)
+    else
+        c:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", 0, 0)
+    end
+    local AU = AnchorUtil
+    pcall(function()
+        c:SetFlowLayoutAnchorPoint("BOTTOMLEFT")
+        c:SetFlowLayoutGrowthDirection(AU.FlowDirection.Right, AU.FlowDirection.Up)
+        if c.SetFlowLayoutAxis then c:SetFlowLayoutAxis(AU.FlowLayoutAxis.Horizontal) end
+        c:SetFlowLayoutMaximumLineSize(w)
+    end)
+    local bc = ns.colors and ns.colors.border or { 0, 0, 0, 1 }
+    local group = {
+        maxFrameCount = maxN,
+        candidateFilters = { excludeSpellIDs = IGNORE },
+        sortMethod = SORT_M and SORT_M.Default or nil,
+        sortDirection = SORT_D and SORT_D.Normal or nil,
+        layout = { elementSpacing = 3, elementWidth = size, elementHeight = size },
+        initializeFrame = function(btn)
+            btn:SetSize(size, size)
+            if btn.SetMouseMotionEnabled then btn:SetMouseMotionEnabled(false) end
+            local edge = btn:CreateTexture(nil, "BACKGROUND", nil, -1)
+            edge:SetAllPoints()
+            edge:SetTexture(WHITE)
+            if harm then edge:SetVertexColor(0.75, 0.15, 0.10) else edge:SetVertexColor(bc[1], bc[2], bc[3]) end
+            local t = btn:CreateTexture(nil, "ARTWORK")
+            t:SetPoint("TOPLEFT", 1, -1); t:SetPoint("BOTTOMRIGHT", -1, 1)
+            t:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            local cd = CreateFrame("Cooldown", nil, btn, "CooldownFrameTemplate")
+            cd:SetAllPoints(t)
+            cd:SetDrawEdge(false)
+            cd:SetReverse(true)
+            if cd.SetHideCountdownNumbers then cd:SetHideCountdownNumbers(true) end
+            if cd.SetSwipeColor then cd:SetSwipeColor(0, 0, 0, 0.65) end
+            local n = btn:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+            n:SetPoint("BOTTOMRIGHT", 2, -2)
+            pcall(btn.SetIcon, btn, t)
+            pcall(btn.SetDurationCooldown, btn, cd)
+            pcall(btn.SetApplicationCount, btn, n)
+            if harm then
+                pcall(btn.ClearDispelTypeTextures, btn)
+                pcall(btn.AddDispelTypeTexture, btn, edge, styleTable())
+            end
+        end,
+    }
+    local ok, err = pcall(c.AddAuraGroup, c, key, filter, group)
+    if not ok then mod.err = "Ziel: " .. tostring(err) return end
+    return c
+end
+
+-- gibt eine Liste von Containern zurück (oder nil, wenn es den Baustein nicht gibt)
+function mod.BuildTarget(box, size, per, maxN, buffs, debuffs, onlyMine)
+    if not supported() then return nil end
+    local list = {}
+    local help
+    if buffs then
+        help = targetGroup(box, "help", "HELPFUL", size, per, maxN, false)
+        list[#list + 1] = help
+    end
+    if debuffs then
+        list[#list + 1] = targetGroup(box, "harm", onlyMine and "HARMFUL|PLAYER" or "HARMFUL", size, per, maxN, true, help)
+    end
+    if #list == 0 then return nil end
+    return list
+end
+function mod.SetTargetUnit(list, u)
+    for _, c in ipairs(list or {}) do setUnit(c, u) end
+end
+
 setUnit = function(c, u)
     if not c then return end
     pcall(c.SetUnit, c, u or "")
