@@ -1352,20 +1352,22 @@ end
 ---------------------------------------------------------------------------
 ns.prof = {}
 local dps = debugprofilestop
-local function profAdd(name, ms)
+local function profAdd(name, ms, kb)
     local p = ns.prof[name]
-    if not p then p = { t = 0, n = 0, max = 0 }; ns.prof[name] = p end
+    if not p then p = { t = 0, n = 0, max = 0, kb = 0 }; ns.prof[name] = p end
     p.t, p.n = p.t + ms, p.n + 1
+    if kb and kb > 0 then p.kb = p.kb + kb end
     if ms > p.max then p.max = ms end
 end
 ns.ProfAdd = profAdd
+local gcc = collectgarbage
 function ns.Timed(name, fn)
     if type(fn) ~= "function" then return fn end
     return function(...)
         if not ns.profOn then return fn(...) end
-        local s = dps()
+        local s, m = dps(), gcc("count")
         local a, b, c, d = fn(...)
-        profAdd(name, dps() - s)
+        profAdd(name, dps() - s, gcc("count") - m)
         return a, b, c, d
     end
 end
@@ -1404,7 +1406,7 @@ function ns.ProfileRun(secs)
         local rows = {}
         local total = 0
         for k, p in pairs(ns.prof) do rows[#rows + 1] = { k = k, p = p }; total = total + p.t end
-        table.sort(rows, function(a, b) return a.p.t > b.p.t end)
+        table.sort(rows, function(a, b) return a.p.kb > b.p.kb end)   -- Ben 14.12.: Müll zuerst
         local lines = { ("Mondhain in %d s: %.0f ms gesamt (%.1f ms pro Sekunde)"):format(secs, total, total / secs) }
         hf:SetScript("OnUpdate", nil)
         local mem1, lua1 = mem()
@@ -1421,9 +1423,12 @@ function ns.ProfileRun(secs)
         for i = 1, math.min(6, #churn) do
             lines[#lines + 1] = ("%7.1f  %s (%.1f MB)"):format(churn[i][2] / secs, churn[i][1], (mem1[churn[i][1]] or 0) / 1024)
         end
-        for i = 1, math.min(8, #rows) do
+        local kbSum = 0
+        for _, r in ipairs(rows) do kbSum = kbSum + r.p.kb end
+        lines[#lines + 1] = ("— Mondhain-Teile nach Speicher-Müll (davon erfasst: %.1f KB/s) —"):format(kbSum / secs)
+        for i = 1, math.min(10, #rows) do
             local r = rows[i]
-            lines[#lines + 1] = ("%5.1f ms/s  %6d×  max %5.1f ms  %s"):format(r.p.t / secs, r.p.n, r.p.max, r.k)
+            lines[#lines + 1] = ("%6.1f KB/s  %4.1f ms/s  %5d×  %s"):format(r.p.kb / secs, r.p.t / secs, r.p.n, r.k)
         end
         -- Vergleich mit anderen Addons, wenn das Spiel es kann
         if P and P.GetAddOnMetric and Enum and Enum.AddOnProfilerMetric then
@@ -1459,9 +1464,9 @@ events:SetScript("OnEvent", function(_, event, ...)
     -- ein fehlerhafter Empfänger darf die anderen nicht abschneiden
     -- (sonst fehlen z. B. die Kampf-Schwerter, wenn ein Modul davor stolpert)
     for i = 1, #list do
-        local s = ns.profOn and dps()
+        local s, m0 = ns.profOn and dps(), ns.profOn and collectgarbage("count")
         local ok, err = pcall(list[i], event, ...)
-        if s then profAdd("Ereignis " .. event, dps() - s) end
+        if s then profAdd("Ereignis " .. event, dps() - s, collectgarbage("count") - m0) end
         if not ok then
             local h = geterrorhandler and geterrorhandler()
             if h then C_Timer.After(0, function() h(err) end) end
