@@ -26,7 +26,8 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
-## Paket v1.62 (Mondhain 0.70.18) – in Arbeit
+## Paket v1.62 (Mondhain 0.70.19) – in Arbeit
+- `/mh last` misst jetzt auch Bilder pro Sekunde, Ruckler (Bilder über 100 ms) und den Speicher-Zuwachs je Addon – Rechenzeit allein war unauffällig (Ben 14.12.)
 - Leistung: neue Messung `/mh last` – misst 10 s lang, welcher Mondhain-Teil wie viel Zeit braucht (alle Dauerläufer und Ereignisse), und zeigt dazu die Spiel-Messung aller Addons. Spiegel-Balken unter dem Spieler laufen mit 30 statt jedem Bild (Ben 14.12.)
 - Leistung: Mondhain ruckelte (v. a. im Schlachtfeld). Gruppen-/Raidrahmen reagieren nur noch auf Einheiten mit eigenem Rahmen (vorher auf alle 40 Spieler und Namensplaketten, jedes Mal über alle Rahmen); Buffs werden gesammelt alle 0,2 s neu gezeichnet, die Nachkontrolle läuft im Schlachtzug reihum. Wächter, Reichweite und Ziel des Ziels laufen seltener (Ben 14.12.)
 - Wächter: im Schlachtfeld dauerhaft „Dornen/Mal fehlt“, obwohl gebufft – die Buff-Liste ist dort unvollständig. Im Schlachtfeld wird aus der Liste kein „fehlt“ mehr geschlossen; gewarnt wird nur, wenn das Spiel das Ende meldet oder die Zeit des eigenen Buffs abläuft (Ben 14.12.)

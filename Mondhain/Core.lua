@@ -1373,7 +1373,30 @@ function ns.ProfileRun(secs)
     secs = secs or 10
     wipe(ns.prof)
     ns.profOn = true
-    local cpu0 = {}
+    -- Ben 14.12.: Rechenzeit war winzig → auch Speicher-Müll (Aufräum-Ruckler) und
+    -- lange Bilder zählen
+    local function mem()
+        local t = {}
+        if UpdateAddOnMemoryUsage then pcall(UpdateAddOnMemoryUsage) end
+        local get = (C_AddOns and C_AddOns.GetAddOnMemoryUsage) or GetAddOnMemoryUsage
+        for i = 1, C_AddOns.GetNumAddOns() do
+            local name = C_AddOns.GetAddOnInfo(i)
+            if C_AddOns.IsAddOnLoaded(i) and get then
+                local ok, v = pcall(get, name)
+                if ok and type(v) == "number" then t[name] = v end
+            end
+        end
+        return t, collectgarbage("count")
+    end
+    local mem0, lua0 = mem()
+    local frames, hitch, worst = 0, 0, 0
+    local hf = ns.profHitch or CreateFrame("Frame")
+    ns.profHitch = hf
+    hf:SetScript("OnUpdate", function(_, el)
+        frames = frames + 1
+        if el > 0.1 then hitch = hitch + 1 end
+        if el > worst then worst = el end
+    end)
     local P = C_AddOnProfiler
     ns.Print(("Messe %d Sekunden … einfach normal weiterspielen."):format(secs))
     C_Timer.After(secs, function()
@@ -1383,7 +1406,22 @@ function ns.ProfileRun(secs)
         for k, p in pairs(ns.prof) do rows[#rows + 1] = { k = k, p = p }; total = total + p.t end
         table.sort(rows, function(a, b) return a.p.t > b.p.t end)
         local lines = { ("Mondhain in %d s: %.0f ms gesamt (%.1f ms pro Sekunde)"):format(secs, total, total / secs) }
-        for i = 1, math.min(18, #rows) do
+        hf:SetScript("OnUpdate", nil)
+        local mem1, lua1 = mem()
+        local churn = {}
+        for k, v in pairs(mem1) do
+            local d = v - (mem0[k] or v)
+            if d > 0 then churn[#churn + 1] = { k, d } end
+        end
+        table.sort(churn, function(a, b) return a[2] > b[2] end)
+        lines[#lines + 1] = ("Bilder: %d (%.0f pro Sekunde) · Ruckler über 100 ms: %d · längstes Bild: %.0f ms"):format(
+            frames, frames / secs, hitch, worst * 1000)
+        lines[#lines + 1] = ("Lua-Speicher gesamt: %.1f MB, Änderung %+.0f KB in %d s"):format(lua1 / 1024, lua1 - lua0, secs)
+        lines[#lines + 1] = "— Speicher-Zuwachs (KB pro Sekunde) —"
+        for i = 1, math.min(6, #churn) do
+            lines[#lines + 1] = ("%7.1f  %s (%.1f MB)"):format(churn[i][2] / secs, churn[i][1], (mem1[churn[i][1]] or 0) / 1024)
+        end
+        for i = 1, math.min(8, #rows) do
             local r = rows[i]
             lines[#lines + 1] = ("%5.1f ms/s  %6d×  max %5.1f ms  %s"):format(r.p.t / secs, r.p.n, r.p.max, r.k)
         end
