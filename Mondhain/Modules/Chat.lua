@@ -239,11 +239,10 @@ end
 -- Wiederholungen werden geschluckt; ändert sich die Zahl, kommt sie wieder.
 -- Gilt auch ohne Mondhain-Chatgestaltung.
 ---------------------------------------------------------------------------
+-- Ben 14.12.: auch „2 Spieler haben das Schlachtfeld verlassen: Name, Name“
 local BG_SPAM = {
-    "^%d+ Spieler sind der Schlacht beigetreten",
-    "^%d+ Spieler haben die Schlacht verlassen",
-    "^%d+ players? ha[sv]e? joined the battle",
-    "^%d+ players? ha[sv]e? left the battle",
+    "^%d+ Spieler .*Schlacht",
+    "^%d+ players? .*battle",
 }
 local bgLast, bgLine
 local function bgFilter(_, _, msg, ...)
