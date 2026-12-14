@@ -246,40 +246,107 @@ local BG_SPAM = {
 }
 -- Merken je Text mit dem Zeitpunkt (GetTime ist innerhalb eines Bildes gleich): dieselbe
 -- Meldung in mehreren Chatfenstern kommt im selben Bild → zeigen; später → schlucken.
--- Ben 14.12.: die Zeilennummer war dafür unzuverlässig, darum Zeit statt Zeile.
+-- Ben 14.12.: Zeilennummer unzuverlässig → Zeit. Im Schlachtfeld ist der Text oft
+-- gesperrt („geheim“) und lässt sich nicht lesen – dann Bremse: gesperrte
+-- Systemmeldungen im Schlachtfeld höchstens eine alle 10 s.
 local bgSeen = {}
-local bgStat = { reg = {}, shown = 0, blocked = 0, last = nil }
-local function bgFilter(_, event, msg, ...)
-    if type(msg) ~= "string" or (issecretvalue and issecretvalue(msg)) then return false end
-    local hit
-    for _, p in ipairs(BG_SPAM) do if msg:find(p) then hit = true break end end
-    if not hit then return false end
-    bgStat.last = event .. ": " .. msg
+local bgStat = { reg = {}, calls = 0, secret = 0, shown = 0, blocked = 0, last = nil, frame = 0 }
+local SECRET_GAP = 10
+local lastSecretAt, lastSecretFrame
+local function inPvP()
+    local _, t = IsInInstance()
+    return t == "pvp" or t == "arena"
+end
+local function isBGSpam(msg)
+    for _, p in ipairs(BG_SPAM) do if msg:find(p) then return true end end
+    return false
+end
+-- true = schlucken. Gleiches Bild (mehrere Chatfenster) → gleiche Entscheidung.
+local function decide(msg)
     local now = GetTime()
+    if type(msg) ~= "string" then return false end
+    if issecretvalue and issecretvalue(msg) then
+        bgStat.secret = bgStat.secret + 1
+        if not inPvP() then return false end
+        if lastSecretFrame == now then return lastSecretAt ~= now end
+        lastSecretFrame = now
+        if lastSecretAt and now - lastSecretAt < SECRET_GAP then
+            bgStat.blocked = bgStat.blocked + 1
+            return true
+        end
+        lastSecretAt = now
+        return false
+    end
+    if not isBGSpam(msg) then return false end
+    bgStat.last = msg
     local first = bgSeen[msg]
-    if not first or first == now then                     -- zum ersten Mal (bzw. nächstes Chatfenster)
+    if not first or first == now then
         bgSeen[msg] = now
         bgStat.shown = bgStat.shown + 1
         return false
     end
     bgStat.blocked = bgStat.blocked + 1
-    return true                                            -- Wiederholung: weg
+    return true
+end
+local function bgFilter(_, event, msg)
+    bgStat.calls = bgStat.calls + 1
+    return decide(msg)
 end
 do
     local add = (ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter) or ChatFrame_AddMessageEventFilter
-    -- Schlachtfeld-Meldungen kommen je nach Server als System- oder BG-Meldung
     for _, ev in ipairs({ "CHAT_MSG_SYSTEM", "CHAT_MSG_BG_SYSTEM_NEUTRAL", "CHAT_MSG_BG_SYSTEM_ALLIANCE",
-        "CHAT_MSG_BG_SYSTEM_HORDE", "CHAT_MSG_RAID_BOSS_EMOTE", "CHAT_MSG_MONSTER_EMOTE" }) do
+        "CHAT_MSG_BG_SYSTEM_HORDE" }) do
         local ok = add and pcall(add, ev, bgFilter)
-        bgStat.reg[#bgStat.reg + 1] = ev:gsub("CHAT_MSG_", "") .. (ok and "" or " (|cffff5555nein|r)")
+        bgStat.reg[#bgStat.reg + 1] = (ev:gsub("CHAT_MSG_", "")) .. (ok and "" or " (nein)")
     end
-    ns.RegisterEvent("PLAYER_ENTERING_WORLD", function() wipe(bgSeen) end)
+    ns.RegisterEvent("PLAYER_ENTERING_WORLD", function() wipe(bgSeen); lastSecretAt = nil end)
 end
--- /mh bgfilter: läuft der Filter, was hat er gesehen?
+-- Zweiter Weg: direkt am Chatfenster (falls die Meldung am Filter vorbeiläuft).
+-- Nur lesbarer Text, der genau zum Schlachtfeld-Spam passt.
+local function hookFrame(cf)
+    if not cf or cf.mhBGHooked or type(cf.AddMessage) ~= "function" then return end
+    cf.mhBGHooked = true
+    local orig = cf.AddMessage
+    cf.AddMessage = function(self, text, ...)
+        if type(text) == "string" and not (issecretvalue and issecretvalue(text)) and isBGSpam(text) then
+            bgStat.frame = bgStat.frame + 1
+            if decide(text) then return end
+        end
+        return orig(self, text, ...)
+    end
+end
+local function hookAll()
+    for i = 1, (NUM_CHAT_WINDOWS or 10) do hookFrame(_G["ChatFrame" .. i]) end
+end
+hookAll()
+ns.RegisterEvent("PLAYER_LOGIN", hookAll)
+ns.RegisterEvent("UPDATE_CHAT_WINDOWS", hookAll)
+
+-- /mh bgfilter: in einem eigenen Fenster (im Chat frisst es der Spam)
 function ns.BGFilterDiag()
-    ns.Print(("BG-Filter: %s · gezeigt %d · geschluckt %d"):format(table.concat(bgStat.reg, ", "),
-        bgStat.shown, bgStat.blocked))
-    ns.Print("Zuletzt: " .. (bgStat.last or "noch nichts"))
+    local text = ("BG-Filter (%s)\nim Schlachtfeld: %s\nFilter-Aufrufe: %d, davon gesperrt (geheim): %d\nam Chatfenster abgefangen: %d\ngezeigt: %d · geschluckt: %d\nzuletzt lesbar: %s"):format(
+        table.concat(bgStat.reg, ", "), tostring(inPvP()), bgStat.calls, bgStat.secret, bgStat.frame,
+        bgStat.shown, bgStat.blocked, bgStat.last or "nichts")
+    local f = _G.MondhainBGDiag
+    if not f then
+        f = CreateFrame("Frame", "MondhainBGDiag", UIParent, "BackdropTemplate")
+        f:SetSize(460, 170)
+        f:SetPoint("CENTER", 0, 150)
+        f:SetFrameStrata("DIALOG")
+        f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+        f:SetBackdropColor(0.06, 0.05, 0.04, 0.96)
+        f:SetBackdropBorderColor(0.95, 0.70, 0.25, 1)
+        f.t = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        f.t:SetPoint("TOPLEFT", 12, -12)
+        f.t:SetPoint("BOTTOMRIGHT", -12, 12)
+        f.t:SetJustifyH("LEFT")
+        f.t:SetJustifyV("TOP")
+        local x = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+        x:SetPoint("TOPRIGHT", 2, 2)
+        tinsert(UISpecialFrames, "MondhainBGDiag")
+    end
+    f.t:SetText(text)
+    f:Show()
 end
 
 ---------------------------------------------------------------------------

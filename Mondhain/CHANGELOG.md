@@ -26,7 +26,8 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
-## Paket v1.62 (Mondhain 0.70.6) – in Arbeit
+## Paket v1.62 (Mondhain 0.70.7) – in Arbeit
+- Schlachtfeld-Spam, dritter Anlauf: im Schlachtfeld ist der Meldungstext oft gesperrt und nicht lesbar – solche Systemmeldungen kommen dort jetzt höchstens einmal alle 10 s. Zusätzlich fängt Mondhain die Meldung direkt am Chatfenster ab, falls sie am Filter vorbeiläuft. `/mh bgfilter` zeigt das Ergebnis in einem eigenen Fenster statt im Chat (Ben 14.12.)
 - Schlachtfeld/Arena: dort keine „Mal der Wildnis fehlt“-Symbole mehr (fremde Buffs sind dort gesperrt). Neu: `/mh fehlt` (mit Ziel) zeigt, warum ein Buff als fehlend gilt (Ben 14.12.)
 - Schlachtfeld-Chatfilter: hört jetzt auch auf Schlachtfeld-Meldungen (BG-System), erkennt die gleiche Meldung in mehreren Chatfenstern über die Zeit statt die Zeilennummer. `/mh bgfilter` zeigt, ob er läuft und was er geschluckt hat (Ben 14.12.)
 - Gruppen-/Schlachtzugsrahmen: „Mal der Wildnis fehlt“ (rotes Symbol oben links) kam auch, wenn ein anderer Druide gebufft hatte – erkannt wird der Buff jetzt auch am Namen (Mal/Gabe der Wildnis, jeder Rang). Spieler weit weg (z. B. im Schlachtfeld), deren Buffs das Spiel gar nicht liefert, werden nicht mehr als „fehlt“ markiert (Ben 14.12.)
