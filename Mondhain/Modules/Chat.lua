@@ -331,17 +331,30 @@ ns.RegisterEvent("UPDATE_CHAT_WINDOWS", hookAll)
 -- und bleiben. Aus mit ns.db.chat.bgSystem = true.
 local bgMuted = {}
 bgStat.muted = 0
+local muteWant = false
 local function bgMute()
     local want = inPvP() and not (ns.db and ns.db.chat and ns.db.chat.bgSystem)
+    muteWant = want
     for i = 1, (NUM_CHAT_WINDOWS or 10) do
         local cf = _G["ChatFrame" .. i]
         if cf and cf.IsEventRegistered then
-            if want and not bgMuted[cf] and cf:IsEventRegistered("CHAT_MSG_SYSTEM") then
+            -- Ben 14.12.: Blizzard meldet die Fenster immer wieder neu an (Nachrichten-
+            -- gruppen) – vorher galt „einmal abgemeldet“ als erledigt → Spam kam zurück
+            if not cf.mhMuteHook and cf.RegisterEvent then
+                cf.mhMuteHook = true
+                hooksecurefunc(cf, "RegisterEvent", function(self, e)
+                    if e == "CHAT_MSG_SYSTEM" and muteWant then
+                        self:UnregisterEvent("CHAT_MSG_SYSTEM")
+                        bgMuted[self] = true
+                    end
+                end)
+            end
+            if want and cf:IsEventRegistered("CHAT_MSG_SYSTEM") then
                 cf:UnregisterEvent("CHAT_MSG_SYSTEM")
                 bgMuted[cf] = true
             elseif not want and bgMuted[cf] then
-                cf:RegisterEvent("CHAT_MSG_SYSTEM")
                 bgMuted[cf] = nil
+                cf:RegisterEvent("CHAT_MSG_SYSTEM")
             end
         end
     end
@@ -349,9 +362,15 @@ local function bgMute()
     for _ in pairs(bgMuted) do n = n + 1 end
     bgStat.muted = n
 end
-ns.RegisterEvent("PLAYER_ENTERING_WORLD", function() pcall(bgMute) end)
+ns.RegisterEvent("PLAYER_ENTERING_WORLD", function()
+    pcall(bgMute)
+    C_Timer.After(1, function() pcall(bgMute) end)
+    C_Timer.After(4, function() pcall(bgMute) end)
+end)
 ns.RegisterEvent("ZONE_CHANGED_NEW_AREA", function() pcall(bgMute) end)
 ns.RegisterEvent("UPDATE_CHAT_WINDOWS", function() pcall(bgMute) end)
+-- zur Sicherheit alle 2 s nachsehen (kostet fast nichts)
+C_Timer.NewTicker(2, function() pcall(bgMute) end)
 
 -- /mh bgfilter: in einem eigenen Fenster (im Chat frisst es der Spam)
 -- Diagnose-Fenster (im Schlachtfeld frisst der Spam den Chat) – auch für andere Module
