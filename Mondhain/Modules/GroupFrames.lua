@@ -639,6 +639,18 @@ local function updateAll(b)
     updateAuras(b)
 end
 
+-- Einheiten-Wechsel gesammelt einmal pro Bild (Ben 14.12.)
+local attrPending = {}
+local attrDriver = CreateFrame("Frame")
+attrDriver:Hide()
+attrDriver:SetScript("OnUpdate", ns.Timed("GroupFrames Einheiten-Wechsel", function(self)
+    self:Hide()
+    for b in pairs(attrPending) do
+        attrPending[b] = nil
+        pcall(updateAll, b)
+    end
+end))
+
 ---------------------------------------------------------------------------
 -- Aussehen eines Rahmens (wird beim Anlegen durch den Kopf aufgerufen)
 ---------------------------------------------------------------------------
@@ -787,8 +799,13 @@ local function style(b, big, fake)
     b:HookScript("OnLeave", GameTooltip_Hide)
     if fake then return end
     ns.NoSelfCast(b)
-    b:HookScript("OnAttributeChanged", ns.Timed("GroupFrames Hook OnAttributeChanged Z.790", function(self, attr)
-        if attr == "unit" then updateAll(self) end
+    b:HookScript("OnAttributeChanged", ns.Timed("GroupFrames Hook OnAttributeChanged Z.790", function(self, attr, value)
+        -- Ben 14.12.: im Schlachtfeld setzt der Kopf die Einheit ständig neu (2000× in
+        -- 10 s, 93 KB Müll/s). Nur bei echter Änderung, und gesammelt im nächsten Bild.
+        -- (Spielerwechsel bei gleicher Einheit erledigt GROUP_ROSTER_UPDATE.)
+        if attr ~= "unit" or value == self.unit then return end
+        attrPending[self] = true
+        attrDriver:Show()
     end))
     b:HookScript("OnShow", updateAll)
     buttons[#buttons + 1] = b
