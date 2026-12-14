@@ -356,8 +356,10 @@ mod.sig = sig
 local diag = false
 local function note(t, on, via)
     local was = sig[t.id] and sig[t.id].on
-    local d = (db.learned and db.learned[t.id]) or 15
-    sig[t.id] = { on = on, exp = on and (GetTime() + d) or nil, via = via, at = GetTime() }
+    -- Ben 14.12.: bei Buffs (Dornen, Mal …) keine geratene Dauer – sonst galt der Buff
+    -- nach 15 s als abgelaufen, wenn das Spiel ihn nicht lesen lässt (Schlachtfeld)
+    local d = (db.learned and db.learned[t.id]) or (t.kind ~= "buff" and 15 or nil)
+    sig[t.id] = { on = on, exp = (on and d) and (GetTime() + d) or nil, via = via, at = GetTime() }
     if diag and was ~= on then ns.Print(("Wächter-Diag: %s %s (über %s)"):format(t.name or t.id, on and "AN" or "aus", via)) end
 end
 local function entriesForID(id)
@@ -404,6 +406,35 @@ function mod:Diag(on) diag = on; ns.Print("Wächter-Diag " .. (on and "an – ze
 local function findIn(list, t)
     for n in pairs(t.names) do if list[n] then return list[n], n, false end end
     for n in pairs(t.alsoNames) do if list[n] then return list[n], n, true end end
+end
+
+-- /mh wächter warum (Ben 14.12.): je Buff, was jeder Weg sagt – in einem Fenster
+function mod:Why()
+    if not db then return end
+    local now = GetTime()
+    local me = readAuras("player", "HELPFUL")
+    local cnt = 0
+    for _ in pairs(me or {}) do cnt = cnt + 1 end
+    local lines = { ("Wächter – Liste: %s · gesperrt: %s · Kampf: %s"):format(
+        me and (cnt .. " Buffs lesbar") or "nicht lesbar", tostring(ns.Restricted()), tostring(InCombatLockdown())) }
+    for _, t in ipairs(db.list or {}) do
+        if t.on and (t.kind == "buff" or t.kind == "dauer") then
+            local hit = me and findIn(me, t)
+            local okH, h = pcall(auraByName, t)
+            local sg, st = sig[t.id], state[t.id] or {}
+            local nIDs = 0
+            for _ in pairs(auraIDs(t)) do nIDs = nIDs + 1 end
+            lines[#lines + 1] = ("%s: Liste %s · Abfrage %s (%d IDs) · Kampflog %s · Stand %s%s"):format(
+                t.name or t.id,
+                me and (hit and "da" or "fehlt") or "?",
+                okH and (h and "da" or (h == false and "fehlt" or "?")) or "Fehler", nIDs,
+                sg and (("%s vor %ds"):format(sg.on and "an" or "aus", math.floor(now - (sg.at or now)))) or "–",
+                st.present and "da" or "FEHLT",
+                (st.expires and st.expires > 0) and (" (läuft ab in %ds)"):format(math.floor(st.expires - now)) or "")
+        end
+    end
+    local text = table.concat(lines, "\n")
+    if ns.ShowDiag then ns.ShowDiag(text, 40 + #lines * 16) else ns.Print(text) end
 end
 
 local function targetKey()
@@ -488,7 +519,7 @@ local function update()
                     st.expires = (h.exp and h.exp > 0) and h.exp or 0
                     st.dur = (h.dur and h.dur > 0) and h.dur or st.dur
                     if h.icon and t.custom then db.icons[t.id] = h.icon; t.icon = h.icon end
-                elseif h == false and (t.kind == "dauer" or t.showActive) and not trustTimer then
+                elseif h == false and (t.kind == "dauer" or t.showActive or (sg and sg.on == false and now - (sg.at or 0) < 60)) and not trustTimer then
                     -- Procs/„aktiv zeigen“: sicher weg → Symbol aus (Buff-fehlt-Warnungen
                     -- bleiben vorsichtig, damit im Kampf kein Fehlalarm kommt)
                     st.present, st.expires = false, nil

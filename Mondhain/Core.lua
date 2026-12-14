@@ -1887,6 +1887,8 @@ SlashCmdList.MONDHAIN = function(msg)
         local H = ns.HTQ(); if H then H:Stop() end
     elseif msg == "lagerfeuer" or msg:match("^lagerfeuer%s+") then
         if ns.CampSit and ns.CampSit.Learn then ns.CampSit.Learn(msg:match("^lagerfeuer%s+(%S+)")) end
+    elseif msg == "wächter warum" or msg == "waechter warum" then
+        if ns.Tracker and ns.Tracker.Why then ns.Tracker:Why() end
     elseif msg == "wächter diag" or msg == "waechter diag" then
         if ns.Tracker and ns.Tracker.Diag then ns.Tracker.mhDiag = not ns.Tracker.mhDiag; ns.Tracker:Diag(ns.Tracker.mhDiag) end
     elseif msg == "kürschner" or msg == "kuerschner" then

@@ -354,14 +354,11 @@ ns.RegisterEvent("ZONE_CHANGED_NEW_AREA", function() pcall(bgMute) end)
 ns.RegisterEvent("UPDATE_CHAT_WINDOWS", function() pcall(bgMute) end)
 
 -- /mh bgfilter: in einem eigenen Fenster (im Chat frisst es der Spam)
-function ns.BGFilterDiag()
-    local text = ("BG-Filter (%s)\nim Schlachtfeld: %s · Systemmeldungen abgeschaltet in %d Chatfenstern\nFilter-Aufrufe: %d, davon gesperrt (geheim): %d\nam Chatfenster abgefangen: %d\ngezeigt: %d · geschluckt: %d\nzuletzt lesbar: %s"):format(
-        table.concat(bgStat.reg, ", "), tostring(inPvP()), bgStat.muted or 0, bgStat.calls, bgStat.secret, bgStat.frame,
-        bgStat.shown, bgStat.blocked, bgStat.last or "nichts")
+-- Diagnose-Fenster (im Schlachtfeld frisst der Spam den Chat) – auch für andere Module
+function ns.ShowDiag(text, h)
     local f = _G.MondhainBGDiag
     if not f then
         f = CreateFrame("Frame", "MondhainBGDiag", UIParent, "BackdropTemplate")
-        f:SetSize(460, 170)
         f:SetPoint("CENTER", 0, 150)
         f:SetFrameStrata("DIALOG")
         f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
@@ -376,8 +373,15 @@ function ns.BGFilterDiag()
         x:SetPoint("TOPRIGHT", 2, 2)
         tinsert(UISpecialFrames, "MondhainBGDiag")
     end
+    f:SetSize(560, h or 170)
     f.t:SetText(text)
     f:Show()
+end
+function ns.BGFilterDiag()
+    local text = ("BG-Filter (%s)\nim Schlachtfeld: %s · Systemmeldungen abgeschaltet in %d Chatfenstern\nFilter-Aufrufe: %d, davon gesperrt (geheim): %d\nam Chatfenster abgefangen: %d\ngezeigt: %d · geschluckt: %d\nzuletzt lesbar: %s"):format(
+        table.concat(bgStat.reg, ", "), tostring(inPvP()), bgStat.muted or 0, bgStat.calls, bgStat.secret, bgStat.frame,
+        bgStat.shown, bgStat.blocked, bgStat.last or "nichts")
+    ns.ShowDiag(text)
 end
 
 ---------------------------------------------------------------------------
