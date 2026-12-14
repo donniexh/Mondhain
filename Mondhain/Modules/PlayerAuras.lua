@@ -597,7 +597,16 @@ end
 
 -- Alle Symbole, egal in welcher Bauart Forever sie anlegt:
 -- klassisch (BuffButton1 …) oder neu (BuffFrame.auraFrames / AuraContainer)
+local abCache, abAt = nil, 0
+local auraButtonsRaw
 local function auraButtons()
+    -- Ben 14.12.: Liste nur alle 2 s neu bauen (Müll)
+    local now = GetTime()
+    if abCache and now - abAt < 2 then return abCache end
+    abCache, abAt = auraButtonsRaw(), now
+    return abCache
+end
+auraButtonsRaw = function()
     local list, seen = {}, {}
     local function add(b, kind)
         if type(b) == "table" and b.GetObjectType and not seen[b] then
@@ -736,7 +745,7 @@ local swipeAcc = 0
 swipeDriver:SetScript("OnUpdate", ns.Timed("PlayerAuras OnUpdate Z.736", function(_, el)
     swipeAcc = swipeAcc + el
     -- Ben 14.12.: lief bei jeder Änderung jedes Bild (35 KB Müll/s) → höchstens 4× pro Sekunde
-    if swipeAcc < 0.25 or (not swipeDirty and swipeAcc < 1) then return end
+    if swipeAcc < 0.5 or (not swipeDirty and swipeAcc < 2) then return end
     if not (db and db.blizzardMode) then return end
     swipeDirty, swipeAcc = false, 0
     local ok, err = pcall(applySwipes)
@@ -949,7 +958,7 @@ function mod:OnEnable()
     ns.RegisterEvent("PLAYER_ENTERING_WORLD", function()
         for _, block in pairs(blocks) do updateBlock(block) end
     end)
-    C_Timer.NewTicker(0.25, updateTimes)
+    C_Timer.NewTicker(0.25, ns.Timed("PlayerAuras Ticker updateTimes", updateTimes))
     -- Sicherheitsnetz: im Kampf zweimal pro Sekunde, sonst jede Sekunde neu lesen,
     -- falls ein Auslaufen ohne Meldung passiert (Restzeit im Kampf oft geheim)
     local tick = 0
@@ -964,9 +973,9 @@ function mod:OnEnable()
     if db.blizzardMode then
         useBlizzard()
         C_Timer.After(1, useBlizzard)
-        C_Timer.NewTicker(1, styleAll)       -- neue Symbole gestalten
+        C_Timer.NewTicker(1, ns.Timed("PlayerAuras Ticker styleAll", styleAll))       -- neue Symbole gestalten
         -- eigenes Raster: Kurzes/HoTs links, sofort bei jeder Änderung
-        if BuffFrame_UpdateAllBuffAnchors then hooksecurefunc("BuffFrame_UpdateAllBuffAnchors", layoutBuffs) end
+        if BuffFrame_UpdateAllBuffAnchors then hooksecurefunc("BuffFrame_UpdateAllBuffAnchors", ns.Timed("PlayerAuras Hook layoutBuffs", layoutBuffs)) end
         if AuraButton_Update then
             hooksecurefunc("AuraButton_Update", ns.Timed("PlayerAuras Hook AuraButton_Update Z.970", function(name, index)
                 local b = _G[(name or "") .. (index or "")]

@@ -26,7 +26,8 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
-## Paket v1.62 (Mondhain 0.70.21) – in Arbeit
+## Paket v1.62 (Mondhain 0.70.22) – in Arbeit
+- Leistung: Meter-Gestaltung durchläuft die Fenster ohne neue Tabellen (vorher ~45 KB Müll je Durchlauf), Buff-Uhren am Spieler höchstens 2× pro Sekunde, Symbol-Liste nur alle 2 s neu. `/mh last` misst jetzt auch benannte Zeitgeber, Bild-Läufer und Hooks (Ben 14.12.)
 - Leistung (Speicher-Müll, laut `/mh last` rund 400 KB/s): Buff-Uhren am Spieler höchstens 4× pro Sekunde statt jedes Bild, Meter-Gestaltung alle 2 s statt 0,5 s, Wächter-Anzeige 5× statt 10× pro Sekunde, Aktionsleisten fassen Abklingzeit-/Nutzbar-Meldungen eines Bildes zusammen. `/mh last` misst jetzt auch Hooks und die Ereignisse der Einheitenfenster (Ben 14.12.)
 - `/mh last` zeigt jetzt je Mondhain-Teil, wie viel Speicher-Müll er erzeugt (Mondhain: rund 140 KB/s in Sturmwind) (Ben 14.12.)
 - `/mh last` misst jetzt auch Bilder pro Sekunde, Ruckler (Bilder über 100 ms) und den Speicher-Zuwachs je Addon – Rechenzeit allein war unauffällig (Ben 14.12.)

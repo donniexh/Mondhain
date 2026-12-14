@@ -647,7 +647,7 @@ function mod:OnEnable()
         C_Timer.After(2, function() refresh(true) end)
     end))
     MerchantFrame:HookScript("OnHide", function() panel:Hide() end)
-    if MerchantFrame_Update then hooksecurefunc("MerchantFrame_Update", updateShown) end
+    if MerchantFrame_Update then hooksecurefunc("MerchantFrame_Update", ns.Timed("Merchant Hook updateShown", updateShown)) end
     ns.RegisterEvent("MERCHANT_UPDATE", function() refresh(false) end)
     ns.RegisterEvent("GET_ITEM_INFO_RECEIVED", function()
         if panel:IsShown() and not mod.pending then

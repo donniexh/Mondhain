@@ -205,7 +205,7 @@ local function skinSwing(key, t)
         busy = false
     end
     paint()
-    hooksecurefunc(sb, "SetStatusBarColor", paint)
+    hooksecurefunc(sb, "SetStatusBarColor", ns.Timed("CenterBlock Hook paint", paint))
     local bg = sb:CreateTexture(nil, "BACKGROUND", nil, -7)
     bg:SetAllPoints()
     bg:SetColorTexture(0.06, 0.045, 0.035, 0.92)

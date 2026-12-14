@@ -239,7 +239,7 @@ function mod:BuildBoards(holder)
             left:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", (hx - 12) / s, b / s)
         end
     end
-    C_Timer.NewTicker(1, fitLeft)
+    C_Timer.NewTicker(1, ns.Timed("Minimap Ticker fitLeft", fitLeft))
     fitLeft()
     ns.MakeMovable(left, db.boardLeft, "Linke Tafel", nil, nil, {
         set = function(w, h) left:SetSize(w, h); db.boardLeft.w, db.boardLeft.h = w, h end, minW = 60, minH = 40 })
@@ -269,7 +269,7 @@ function mod:BuildBoards(holder)
             right:ClearAllPoints()
             right:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x / s, floor / s)
         end
-        C_Timer.NewTicker(1, fitRight)
+        C_Timer.NewTicker(1, ns.Timed("Minimap Ticker fitRight", fitRight))
         fitRight()
         ns.MakeMovable(right, db.boardRight, "Rechte Tafel", nil, nil, {
             set = function(w, h) right:SetSize(w, h); db.boardRight.w, db.boardRight.h = w, h end, minW = 60, minH = 40 })

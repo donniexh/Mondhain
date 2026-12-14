@@ -1021,7 +1021,7 @@ function mod:OnEnable()
             if InCombatLockdown() then ns.AfterCombat(apply) return end
             head:SetScale(sc)
         end
-        hooksecurefunc(grip, "SetScale", apply)
+        hooksecurefunc(grip, "SetScale", ns.Timed("GroupFrames Hook apply", apply))
         apply()
     end
     follow(party, pgrip)

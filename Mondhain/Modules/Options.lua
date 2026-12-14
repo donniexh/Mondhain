@@ -621,8 +621,8 @@ local AREAS = {
             local function takeLink(link)
                 if box:HasFocus() and type(link) == "string" and link:find("item:") then box:SetText(link) end
             end
-            if ChatEdit_InsertLink then hooksecurefunc("ChatEdit_InsertLink", takeLink) end
-            if HandleModifiedItemClick then hooksecurefunc("HandleModifiedItemClick", takeLink) end
+            if ChatEdit_InsertLink then hooksecurefunc("ChatEdit_InsertLink", ns.Timed("Options Hook takeLink", takeLink)) end
+            if HandleModifiedItemClick then hooksecurefunc("HandleModifiedItemClick", ns.Timed("Options Hook takeLink", takeLink)) end
             y = y - 52
 
             -- Was schon drin ist (Klick = entfernen)

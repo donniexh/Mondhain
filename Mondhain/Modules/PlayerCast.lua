@@ -153,5 +153,5 @@ function mod:OnEnable()
         if st and not ns.isSecret(st) then cast.startMS, cast.endMS = st, en end
     end)
     -- Spielerfenster verschoben/skaliert → mitgehen
-    C_Timer.NewTicker(2, place)
+    C_Timer.NewTicker(2, ns.Timed("PlayerCast Ticker place", place))
 end

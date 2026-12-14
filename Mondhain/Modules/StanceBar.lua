@@ -329,7 +329,7 @@ function mod:OnEnable()
     end
     mod.FitBoard = fitBoard
     C_Timer.After(0.7, fitBoard)
-    C_Timer.NewTicker(2, fitBoard)
+    C_Timer.NewTicker(2, ns.Timed("StanceBar Ticker fitBoard", fitBoard))
 
     hideBlizzard()
     C_Timer.After(1, hideBlizzard)

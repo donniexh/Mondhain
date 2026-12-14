@@ -400,8 +400,8 @@ local function hookEditMode()
         end
         C_Timer.After(0, function() fitEditMode() end)
     end
-    hooksecurefunc(em, "SetHeight", blizzSet)
-    hooksecurefunc(em, "SetSize", blizzSet)
+    hooksecurefunc(em, "SetHeight", ns.Timed("BlizzardFrames Hook blizzSet", blizzSet))
+    hooksecurefunc(em, "SetSize", ns.Timed("BlizzardFrames Hook blizzSet", blizzSet))
     em:HookScript("OnShow", ns.Timed("BlizzardFrames Hook OnShow Z.405", function()
         emGiveUp, emResets = nil, {}
         -- Blizzard baut das Fenster beim Öffnen in mehreren Schritten → mehrmals nachziehen

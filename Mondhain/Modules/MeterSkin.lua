@@ -69,16 +69,23 @@ local function skinText(fs, header)
 end
 
 -- alles unter einem Fenster durchgehen (Balken entstehen beim Scrollen neu)
-local function walk(f, depth, headerZone)
+-- Ben 14.12.: ohne Tabellen ({ f:GetRegions() } erzeugte ~45 KB Müll je Durchlauf)
+local walk
+local function eachRegion(hdr, ...)
+    for i = 1, select("#", ...) do
+        local r = select(i, ...)
+        if r.GetObjectType and r:GetObjectType() == "FontString" then skinText(r, hdr) end
+    end
+end
+local function eachChild(depth, hz, ...)
+    for i = 1, select("#", ...) do walk((select(i, ...)), depth, hz) end
+end
+walk = function(f, depth, headerZone)
     if depth > 7 or (f.IsForbidden and f:IsForbidden()) then return end
     local ot = f.GetObjectType and f:GetObjectType()
     if ot == "StatusBar" then skinBar(f) end
-    for _, r in ipairs({ f:GetRegions() }) do
-        if r.GetObjectType and r:GetObjectType() == "FontString" then
-            skinText(r, headerZone and depth <= 2)
-        end
-    end
-    for _, c in ipairs({ f:GetChildren() }) do walk(c, depth + 1, headerZone and depth < 2) end
+    if f.GetRegions then eachRegion(headerZone and depth <= 2, f:GetRegions()) end
+    if f.GetChildren then eachChild(depth + 1, headerZone and depth < 2, f:GetChildren()) end
 end
 
 function mod:Scan()

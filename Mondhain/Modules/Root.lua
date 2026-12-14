@@ -100,7 +100,7 @@ local function buildBeds()
         left:SetSize(math.max(200, lw), db.bedHeight or 240)
         if right then right:SetSize(math.max(200, rw), db.bedHeightRight or 180) end
     end
-    C_Timer.NewTicker(1, fit)
+    C_Timer.NewTicker(1, ns.Timed("Root Ticker fit", fit))
     fit()
 end
 
@@ -246,7 +246,7 @@ local function buildShoot(frameName, side)
         top = top * f:GetEffectiveScale() / UIParent:GetEffectiveScale()
         t:SetHeight(math.max(20, top + 26))
     end
-    C_Timer.NewTicker(1, fix) -- folgt, wenn das Fenster verschoben wird
+    C_Timer.NewTicker(1, ns.Timed("Root Ticker fix", fix)) -- folgt, wenn das Fenster verschoben wird
     fix()
 end
 
