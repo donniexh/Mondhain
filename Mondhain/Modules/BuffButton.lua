@@ -477,6 +477,7 @@ local function build()
     hooksecurefunc(h, "SetScale", function(_, sc) if not InCombatLockdown() then b:SetScale(sc or 1) end end)
     ns.MakeMovable(h, db, "Buff-Knopf")
     h.mhRightClick = togglePanel
+    h.mhRightClickText = "Buffs verteilen …"
     if db.scale then b:SetScale(db.scale) end
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")

@@ -27,6 +27,8 @@
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
 ## Paket v1.62 (Mondhain 0.70.25) – in Arbeit
+- Bearbeitungsmodus: Rechtsklick auf eine Schablone öffnet ein Menü mit dem Namen des Elements – „Einstellungen: <Seite>“ springt auf die richtige Seite und hebt die passende Zeile hervor, dazu Größe 100 %, waagrecht/senkrecht mittig, Schablone ausblenden; Elemente ohne eigene Seite landen nicht mehr woanders („Abklingzeiten: Stärkungen“ ging auf „Auren“, jetzt Blizzards Abklingzeiten-Manager) (Ben 14.12.)
+- Bearbeitungsmodus: Mausrad-Größe skaliert um den Mauszeiger – das Element bleibt unter der Maus stehen statt zur Ecke zu rutschen; Größenregler skaliert um die Mitte (Ben 14.12.)
 - Leistung: Aktionsleisten sammeln alle Meldungen (Ziel, Ausrüstung, Status, Tastenwechsel) und zeichnen einmal im nächsten Bild; Ausrüstungswechsel anderer Spieler werden ignoriert (im Schlachtfeld vorher 30 KB Müll/s) (Ben 14.12.)
 - Chat: Beitritts-/Verlassen-Spam im Schlachtfeld kam zurück – Blizzard meldet die Chatfenster immer wieder für Systemmeldungen an, Mondhain hatte nur einmal abgemeldet. Jetzt wird jedes erneute Anmelden sofort abgefangen, dazu Nachkontrolle alle 2 s (Ben 14.12.)
 - Leistung: Raidrahmen bauten sich bei jedem Neusetzen der Einheit komplett neu auf – im Schlachtfeld rund 200× pro Sekunde (93 KB Müll/s, größter Einzelposten). Jetzt nur bei echter Änderung und gesammelt einmal pro Bild (Ben 14.12.)

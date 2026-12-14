@@ -815,6 +815,7 @@ local function makeFrame(t)
     f:SetPoint(p[1], UIParent, p[3], p[4], p[5])
     ns.MakeMovable(f, t, t.name or t.id, function() snap(f, t) end)
     f.mhRightClick = function() mod:OpenPopup(t, f) end
+    f.mhRightClickText = "Dieses Element bearbeiten …"
     f.tracker = t
     f:Hide()
     frames[t.id] = f

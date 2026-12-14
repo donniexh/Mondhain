@@ -311,8 +311,20 @@ end
 local movers = {}
 ns.Movers = movers          -- für die Größenregler im Optionsmenü
 
--- Rechtsklick auf eine Schablone öffnet die passende Optionsseite
+-- Rechtsklick auf eine Schablone öffnet ein Menü mit dem Namen des Elements;
+-- „Einstellungen“ darin springt auf die passende Optionsseite. Eintrag:
+-- "seite" oder { "seite", "Zeile, die hervorgehoben wird" }.
+-- Ben 14.12.: unbekannte Elemente landen nicht mehr irgendwo, sondern bekommen
+-- nur die Schablonen-Befehle; „Abklingzeiten: Stärkungen“ ging vorher auf „Auren“.
 local MOVER_PAGES = {
+    ["Stärkungen"] = { "auras", "Größe der Symbole" }, ["Schwächungen"] = { "auras", "Größe der Symbole" },
+    ["Buff-Knopf"] = { "auras", "Buff-Knopf zeigen" },
+    ["Haupttanks"] = { "group", "Haupttank" }, ["Markierungsleiste"] = { "group", "Markierungsleiste" },
+    ["Schlachtgruppen-Steuerung"] = { "group", "Schlachtgruppen-Steuerung" },
+    ["Menü"] = { "general", "Menüknopf" },
+    ["Mikromenü"] = { "general", "Mikromenü" }, ["Taschen"] = { "general", "Mikromenü" },
+    ["Ruf"] = { "branch", "Ruf-Anzeige" },
+    ["Schlafsack-Uhr"] = "watch",
     ["Aktionsleisten"] = "bars", ["Parkleiste"] = "bars", ["Absteigen"] = "bars", ["Begleiterleiste"] = "bars",
     ["Gestaltleiste"] = "forms", ["Gestalt"] = "forms",
     ["Vorratsleiste"] = "items",
@@ -330,10 +342,11 @@ local MOVER_PAGES = {
     ["Zauberleiste"] = "center", ["Schwung Waffenhand"] = "center",
     ["Schwung Schildhand"] = "center", ["Schwung Distanz"] = "center",
 }
+-- Seite (und Suchzeile) zu einer Schablone; nil = keine passende Seite
 local function moverPage(label)
-    if MOVER_PAGES[label] then return MOVER_PAGES[label] end
-    if label:find("Stärkung") or label:find("Schwächung") then return "auras" end
-    return "layout"
+    local e = MOVER_PAGES[label]
+    if type(e) == "table" then return e[1], e[2] end
+    return e
 end
 ns.MoverPages = MOVER_PAGES
 
@@ -540,15 +553,44 @@ function ns.MakeMovable(frame, db, label, onMoved, noScale, sizer)
     m.refresh = updateText
     updateText()
 
-    -- Größe setzen (Optionen, Leiste im Bearbeitungsmodus): 0,4–2,5, auf 1 % gerundet
-    function m.setScale(s)
+    -- Größe setzen (Optionen, Leiste im Bearbeitungsmodus): 0,4–2,5, auf 1 % gerundet.
+    -- Ben 14.12.: Das Element blieb beim Skalieren nicht stehen, sondern rutschte zur
+    -- Ankerecke (Versatz wird mitskaliert). Jetzt bleibt ein Punkt fest: px/py
+    -- (UIParent-Einheiten, beim Mausrad der Mauszeiger), sonst die Mitte.
+    function m.setScale(s, px, py)
         if noScale then return false end
         if InCombatLockdown() and frame:IsProtected() then ns.Print("Im Kampf nicht möglich.") return false end
         s = math.floor(s * 100 + 0.5) / 100
         if s < 0.4 then s = 0.4 elseif s > 2.5 then s = 2.5 end
+        local uis = UIParent:GetEffectiveScale()
+        local l, b, w, h = frame:GetLeft(), frame:GetBottom(), frame:GetWidth(), frame:GetHeight()
+        local fx, fy
+        if l and b and w and h and w > 0 and h > 0 then
+            local k0 = frame:GetEffectiveScale() / uis
+            local L, B, W, H = l * k0, b * k0, w * k0, h * k0
+            px, py = px or (L + W / 2), py or (B + H / 2)
+            fx = math.max(0, math.min(1, (px - L) / W))
+            fy = math.max(0, math.min(1, (py - B) / H))
+            px, py = L + fx * W, B + fy * H
+        end
         db.scale = s
         frame:SetScale(s)
+        -- Anker nachziehen, nur wenn das Element frei am Bildschirm hängt
+        local p, rel, rp, x, y = frame:GetPoint(1)
+        if fx and p and frame:GetNumPoints() == 1 and (rel == nil or rel == UIParent) then
+            local k1 = frame:GetEffectiveScale() / uis
+            local cl, cb = frame:GetLeft(), frame:GetBottom()
+            if cl and cb then
+                local nx = (x or 0) + (px - fx * w * k1) / k1 - cl
+                local ny = (y or 0) + (py - fy * h * k1) / k1 - cb
+                frame:ClearAllPoints()
+                frame:SetPoint(p, UIParent, rp, nx, ny)
+                db.point = { p, "UIParent", rp, nx, ny }
+                if onMoved then onMoved() end
+            end
+        end
         updateText()
+        if m.isSel and ns.ShowMoverBar then pcall(ns.ShowMoverBar, m) end
         return true
     end
 
@@ -674,20 +716,71 @@ function ns.MakeMovable(frame, db, label, onMoved, noScale, sizer)
         if noScale then return end
         if blocked() then return end
         -- Ben 08.12.: 1 % je Raste, mit Umschalt 5 %
-        m.setScale((db.scale or 1) + delta * (IsShiftKeyDown() and 0.05 or 0.01))
+        local cx, cy = GetCursorPosition()
+        local uis = UIParent:GetEffectiveScale()
+        m.setScale((db.scale or 1) + delta * (IsShiftKeyDown() and 0.05 or 0.01), cx / uis, cy / uis)
         if m.isSel and ns.ShowMoverBar then pcall(ns.ShowMoverBar, m) end
     end)
-    m:SetScript("OnMouseUp", function(_, button)
-        if button ~= "RightButton" then return end
-        if frame.mhRightClick and not IsShiftKeyDown() then frame.mhRightClick(frame) return end
-        if not IsShiftKeyDown() then
-            if ns.OpenOptions then ns.OpenOptions(moverPage(label)) end
+
+    -- in die Bildschirmmitte rücken (waagrecht und/oder senkrecht)
+    local function centerOn(horiz, vert)
+        if blocked() then return end
+        local l, b, w, h = frame:GetLeft(), frame:GetBottom(), frame:GetWidth(), frame:GetHeight()
+        if not (l and b and w and h) then return end
+        local k = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        local dx = horiz and (UIParent:GetWidth() / 2 - (l + w / 2) * k) or 0
+        local dy = vert and (UIParent:GetHeight() / 2 - (b + h / 2) * k) or 0
+        m.nudge(dx, dy)
+    end
+
+    -- Rechtsklick: Menü mit dem Namen des Elements und nur dem, was dazu passt
+    local function openMenu()
+        local page, term = moverPage(label)
+        local own = frame.mhRightClick
+        if not (MenuUtil and MenuUtil.CreateContextMenu) then
+            if own then own(frame) elseif page and ns.OpenOptionsAt then ns.OpenOptionsAt(page, term) end
             return
         end
-        if noScale or blocked() then return end
-        db.scale = nil
-        frame:SetScale(1)
-        updateText()
+        selectMover(m)
+        MenuUtil.CreateContextMenu(m, function(_, root)
+            root:CreateTitle(label)
+            if own then
+                root:CreateButton(frame.mhRightClickText or "Eigene Einstellungen …", function() own(frame) end)
+            end
+            if page and ns.OpenOptionsAt then
+                local t = ns.OptionsAreaTitle and ns.OptionsAreaTitle(page)
+                root:CreateButton("Einstellungen" .. (t and (": " .. t) or "") .. " …",
+                    function() ns.OpenOptionsAt(page, term) end)
+            end
+            local cdm = (label:find("^Abklingzeiten") or label:find("^Dornen")) and _G.CooldownViewerSettings
+            if cdm then
+                root:CreateButton("Abklingzeiten-Manager (Blizzard) …", function()
+                    if not pcall(ShowUIPanel, cdm) then pcall(cdm.Show, cdm) end
+                end)
+            end
+            if own or page or cdm then root:CreateDivider() end
+            if not noScale then
+                root:CreateButton(("Größe 100 %% (jetzt %d %%)"):format(math.floor((db.scale or 1) * 100 + 0.5)),
+                    function() m.setScale(1) end)
+            end
+            root:CreateButton("Waagrecht in die Mitte", function() centerOn(true, false) end)
+            root:CreateButton("Senkrecht in die Mitte", function() centerOn(false, true) end)
+            root:CreateButton("Schablone ausblenden (bis „Fertig“)", function()
+                selectMover(nil)
+                m:Hide()
+            end)
+        end)
+    end
+
+    m:SetScript("OnMouseUp", function(_, button)
+        if button ~= "RightButton" then return end
+        if IsShiftKeyDown() then
+            -- Kurzweg: Größe 100 %
+            if noScale or blocked() then return end
+            m.setScale(1)
+            return
+        end
+        openMenu()
     end)
     m:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -701,7 +794,7 @@ function ns.MakeMovable(frame, db, label, onMoved, noScale, sizer)
             GameTooltip:AddLine("Mausrad: Größe", 0.8, 0.8, 0.8)
             GameTooltip:AddLine("Umschalt + Rechtsklick: Größe 100 %", 0.8, 0.8, 0.8)
         end
-        GameTooltip:AddLine("Rechtsklick: Einstellungen", 0.8, 0.8, 0.8)
+        GameTooltip:AddLine("Rechtsklick: Menü zu diesem Element", 0.8, 0.8, 0.8)
         GameTooltip:Show()
     end)
     m:SetScript("OnLeave", GameTooltip_Hide)
@@ -731,7 +824,7 @@ local function buildBanner()
 
     local d = banner:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     d:SetPoint("TOPLEFT", t, "BOTTOMLEFT", 0, -6)
-    d:SetText("Ziehen = verschieben  ·  Anklicken = Regler + Pfeiltasten  ·  Mausrad = Größe 1 % (Umschalt 5 %)  ·  Rechtsklick = Einstellungen")
+    d:SetText("Ziehen = verschieben  ·  Anklicken = Regler + Pfeiltasten  ·  Mausrad = Größe 1 % (Umschalt 5 %)  ·  Rechtsklick = Menü zum Element")
 
     local done = CreateFrame("Button", nil, banner, "UIPanelButtonTemplate")
     done:SetSize(80, 22)

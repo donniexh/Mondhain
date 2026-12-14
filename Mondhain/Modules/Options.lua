@@ -2241,6 +2241,30 @@ function ns.OpenOptions(key)
     if mode() == "erweitert" then mod:ShowArea(ns.db.optionsLast or "general") else mod:ShowHome() end
 end
 
+-- Ben 14.12.: Rechtsklick auf eine Schablone → genau diese Seite, und die
+-- passende Zeile (term) kurz hervorgehoben
+function ns.OpenOptionsAt(key, term)
+    if not panel then build() end
+    key = ALIAS[key] or key
+    if not AREA[key] then return ns.OpenOptions() end
+    panel:SetFrameStrata("FULLSCREEN_DIALOG")
+    panel:Show()
+    mod:ShowArea(key)
+    if not term then return end
+    term = term:lower()
+    for _, e in ipairs(index) do
+        if e.area == key and e.y and e.label:lower():find(term, 1, true) then
+            mod:ShowArea(key, e.y)
+            return
+        end
+    end
+end
+
+function ns.OptionsAreaTitle(key)
+    local a = AREA[ALIAS[key] or key]
+    return a and a.title
+end
+
 function ns.ToggleOptions()
     if panel and panel:IsShown() then panel:Hide() return end
     ns.OpenOptions()
