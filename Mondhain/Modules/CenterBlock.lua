@@ -484,12 +484,12 @@ function mod:OnEnable()
         -- mit Ast übernimmt der Erfahrungs-Ast (Efeu) die EP-Anzeige
         local branchXP = ns.UseBranch() and ns.db.branch.xpBranch ~= false
         if db.xp and not branchXP then buildXP() end
-        C_Timer.NewTicker(1, function()
+        C_Timer.NewTicker(1, ns.Timed("CenterBlock Ticker Z.487", function()
             pcall(fitPlate)
             pcall(stack)
             pcall(widen)
             skinSwings()
-        end)
+        end))
         C_Timer.After(0.8, function()
             fade()
             pcall(stack)
@@ -498,14 +498,18 @@ function mod:OnEnable()
     end)
     -- Spiegel-Balken jedes Bild nachführen
     local drv = CreateFrame("Frame")
-    drv:SetScript("OnUpdate", function()
+    drv:SetScript("OnUpdate", ns.Timed("CenterBlock OnUpdate Z.501", function(_, el)
+        -- Ben 14.12.: Leistung – 30× pro Sekunde reicht
+        drv.acc = (drv.acc or 0) + (el or 0)
+        if drv.acc < 0.033 then return end
+        drv.acc = 0
         local ok = pcall(updateMirrors)
         if not ok or not mirrorActive() then
             if drv.wasActive then drv.wasActive = false; fade() end
         else
             drv.wasActive = true
         end
-    end)
+    end))
     ns.RegisterEvent("PLAYER_REGEN_DISABLED", function() inCombat = true; fade() end)
     ns.RegisterEvent("PLAYER_REGEN_ENABLED", function() inCombat = false; fade() end)
     ns.On("LOCK_CHANGED", fade)

@@ -691,12 +691,12 @@ end
 local auraDirty = false
 local auraDriver = CreateFrame("Frame")
 auraDriver:Hide()
-auraDriver:SetScript("OnUpdate", function(self)
+auraDriver:SetScript("OnUpdate", ns.Timed("UnitFrames OnUpdate Z.694", function(self)
     self:Hide()
     auraDirty = false
     local f = frames.target
     if f and useBlizzAuras() then pcall(layoutBlizzAuras, f) end
-end)
+end))
 function mod:RequestTargetAuras()
     if auraDirty then return end
     auraDirty = true
@@ -957,9 +957,9 @@ local function playerMenu(owner, unit)
         pmenu.title = pmenu:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         pmenu.title:SetPoint("TOPLEFT", 8, -6)
         pmenu.items = {}
-        pmenu:SetScript("OnUpdate", function(self)
+        pmenu:SetScript("OnUpdate", ns.Timed("UnitFrames OnUpdate Z.960", function(self)
             if not self:IsMouseOver(20, -20, -20, 20) and IsMouseButtonDown() then self:Hide() end
-        end)
+        end))
     end
     local function tell(n)
         if ChatFrameUtil and ChatFrameUtil.SendTell then ChatFrameUtil.SendTell(n)
@@ -1199,7 +1199,7 @@ local function createFrame(unit, key, opts)
         -- Ben 10.12.: „Ziel des Ziels“ bekommt von WoW keine Lebens-Ereignisse – im Kampf
         -- blieb es auf dem alten Wert stehen. Darum regelmäßig selbst nachsehen.
         local t = 0
-        f:HookScript("OnUpdate", function(_, el)
+        f:HookScript("OnUpdate", ns.Timed("UnitFrames OnUpdate Z.1202", function(_, el)
             t = t + el
             if t < 0.2 then return end
             t = 0
@@ -1207,7 +1207,7 @@ local function createFrame(unit, key, opts)
                 pcall(updateHealth, f)
                 pcall(updatePower, f)
             end
-        end)
+        end))
     end
 
     if unit ~= "player" then
@@ -1394,9 +1394,9 @@ function mod:OnEnable()
     if type(_G.TargetFrame_UpdateAuraPositions) == "function" then
         hooksecurefunc("TargetFrame_UpdateAuraPositions", function() mod:RequestTargetAuras() end)
     end
-    C_Timer.NewTicker(0.5, function()
+    C_Timer.NewTicker(0.5, ns.Timed("UnitFrames Ticker Z.1397", function()
         if useBlizzAuras() and UnitExists("target") then mod:RequestTargetAuras() end
-    end)
+    end))
     ns.RegisterEvent("PLAYER_FOCUS_CHANGED", function() refresh("focus") end)
     ns.RegisterEvent("UNIT_PET", function(_, u) if u == "player" then refresh("pet") end end)
     ns.RegisterEvent("GROUP_ROSTER_UPDATE", function() if frames.player then pcall(mod.SoloDispel, frames.player) end end)

@@ -337,9 +337,9 @@ function mod:OnEnable()
     -- alle 3 s prüfen, ob die Zahl noch stimmt (kostet nichts)
     C_Timer.After(2, function() if formCount() ~= shownCount then build() end end)
     C_Timer.After(6, function() if formCount() ~= shownCount then build() end end)
-    C_Timer.NewTicker(3, function()
+    C_Timer.NewTicker(3, ns.Timed("StanceBar Ticker Z.340", function()
         if not InCombatLockdown() and formCount() ~= shownCount then build() end
-    end)
+    end))
 
     ns.On("FORM_CHANGED", paintActive)
     ns.RegisterEvent("UPDATE_SHAPESHIFT_FORMS", build)

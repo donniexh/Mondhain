@@ -228,7 +228,7 @@ local function makeToast()
             release(self)
         end
     end)
-    t:SetScript("OnUpdate", function(self, el)
+    t:SetScript("OnUpdate", ns.Timed("Loot OnUpdate Z.231", function(self, el)
         self.age = self.age + el
         if self.hover then return end
         if self.age < 0.2 then
@@ -239,7 +239,7 @@ local function makeToast()
         else
             self:SetAlpha(1)
         end
-    end)
+    end))
     return t
 end
 
@@ -409,7 +409,7 @@ function mod:OnEnable()
     ev:RegisterEvent("QUEST_TURNED_IN")
     ev:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
     ev:RegisterUnitEvent("UNIT_SPELLCAST_START", "player")
-    ev:SetScript("OnEvent", function(_, event, a1, _, a3)
+    ev:SetScript("OnEvent", ns.Timed("Loot OnEvent Z.412", function(_, event, a1, _, a3)
         if event == "LOOT_READY" or event == "LOOT_OPENED" then
             pcall(onLootReady)
         elseif event == "CHAT_MSG_LOOT" then
@@ -431,5 +431,5 @@ function mod:OnEnable()
             end
             if type(name) == "string" then lastSpell, lastSpellT = name, GetTime() end
         end
-    end)
+    end))
 end

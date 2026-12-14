@@ -179,7 +179,7 @@ local function buildMicro()
     local away = 0
     local watcher = CreateFrame("Frame")
     watcher:Hide()
-    watcher:SetScript("OnUpdate", function(self, el)
+    watcher:SetScript("OnUpdate", ns.Timed("ButtonBag OnUpdate Z.182", function(self, el)
         if not isOpen then self:Hide() return end
         if micro:IsMouseOver(14, -14, -14, 14) or b:IsMouseOver() then
             away = 0
@@ -191,7 +191,7 @@ local function buildMicro()
             close()
             self:Hide()
         end
-    end)
+    end))
     local function open()
         micro:ClearAllPoints()
         micro:SetPoint("BOTTOMRIGHT", b, "TOPRIGHT", 0, 12)

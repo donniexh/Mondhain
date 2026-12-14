@@ -138,7 +138,7 @@ function mod:OnEnable()
 
         -- Ziele ändern sich ohne zuverlässige Ereignisse → regelmäßig nachsehen
         local acc = 0
-        grip:SetScript("OnUpdate", function(_, el)
+        grip:SetScript("OnUpdate", ns.Timed("MainTanks OnUpdate Z.141", function(_, el)
             acc = acc + el
             if acc < 0.2 then return end
             acc = 0
@@ -147,7 +147,7 @@ function mod:OnEnable()
                 if b:IsVisible() then pcall(update, b); if not b.isTarget then any = true end end
             end
             title:SetShown(any or ns.db.locked == false)
-        end)
+        end))
     end
     if InCombatLockdown() then ns.AfterCombat(build) else build() end
 end

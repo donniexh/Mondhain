@@ -204,7 +204,7 @@ function mod:Play(level, force)
 
     local t0 = GetTime()
     frame:Show()
-    frame:SetScript("OnUpdate", function()
+    frame:SetScript("OnUpdate", ns.Timed("LevelUp OnUpdate Z.207", function()
         local t = GetTime() - t0
         -- Blitz: schnell an, weich aus
         frame.flash:SetAlpha(0.55 * phase(t, 0, 0.08) * (1 - phase(t, 0.08, 0.7)))
@@ -229,7 +229,7 @@ function mod:Play(level, force)
             frame:SetScript("OnUpdate", nil)
             frame:Hide()
         end
-    end)
+    end))
 end
 
 ---------------------------------------------------------------------------

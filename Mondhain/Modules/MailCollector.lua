@@ -201,7 +201,7 @@ end
 
 local driver = CreateFrame("Frame")
 driver:Hide()
-driver:SetScript("OnUpdate", function(self)
+driver:SetScript("OnUpdate", ns.Timed("MailCollector OnUpdate Z.204", function(self)
     if GetTime() < waitUntil then return end
     if not job then self:Hide() return end
     waitUntil = GetTime() + 0.45
@@ -219,7 +219,7 @@ driver:SetScript("OnUpdate", function(self)
         return
     end
     say("|cffaaaaaasammle …|r")
-end)
+end))
 
 local function start(mode, id)
     if not (MailFrame and MailFrame:IsShown()) then return end

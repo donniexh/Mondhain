@@ -191,11 +191,11 @@ function mod:OnEnable()
     build()
     local acc = 0
     f.ticker = CreateFrame("Frame")
-    f.ticker:SetScript("OnUpdate", function(_, el)
+    f.ticker:SetScript("OnUpdate", ns.Timed("RestTimer OnUpdate Z.194", function(_, el)
         acc = acc + el
         if acc < 0.5 then return end
         acc = 0
         local ok, err = pcall(tick)
         if not ok and not mod.err then mod.err = true; ns.Print("Schlafsack-Uhr: " .. tostring(err)) end
-    end)
+    end))
 end

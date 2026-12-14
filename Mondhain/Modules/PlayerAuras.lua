@@ -733,14 +733,14 @@ local swipeDirty = false
 local function requestSwipes() swipeDirty = true end
 local swipeDriver = CreateFrame("Frame")
 local swipeAcc = 0
-swipeDriver:SetScript("OnUpdate", function(_, el)
+swipeDriver:SetScript("OnUpdate", ns.Timed("PlayerAuras OnUpdate Z.736", function(_, el)
     swipeAcc = swipeAcc + el
     if not swipeDirty and swipeAcc < 1 then return end
     if not (db and db.blizzardMode) then return end
     swipeDirty, swipeAcc = false, 0
     local ok, err = pcall(applySwipes)
     if not ok then swipeStats.err = tostring(err) end
-end)
+end))
 
 -- eigenes Nachwirken auf dich: Uhr dieses Symbols neu starten
 local function onOwnCast(spellID)
@@ -932,10 +932,10 @@ function mod:OnEnable()
 
     local ev = CreateFrame("Frame")
     ev:RegisterUnitEvent("UNIT_AURA", "player")
-    ev:SetScript("OnEvent", function(_, _, _, info)
+    ev:SetScript("OnEvent", ns.Timed("PlayerAuras OnEvent Z.935", function(_, _, _, info)
         pcall(onAura, info)
         for _, block in pairs(blocks) do updateBlock(block) end
-    end)
+    end))
     onAura(nil)
     ns.RegisterEvent("PLAYER_REGEN_DISABLED", function()
         if testMode then mod:SetTest(false) end
@@ -952,13 +952,13 @@ function mod:OnEnable()
     -- Sicherheitsnetz: im Kampf zweimal pro Sekunde, sonst jede Sekunde neu lesen,
     -- falls ein Auslaufen ohne Meldung passiert (Restzeit im Kampf oft geheim)
     local tick = 0
-    C_Timer.NewTicker(0.5, function()
+    C_Timer.NewTicker(0.5, ns.Timed("PlayerAuras Ticker Z.955", function()
         if testMode then return end
         tick = tick + 1
         if InCombatLockdown() or tick % 2 == 0 then
             for _, block in pairs(blocks) do updateBlock(block) end
         end
-    end)
+    end))
 
     if db.blizzardMode then
         useBlizzard()
@@ -980,13 +980,13 @@ function mod:OnEnable()
         sev:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
         sev:RegisterEvent("PLAYER_REGEN_ENABLED")
         sev:RegisterEvent("UNIT_INVENTORY_CHANGED")
-        sev:SetScript("OnEvent", function(_, e, _, _, spellID)
+        sev:SetScript("OnEvent", ns.Timed("PlayerAuras OnEvent Z.983", function(_, e, _, _, spellID)
             if e == "UNIT_SPELLCAST_SUCCEEDED" then
                 C_Timer.After(0.2, function() onOwnCast(spellID) end)
             else
                 requestSwipes()
             end
-        end)
+        end))
         ns.RegisterEvent("PLAYER_REGEN_ENABLED", placeBlizzard)
         -- (Schablone verschoben → die Leiste hängt an ihr und folgt von selbst)
     elseif db.hideBlizzard then

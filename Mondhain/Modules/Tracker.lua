@@ -1150,7 +1150,7 @@ function mod:OnEnable()
     ev:RegisterEvent("UPDATE_MACROS")
     pcall(ev.RegisterEvent, ev, "COMBAT_LOG_EVENT_UNFILTERED")
     pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player")
-    ev:SetScript("OnEvent", function(_, e, a, b, c)
+    ev:SetScript("OnEvent", ns.Timed("Tracker OnEvent Z.1153", function(_, e, a, b, c)
         if e == "COMBAT_LOG_EVENT_UNFILTERED" then pcall(onCLEU)
         elseif e == "UNIT_AURA" then pcall(onUnitAura, a, b)
         elseif e == "UNIT_SPELLCAST_SENT" then onSent(a, b, c)
@@ -1165,7 +1165,7 @@ function mod:OnEnable()
         elseif e == "ACTIONBAR_SLOT_CHANGED" or e == "UPDATE_MACROS" then
             if not InCombatLockdown() then cacheSlots() end
         end
-    end)
+    end))
     ns.On("LOCK_CHANGED", function(locked)
         if locked and popup then popup:Hide() end
         pcall(draw)
@@ -1173,7 +1173,7 @@ function mod:OnEnable()
 
     local acc, acc2 = 0, 0
     local ticker = CreateFrame("Frame")
-    ticker:SetScript("OnUpdate", function(_, el)
+    ticker:SetScript("OnUpdate", ns.Timed("Tracker OnUpdate Z.1176", function(_, el)
         acc, acc2 = acc + el, acc2 + el
         if acc >= 0.5 then acc = 0; pcall(update) end   -- Ben 14.12.: Leistung (war 0,25 / 0,05 s)
         if acc2 >= 0.1 then
@@ -1181,5 +1181,5 @@ function mod:OnEnable()
             local ok, err = pcall(draw)
             if not ok and not mod.errShown then mod.errShown = true; ns.Print("Wächter: " .. tostring(err)) end
         end
-    end)
+    end))
 end

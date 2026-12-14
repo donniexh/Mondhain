@@ -266,7 +266,7 @@ function mod:OnEnable()
     ev:RegisterEvent("PLAYER_REGEN_ENABLED")
     ev:RegisterEvent("PLAYER_ENTERING_WORLD")
     ev:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
-    ev:SetScript("OnEvent", function(_, e, _, _, spellID)
+    ev:SetScript("OnEvent", ns.Timed("CampSit OnEvent Z.269", function(_, e, _, _, spellID)
         if e == "PLAYER_REGEN_ENABLED" and not pending then return end
         if e == "PLAYER_ENTERING_WORLD" then
             mod.Quiet(GRACE)
@@ -289,7 +289,7 @@ function mod:OnEnable()
             return
         end
         update()
-    end)
+    end))
     -- Ben 01.12.: Knopf blieb stehen, obwohl kein Feuer mehr in der Nähe war –
     -- auf UNIT_AURA allein ist kein Verlass → zusätzlich alle 2 s nachsehen
     C_Timer.NewTicker(2, function() pcall(update) end)

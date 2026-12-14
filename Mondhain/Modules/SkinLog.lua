@@ -240,7 +240,7 @@ function mod:OnEnable()
     ev:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
     ev:RegisterEvent("LOOT_OPENED")
     ev:RegisterEvent("ADDON_LOADED")
-    ev:SetScript("OnEvent", function(_, event, a1, _, a3)
+    ev:SetScript("OnEvent", ns.Timed("SkinLog OnEvent Z.243", function(_, event, a1, _, a3)
         if event == "UNIT_SPELLCAST_SUCCEEDED" then
             local name
             if a3 and C_Spell and C_Spell.GetSpellName then
@@ -261,12 +261,12 @@ function mod:OnEnable()
             -- geladenen Addon nachsehen, damit schon das erste Öffnen erwischt wird
             hookBook()
         end
-    end)
+    end))
     hookBook()
     -- falls das Berufefenster anders heißt/später lädt: bis es da ist, nachsehen
     local tk
-    tk = C_Timer.NewTicker(2, function()
+    tk = C_Timer.NewTicker(2, ns.Timed("SkinLog Ticker Z.268", function()
         hookBook()
         if mod.hooked and tk then tk:Cancel() end
-    end)
+    end))
 end

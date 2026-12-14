@@ -222,7 +222,7 @@ local function createButton(i)
         mod:ToggleItem(b.entryID)
     end)
     o:SetScript("OnReceiveDrag", function(self) mod:DropOn(self, b) end)
-    o:SetScript("OnUpdate", function(self)
+    o:SetScript("OnUpdate", ns.Timed("ItemBar OnUpdate Z.225", function(self)
         if not self:IsMouseOver() or not mod:CursorItem() then
             self.mark:Hide()
             return
@@ -237,7 +237,7 @@ local function createButton(i)
             self.mark:SetSize(3, SIZE + 4)
         end
         self.mark:Show()
-    end)
+    end))
     o:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         if mod:CursorItem() then
@@ -598,14 +598,14 @@ function mod:OnEnable()
     ns.RegisterEvent("BAG_UPDATE_DELAYED", requestRebuild)
     ns.RegisterEvent("BAG_UPDATE", requestRebuild)
     -- Sicherheitsnetz: angeheftet, wieder in der Tasche, aber nicht zu sehen → neu aufbauen
-    C_Timer.NewTicker(5, function()
+    C_Timer.NewTicker(5, ns.Timed("ItemBar Ticker Z.601", function()
         if InCombatLockdown() or not bar or not db then return end
         local shown = {}
         for _, e in ipairs(items) do shown[e.id] = true end
         for id in pairs(db.pinned) do
             if id > 0 and not shown[id] and itemCount(id) > 0 then mod:Rebuild() return end
         end
-    end)
+    end))
     ns.RegisterEvent("PLAYER_ENTERING_WORLD", requestRebuild)
     ns.RegisterEvent("QUEST_ACCEPTED", requestRebuild)
     ns.RegisterEvent("GET_ITEM_INFO_RECEIVED", requestRebuild)

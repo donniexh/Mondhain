@@ -477,9 +477,9 @@ local function build()
     win:SetScript("OnHide", function() saveNow(); freeKeyboard(); dragFrom = nil end)
     win:SetScript("OnShow", function() layout() end)
     win:RegisterEvent("GLOBAL_MOUSE_DOWN")
-    win:SetScript("OnEvent", function(self)
+    win:SetScript("OnEvent", ns.Timed("Notizbuch OnEvent Z.480", function(self)
         if self:IsShown() and not self:IsMouseOver() then freeKeyboard() end
-    end)
+    end))
     win:Hide()
 end
 

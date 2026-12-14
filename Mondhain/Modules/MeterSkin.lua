@@ -106,10 +106,10 @@ function mod:OnEnable()
     if not on() then return end
     local acc = 0
     local f = CreateFrame("Frame")
-    f:SetScript("OnUpdate", function(_, el)
+    f:SetScript("OnUpdate", ns.Timed("MeterSkin OnUpdate Z.109", function(_, el)
         acc = acc + el
         if acc < 0.5 then return end
         acc = 0
         mod:Scan()
-    end)
+    end))
 end

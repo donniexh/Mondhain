@@ -138,10 +138,10 @@ function mod:OnEnable()
     ns.RegisterEvent("LEARNED_SPELL_IN_TAB", build)
     local acc = 0
     local f = CreateFrame("Frame")
-    f:SetScript("OnUpdate", function(_, el)
+    f:SetScript("OnUpdate", ns.Timed("Range OnUpdate Z.141", function(_, el)
         acc = acc + el
         if acc < 0.2 then return end
         acc = 0
         pcall(update)
-    end)
+    end))
 end

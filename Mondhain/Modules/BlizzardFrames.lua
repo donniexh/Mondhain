@@ -418,12 +418,12 @@ local function hookEditMode()
     -- Auf-/Zuklappen der Optionen ändert nicht immer eine Größe → solange das
     -- Fenster offen ist, alle 0,3 s nachsehen
     local acc = 0
-    em:HookScript("OnUpdate", function(_, el)
+    em:HookScript("OnUpdate", ns.Timed("BlizzardFrames OnUpdate Z.421", function(_, el)
         acc = acc + el
         if acc < 0.3 then return end
         acc = 0
         fitEditMode()
-    end)
+    end))
     if em:IsShown() then C_Timer.After(0, function() fitEditMode() end) end
 end
 

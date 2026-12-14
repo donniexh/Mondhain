@@ -566,7 +566,7 @@ local EVENT_LIST = {
     "UPDATE_BONUS_ACTIONBAR", "UPDATE_OVERRIDE_ACTIONBAR", "UPDATE_VEHICLE_ACTIONBAR",
     "UPDATE_POSSESS_BAR", "ACTIONBAR_PAGE_CHANGED",
 }
-events:SetScript("OnEvent", function(_, event, arg1)
+events:SetScript("OnEvent", ns.Timed("ActionBars OnEvent Z.569", function(_, event, arg1)
     if event == "ACTIONBAR_SLOT_CHANGED" then
         for _, b in ipairs(buttons) do
             if arg1 == 0 or actionOf(b) == arg1 then updateAll(b) end
@@ -583,7 +583,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
     else
         for _, b in ipairs(buttons) do updateAll(b) end
     end
-end)
+end))
 
 local function buttonOnEnter(self)
     local slot = actionOf(self)

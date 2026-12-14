@@ -1345,6 +1345,68 @@ function ns.AfterCombat(fn)
     acFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
 end
 
+
+---------------------------------------------------------------------------
+-- Leistungsmessung (Ben 14.12.: „Mondhain ruckelt“) – /mh last
+-- ns.Timed umhüllt Dauerläufer der Module; kostet nichts, solange keine Messung läuft.
+---------------------------------------------------------------------------
+ns.prof = {}
+local dps = debugprofilestop
+local function profAdd(name, ms)
+    local p = ns.prof[name]
+    if not p then p = { t = 0, n = 0, max = 0 }; ns.prof[name] = p end
+    p.t, p.n = p.t + ms, p.n + 1
+    if ms > p.max then p.max = ms end
+end
+ns.ProfAdd = profAdd
+function ns.Timed(name, fn)
+    if type(fn) ~= "function" then return fn end
+    return function(...)
+        if not ns.profOn then return fn(...) end
+        local s = dps()
+        local a, b, c, d = fn(...)
+        profAdd(name, dps() - s)
+        return a, b, c, d
+    end
+end
+function ns.ProfileRun(secs)
+    secs = secs or 10
+    wipe(ns.prof)
+    ns.profOn = true
+    local cpu0 = {}
+    local P = C_AddOnProfiler
+    ns.Print(("Messe %d Sekunden … einfach normal weiterspielen."):format(secs))
+    C_Timer.After(secs, function()
+        ns.profOn = false
+        local rows = {}
+        local total = 0
+        for k, p in pairs(ns.prof) do rows[#rows + 1] = { k = k, p = p }; total = total + p.t end
+        table.sort(rows, function(a, b) return a.p.t > b.p.t end)
+        local lines = { ("Mondhain in %d s: %.0f ms gesamt (%.1f ms pro Sekunde)"):format(secs, total, total / secs) }
+        for i = 1, math.min(18, #rows) do
+            local r = rows[i]
+            lines[#lines + 1] = ("%5.1f ms/s  %6d×  max %5.1f ms  %s"):format(r.p.t / secs, r.p.n, r.p.max, r.k)
+        end
+        -- Vergleich mit anderen Addons, wenn das Spiel es kann
+        if P and P.GetAddOnMetric and Enum and Enum.AddOnProfilerMetric then
+            local m = Enum.AddOnProfilerMetric.RecentAverageTime or Enum.AddOnProfilerMetric.SessionAverageTime
+            local list = {}
+            for i = 1, C_AddOns.GetNumAddOns() do
+                local name = C_AddOns.GetAddOnInfo(i)
+                if C_AddOns.IsAddOnLoaded(i) then
+                    local ok, v = pcall(P.GetAddOnMetric, name, m)
+                    if ok and type(v) == "number" then list[#list + 1] = { name, v } end
+                end
+            end
+            table.sort(list, function(a, b) return a[2] > b[2] end)
+            lines[#lines + 1] = "— Addons (Spiel-Messung, ms pro Bild) —"
+            for i = 1, math.min(8, #list) do lines[#lines + 1] = ("%6.2f  %s"):format(list[i][2], list[i][1]) end
+        end
+        local text = table.concat(lines, "\n")
+        if ns.ShowDiag then ns.ShowDiag(text, 40 + #lines * 15) else ns.Print(text) end
+    end)
+end
+
 function ns.RegisterEvent(event, func)
     if not eventHandlers[event] then
         eventHandlers[event] = {}
@@ -1359,7 +1421,9 @@ events:SetScript("OnEvent", function(_, event, ...)
     -- ein fehlerhafter Empfänger darf die anderen nicht abschneiden
     -- (sonst fehlen z. B. die Kampf-Schwerter, wenn ein Modul davor stolpert)
     for i = 1, #list do
+        local s = ns.profOn and dps()
         local ok, err = pcall(list[i], event, ...)
+        if s then profAdd("Ereignis " .. event, dps() - s) end
         if not ok then
             local h = geterrorhandler and geterrorhandler()
             if h then C_Timer.After(0, function() h(err) end) end
@@ -1893,6 +1957,8 @@ SlashCmdList.MONDHAIN = function(msg)
         if ns.Tracker and ns.Tracker.Diag then ns.Tracker.mhDiag = not ns.Tracker.mhDiag; ns.Tracker:Diag(ns.Tracker.mhDiag) end
     elseif msg == "kürschner" or msg == "kuerschner" then
         if ns.SkinLog and ns.SkinLog.Diag then ns.SkinLog:Diag() end
+    elseif msg == "last" then
+        ns.ProfileRun(10)
     elseif msg == "fehlt" then
         if ns.MissingDiag then ns.MissingDiag() end
     elseif msg == "bgfilter" then

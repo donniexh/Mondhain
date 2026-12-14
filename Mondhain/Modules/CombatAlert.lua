@@ -167,7 +167,7 @@ local function run(entering)
     local half = text:GetStringWidth() / 2 + 34
     frame:SetAlpha(1)
 
-    frame:SetScript("OnUpdate", function()
+    frame:SetScript("OnUpdate", ns.Timed("CombatAlert OnUpdate Z.170", function()
         local t = GetTime() - t0
         if entering then
             -- Wort taucht auf, Ranken wachsen, Blätter öffnen sich, dann ausblenden
@@ -183,7 +183,7 @@ local function run(entering)
             setGrowth(1 - ease(phase(t, 0.6, 1.35)), half)
             if t > 1.9 then frame:SetScript("OnUpdate", nil); frame:SetAlpha(0) end
         end
-    end)
+    end))
 end
 
 function mod:Play(entering)

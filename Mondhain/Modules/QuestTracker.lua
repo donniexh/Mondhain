@@ -131,11 +131,11 @@ end
 
 local shareQ = { run = 0 }
 local shareEv = CreateFrame("Frame")
-shareEv:SetScript("OnEvent", function(_, _, msg)
+shareEv:SetScript("OnEvent", ns.Timed("QuestTracker OnEvent Z.134", function(_, _, msg)
     if shareQ.waiting and type(msg) == "string" and not (ns.isSecret and ns.isSecret(msg)) and isFinal(msg) then
         shareQ.answers = shareQ.answers + 1
     end
-end)
+end))
 
 function ns.ShareQuests(ids, opts)
     opts = opts or {}
@@ -1348,11 +1348,11 @@ function mod:OnEnable()
     cTurn:SetPoint("LEFT", cAcc.text, "RIGHT", 8, -1)
     mod.autoChecks = { cAcc, cTurn }
     -- auch nach Änderungen in den Optionen stimmen
-    C_Timer.NewTicker(1, function()
+    C_Timer.NewTicker(1, ns.Timed("QuestTracker Ticker Z.1351", function()
         if not f:IsVisible() then return end
         cAcc:SetChecked(ns.db.questHelp.autoAccept ~= false)
         cTurn:SetChecked(ns.db.questHelp.autoTurnIn ~= false)
-    end)
+    end))
 
     local line = f:CreateTexture(nil, "ARTWORK")
     line:SetTexture(WHITE)

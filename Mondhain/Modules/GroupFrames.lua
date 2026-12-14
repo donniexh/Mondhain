@@ -1091,7 +1091,7 @@ function mod:OnEnable()
     end
     mod.RebuildOwned = rebuildOwned
     rebuildOwned()
-    ev:SetScript("OnEvent", function(_, e, u, info)
+    ev:SetScript("OnEvent", ns.Timed("GroupFrames OnEvent Z.1094", function(_, e, u, info)
         local l = owned[u]
         if not l then return end
         if e == "UNIT_AURA" then
@@ -1103,12 +1103,12 @@ function mod:OnEnable()
         for _, b in ipairs(l) do
             if b.unit == u and b:IsVisible() then h(b) end
         end
-    end)
+    end))
     -- Ben 29.11.: Buffs kamen gefühlt zu spät – regelmäßig nachsehen
     -- (Einheiten-Zuordnung frisch halten, falls sich party1/party2 verschoben haben).
     -- Im Schlachtzug reihum nur ein paar Rahmen pro Durchgang.
     local acc, accA, rr = 0, 0, 0
-    ev:SetScript("OnUpdate", function(_, el)
+    ev:SetScript("OnUpdate", ns.Timed("GroupFrames OnUpdate Z.1111", function(_, el)
         acc, accA = acc + el, accA + el
         if mod.ownedStale then mod.ownedStale = nil; rebuildOwned() end
         if accA >= 0.2 then
@@ -1131,7 +1131,7 @@ function mod:OnEnable()
             end
         end
         if changed then rebuildOwned() end
-    end)
+    end))
     ns.RegisterEvent("RAID_TARGET_UPDATE", function()
         for _, b in ipairs(buttons) do if b:IsVisible() then pcall(updateRaidIcon, b) end end
     end)
@@ -1154,7 +1154,7 @@ function mod:OnEnable()
     end)
 
     -- Reichweite: alle 0,5 s blasser, wer zu weit weg ist (Ben 14.12.: war 0,3 s)
-    C_Timer.NewTicker(0.5, function()
+    C_Timer.NewTicker(0.5, ns.Timed("GroupFrames Ticker Z.1157", function()
         for _, b in ipairs(buttons) do
             if b:IsVisible() and b.unit then
                 -- Ben 28.11.: UnitInRange liefert in Forever oft nichts → Messung
@@ -1173,5 +1173,5 @@ function mod:OnEnable()
                 end
             end
         end
-    end)
+    end))
 end

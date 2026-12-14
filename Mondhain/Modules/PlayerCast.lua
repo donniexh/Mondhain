@@ -65,7 +65,7 @@ local function build()
     name:SetPoint("RIGHT", time, "LEFT", -4, 0)
     name:SetJustifyH("LEFT")
     f:Hide()
-    f:SetScript("OnUpdate", function(self, el)
+    f:SetScript("OnUpdate", ns.Timed("PlayerCast OnUpdate Z.68", function(self, el)
         if cast.fade then
             cast.fade = cast.fade - el
             self:SetAlpha(math.max(0, cast.fade / 0.4))
@@ -82,7 +82,7 @@ local function build()
         sb:SetValue(p)
         spark:SetPoint("CENTER", sb, "LEFT", sb:GetWidth() * p, 0)
         time:SetFormattedText("%.1f", math.max(0, (cast.endMS - now) / 1000))
-    end)
+    end))
     place()
 end
 
