@@ -244,22 +244,22 @@ local BG_SPAM = {
     "^%d+ Spieler .*Schlacht",
     "^%d+ players? .*battle",
 }
-local bgLast, bgLine
+local bgSeen = {}   -- Meldungstext → Zeilennummer, bei der sie zuerst kam
 local function bgFilter(_, _, msg, ...)
     if type(msg) ~= "string" or (issecretvalue and issecretvalue(msg)) then return false end
     local hit
     for _, p in ipairs(BG_SPAM) do if msg:find(p) then hit = true break end end
     if not hit then return false end
-    local line = select(10, ...)
-    if line and line == bgLine then return false end       -- dieselbe Zeile im nächsten Chatfenster
-    if msg == bgLast then return true end                  -- Wiederholung: weg
-    bgLast, bgLine = msg, line
-    return false
+    local line = select(10, ...) or true
+    local first = bgSeen[msg]
+    if not first then bgSeen[msg] = line return false end  -- zum ersten Mal: zeigen
+    if first == line then return false end                 -- dieselbe Zeile im nächsten Chatfenster
+    return true                                            -- Wiederholung: weg
 end
 do
     local add = (ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter) or ChatFrame_AddMessageEventFilter
     if add then pcall(add, "CHAT_MSG_SYSTEM", bgFilter) end
-    ns.RegisterEvent("PLAYER_ENTERING_WORLD", function() bgLast, bgLine = nil, nil end)
+    ns.RegisterEvent("PLAYER_ENTERING_WORLD", function() wipe(bgSeen) end)
 end
 
 ---------------------------------------------------------------------------
