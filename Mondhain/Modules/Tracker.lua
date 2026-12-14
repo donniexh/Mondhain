@@ -251,6 +251,20 @@ end
 ---------------------------------------------------------------------------
 local function readAuras(unit, filter)
     local found, readable = {}, false
+    -- Ben 14.12.: erst über Plätze lesen (wie die Rahmen) – die alte Liste lieferte
+    -- im Schlachtfeld gar nichts, und „gar nichts gelesen“ wurde als „kein Buff da“
+    -- gewertet → Dornen/Mal galten als fehlend, obwohl sie drauf waren
+    if ns.ForEachAura then
+        local secret = false
+        ns.ForEachAura(unit, filter, function(d)
+            local name = d.name
+            if name == nil or isSecret(name) then secret = true return true end
+            readable = true
+            found[name] = { exp = clean(d.expirationTime) or 0, dur = clean(d.duration) or 0, icon = clean(d.icon) }
+        end)
+        if secret then return nil end
+        if readable then return found end
+    end
     if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
         for i = 1, 40 do
             local ok, d = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, filter)
@@ -271,6 +285,9 @@ local function readAuras(unit, filter)
         end
     end
     if not readable and ns.Restricted() then return nil end
+    -- nichts lesbar: lieber „unbekannt“ (dann fragt der Wächter gezielt nach Namen/ID)
+    -- als „nichts drauf“
+    if not readable and filter == "HELPFUL" then return nil end
     return found
 end
 

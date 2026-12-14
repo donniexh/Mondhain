@@ -26,7 +26,8 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
-## Paket v1.62 (Mondhain 0.70.12) – in Arbeit
+## Paket v1.62 (Mondhain 0.70.13) – in Arbeit
+- Wächter: meldete Dornen/Mal der Wildnis als fehlend, obwohl sie drauf waren (Schlachtfeld, auch außerhalb des Kampfes) – „gar nichts lesbar“ wurde als „kein Buff da“ gewertet. Jetzt wird über dieselben Plätze gelesen wie bei den Rahmen; ist nichts lesbar, fragt der Wächter gezielt nach Name/Zauber-ID (Ben 14.12.)
 - Ruckeln im Schlachtfeld behoben: der Buff-Knopf rechnete bei jeder Auren-Änderung jedes Raidmitglieds neu (40 Leute = hunderte Mal pro Sekunde) – jetzt höchstens alle 0,5 s, Gruppenwechsel ebenso. Das Zielfenster setzt den Auren-Container nur noch beim Zielwechsel neu (Ben 14.12.)
 - Schlachtfeld-Spam, vierter Anlauf: der Filter kommt im Schlachtfeld nicht an den Text. Mondhain schaltet dort jetzt den Chatfenstern die Systemmeldungen ganz ab und beim Verlassen wieder an (nur am Fenster, die Chat-Einstellungen bleiben unberührt). Ehre, Beute, Gilde und Schlachtfeld-Ansagen bleiben (Ben 14.12.)
 - Zielfenster: Buffs über Forevers AuraContainer – Blizzards Zielfenster lieferte keine Symbole mehr (0 gefunden) und das eigene Auslesen ist im Schlachtfeld/Kampf gesperrt. Der Container läuft auch im Kampf und im Schlachtfeld weiter (betrifft auch To-do 3). `/mh ziel` zeigt, welcher Weg läuft (Ben 14.12.)
