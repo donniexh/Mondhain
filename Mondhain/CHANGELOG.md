@@ -26,7 +26,8 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
-## Paket v1.62 (Mondhain 0.70.2) – in Arbeit
+## Paket v1.62 (Mondhain 0.70.3) – in Arbeit
+- Schlachtfeld: „8 Spieler sind der Schlacht beigetreten.“ kam ständig neu und schob den Chat weg – jetzt nur noch einmal, Wiederholungen werden geschluckt; ändert sich die Zahl, kommt sie wieder. Gilt in allen Chatfenstern, auch ohne Mondhain-Chatgestaltung (Ben 14.12.)
 - Buff-Knopf für bis zu 10 Spieler: im Schlachtzug kümmert er sich um Gruppe 1 und 2, das Fenster „Buffs verteilen“ hat 10 Zeilen. Umschaltbar oben rechts im Fenster oder im Menü › Stärkungen („Für 10 Spieler“); aus = nur die eigene 5er-Gruppe. In einer normalen Gruppe ändert sich nichts (Ben 13.12.)
 
 ## Paket v1.61 (Mondhain 0.70.1, How to Quest 0.14.2)

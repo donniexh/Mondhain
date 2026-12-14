@@ -234,6 +234,36 @@ function mod:SetupTabs()
 end
 
 ---------------------------------------------------------------------------
+-- Schlachtfeld-Spam (Ben 14.12.): „8 Spieler sind der Schlacht beigetreten.“ kommt
+-- im BG ständig neu und schiebt den Chat weg. Die erste Meldung bleibt, gleiche
+-- Wiederholungen werden geschluckt; ändert sich die Zahl, kommt sie wieder.
+-- Gilt auch ohne Mondhain-Chatgestaltung.
+---------------------------------------------------------------------------
+local BG_SPAM = {
+    "^%d+ Spieler sind der Schlacht beigetreten",
+    "^%d+ Spieler haben die Schlacht verlassen",
+    "^%d+ players? ha[sv]e? joined the battle",
+    "^%d+ players? ha[sv]e? left the battle",
+}
+local bgLast, bgLine
+local function bgFilter(_, _, msg, ...)
+    if type(msg) ~= "string" or (issecretvalue and issecretvalue(msg)) then return false end
+    local hit
+    for _, p in ipairs(BG_SPAM) do if msg:find(p) then hit = true break end end
+    if not hit then return false end
+    local line = select(10, ...)
+    if line and line == bgLine then return false end       -- dieselbe Zeile im nächsten Chatfenster
+    if msg == bgLast then return true end                  -- Wiederholung: weg
+    bgLast, bgLine = msg, line
+    return false
+end
+do
+    local add = (ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter) or ChatFrame_AddMessageEventFilter
+    if add then pcall(add, "CHAT_MSG_SYSTEM", bgFilter) end
+    ns.RegisterEvent("PLAYER_ENTERING_WORLD", function() bgLast, bgLine = nil, nil end)
+end
+
+---------------------------------------------------------------------------
 -- Start
 ---------------------------------------------------------------------------
 function mod:OnEnable()
