@@ -504,7 +504,25 @@ local function targetGroup(box, key, filter, size, per, maxN, harm, anchorTo)
         layout = { elementSpacing = 3, elementWidth = size, elementHeight = size },
         initializeFrame = function(btn)
             btn:SetSize(size, size)
-            if btn.SetMouseMotionEnabled then btn:SetMouseMotionEnabled(false) end
+            -- Ben 14.12.: Tooltips am Zielfenster. Bringt der Baustein selbst einen mit,
+            -- nimmt er den; sonst fragen wir das Spiel nach der Aura-Nummer.
+            if btn.SetMouseMotionEnabled then btn:SetMouseMotionEnabled(true) end
+            btn:HookScript("OnEnter", function(self)
+                if GameTooltip:IsOwned(self) and GameTooltip:IsShown() then return end
+                local id
+                for _, k in ipairs({ "GetAuraInstanceID", "GetAuraInstanceId" }) do
+                    if not id and type(self[k]) == "function" then
+                        local ok, v = pcall(self[k], self); if ok then id = v end
+                    end
+                end
+                id = id or self.auraInstanceID or (type(self.auraData) == "table" and self.auraData.auraInstanceID)
+                if id == nil then return end
+                GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+                local fn = harm and GameTooltip.SetUnitDebuffByAuraInstanceID or GameTooltip.SetUnitBuffByAuraInstanceID
+                local ok = fn and pcall(fn, GameTooltip, "target", id, harm and "HARMFUL" or "HELPFUL")
+                if ok then GameTooltip:Show() else GameTooltip:Hide() end
+            end)
+            btn:HookScript("OnLeave", function(self) if GameTooltip:IsOwned(self) then GameTooltip:Hide() end end)
             local edge = btn:CreateTexture(nil, "BACKGROUND", nil, -1)
             edge:SetAllPoints()
             edge:SetTexture(WHITE)
