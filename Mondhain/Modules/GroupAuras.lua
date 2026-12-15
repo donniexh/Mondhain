@@ -39,6 +39,8 @@ local WATCH = {
         A(774, { 1058, 1430, 2090, 2091, 3627, 8910, 9839, 9840, 9841, 25299 }, "BOTTOMLEFT", { 0.83, 1, 0.25 }),
         A(8936, { 8938, 8939, 8940, 8941, 9750, 9856, 9857, 9858 }, "BOTTOMRIGHT", { 0.33, 0.73, 0.75 }),
         A(29166, nil, "CENTER", { 0.49, 0.6, 0.55 }, true),
+        -- Ben 15.12.: Wildwuchs fehlte (Forever-Lehrerzauber, ID per Name nachgeschlagen)
+        A(408120, { 48438, 53248, 53249, 53251 }, "TOPRIGHT", { 0.8, 0.4, 0 }),
     },
     PALADIN = {
         A(1044, nil, "CENTER", { 0.89, 0.45, 0 }),
@@ -89,6 +91,28 @@ local WATCH = {
     ROGUE = {},
 }
 mod.WATCH = WATCH
+WATCH.DRUID[#WATCH.DRUID].names = { "Wildwuchs", "Wild Growth" }
+
+-- Zauber-ID über den Namen holen (nur bekannte Zauber liefern eine ID) und in
+-- d.inc eintragen – so finden sie beide Wege (AuraContainer und altes Auslesen)
+local function addInc(d, sid)
+    if type(sid) ~= "number" or sid == d.id then return end
+    d.inc = d.inc or {}
+    for _, x in ipairs(d.inc) do if x == sid then return end end
+    d.inc[#d.inc + 1] = sid
+end
+function mod.ResolveNames(list)
+    for _, d in ipairs(list or {}) do
+        for _, n in ipairs(d.names or {}) do
+            local ok, _, _, _, _, _, _, sid = pcall(GetSpellInfo, n)
+            if ok then addInc(d, sid) end
+            if C_Spell and C_Spell.GetSpellInfo then
+                local ok2, info = pcall(C_Spell.GetSpellInfo, n)
+                if ok2 and type(info) == "table" then addInc(d, info.spellID) end
+            end
+        end
+    end
+end
 
 -- Nie zeigen/markieren: Lagerfeuer-„Bonus-EP“ (Forever), Stinky (ElvUI-Blacklist)
 local IGNORE = { [1229451] = true, [446720] = true }
@@ -170,6 +194,7 @@ local function buildWatch(b, size)
     local _, class = UnitClass("player")
     local list = WATCH[class or ""]
     if not list or #list == 0 then return end
+    mod.ResolveNames(list)
     local c = newContainer(b.health)
     if not c then return end
     c:SetAllPoints(b.health)

@@ -298,6 +298,7 @@ local function watchList()
     watchByID = {}
     local _, class = UnitClass("player")
     local list = ns.GroupAuras and ns.GroupAuras.WATCH[class or ""] or {}
+    if ns.GroupAuras and ns.GroupAuras.ResolveNames then ns.GroupAuras.ResolveNames(list) end
     watchArr = list
     for i, d in ipairs(list) do
         d.key = i

@@ -28,6 +28,7 @@
 
 ## Paket v1.62 (Mondhain 0.70.25) – in Arbeit
 - Bearbeitungsmodus: Rechtsklick auf eine Schablone öffnet ein Menü mit dem Namen des Elements – „Einstellungen: <Seite>“ springt auf die richtige Seite und hebt die passende Zeile hervor, dazu Größe 100 %, waagrecht/senkrecht mittig, Schablone ausblenden; Elemente ohne eigene Seite landen nicht mehr woanders („Abklingzeiten: Stärkungen“ ging auf „Auren“, jetzt Blizzards Abklingzeiten-Manager) (Ben 14.12.)
+- Gruppe/Schlachtzug: Wildwuchs fehlte als HoT-Kästchen – jetzt oben rechts am Lebensbalken (orange), die Zauber-ID holt Mondhain über den Namen aus dem Zauberbuch (Ben 15.12.)
 - Aktionsleisten: Leiste 1 (und Wandeltasten) wechseln jetzt auch in der Mondkingestalt – Forever gibt der Eule keine eigene Blizzard-Seite, Mondhain erkennt sie über ihren Platz in der Gestaltleiste (Ben 15.12.)
 - Zielfenster: Auren wieder sichtbar – die neuen Tooltips an den Ziel-Auren ließen sich in Forever nicht anhängen (geschützte Symbole) und brachen den Aufbau jedes Symbols ab; jetzt nur versucht, sonst ohne Tooltip (Ben 15.12.)
 - Leistung wie ElvUI/oUF: Gruppen-/Raidrahmen melden sich je Einheit beim Spiel an (Ereignisse von Namensplaketten und fremden Einheiten erreichen Mondhain nicht mehr), im Schlachtzug kein ständiges Auren-Nachlesen mehr; Zauberleisten, Ast, Buff-Knopf, Combo/Energie, Begleiter und Ziel des Ziels hören nur noch auf den Spieler bzw. das Ziel; Wächter fragt die eigene GUID nicht mehr bei jedem Kampflog-Eintrag (Ben 14.12.)
