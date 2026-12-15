@@ -25,7 +25,31 @@ local FORM_LABEL = { normal = "Normal", cat = "Katze", prowl = "Schleichen", bea
 local STATE_DRIVER = "[bonusbar:1,stealth] prowl; [bonusbar:1] cat; [bonusbar:3] bear; [bonusbar:4] moonkin; normal"
 -- Leiste 1 zusätzlich: Übernimmst du einen Mob (Quest, Gedankenkontrolle) oder sitzt
 -- in einem Fahrzeug, blättert sie auf dessen Fähigkeiten um.
-local CONTROL_DRIVER = "[overridebar][vehicleui][possessbar][shapeshift][bonusbar:5] control; " .. STATE_DRIVER
+local CONTROL_PREFIX = "[overridebar][vehicleui][possessbar][shapeshift][bonusbar:5] control; "
+local CONTROL_DRIVER = CONTROL_PREFIX .. STATE_DRIVER
+
+-- Ben 15.12.: Forever gibt der Mondkingestalt keine eigene Blizzard-Leistenseite,
+-- [bonusbar:4] greift nie. Darum die Eule über ihren Platz in der Gestaltleiste
+-- erkennen ([form:N]) – N hängt davon ab, welche Gestalten gelernt sind.
+local MOONKIN_SPELLS = { [24858] = true, [197625] = true }
+local function moonkinIndex()
+    local n = GetNumShapeshiftForms and GetNumShapeshiftForms() or 0
+    for i = 1, n do
+        local _, active, _, spellID = GetShapeshiftFormInfo(i)
+        if spellID and MOONKIN_SPELLS[spellID] then return i end
+        if active then
+            local id = GetShapeshiftFormID()
+            if id == 31 or id == 35 then return i end
+        end
+        local name = spellID and C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(spellID)
+        if type(name) == "string" and (name:find("Mondkin") or name:find("Moonkin")) then return i end
+    end
+end
+local function stateDriver()
+    local ok, i = pcall(moonkinIndex)
+    if not (ok and type(i) == "number") then return STATE_DRIVER end
+    return (STATE_DRIVER:gsub("; normal$", ("; [form:%d] moonkin; normal"):format(i)))
+end
 -- Welche Seite? Wird beim Umschalten ermittelt (geschützte Spiellogik, klappt im Kampf).
 -- Trifft nichts zu, bleibt es bei der normalen Gestaltseite.
 local CONTROL_SNIPPET = [[
@@ -925,9 +949,25 @@ function mod:OnEnable()
     formKey = select(2, ns.GetForm()) or "caster"
     for _, b in ipairs(buttons) do configure(b) end
     ns.On("FORM_CHANGED", onFormChanged)
-    for _, def in ipairs(BARS) do
-        RegisterStateDriver(headers[def.id], "form", def.allWandel and CONTROL_DRIVER or STATE_DRIVER)
+    -- Treiber (mit Eule, sobald die Gestaltleiste bekannt ist); neu bei Änderungen
+    local lastDriver
+    local function applyDrivers()
+        if InCombatLockdown() then ns.AfterCombat(applyDrivers) return end
+        local sd = stateDriver()
+        if sd == lastDriver then return end
+        lastDriver = sd
+        for _, def in ipairs(BARS) do
+            local h = headers[def.id]
+            if h then
+                if def.allWandel then h:SetAttribute("formdriver", sd) end
+                RegisterStateDriver(h, "form", def.allWandel and (CONTROL_PREFIX .. sd) or sd)
+            end
+        end
     end
+    mod.ApplyFormDrivers = applyDrivers
+    applyDrivers()
+    pcall(ns.RegisterEvent, "SPELLS_CHANGED", applyDrivers)
+    pcall(ns.RegisterEvent, "UPDATE_SHAPESHIFT_FORMS", applyDrivers)
 
     groups.park:SetShown(db.park.enabled)
 
