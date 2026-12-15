@@ -506,8 +506,10 @@ local function targetGroup(box, key, filter, size, per, maxN, harm, anchorTo)
             btn:SetSize(size, size)
             -- Ben 14.12.: Tooltips am Zielfenster. Bringt der Baustein selbst einen mit,
             -- nimmt er den; sonst fragen wir das Spiel nach der Aura-Nummer.
-            if btn.SetMouseMotionEnabled then btn:SetMouseMotionEnabled(true) end
-            btn:HookScript("OnEnter", ns.Timed("GroupAuras Hook OnEnter Z.510", function(self)
+            -- Ben 15.12.: In Forever sind die Symbole geschützt – HookScript schlug fehl
+            -- und brach den Aufbau jedes Symbols ab (Ziel-Auren unsichtbar). Darum nur
+            -- versuchen; klappt es nicht, bleibt das Symbol einfach ohne Tooltip.
+            local hooked = pcall(btn.HookScript, btn, "OnEnter", ns.Timed("GroupAuras Hook OnEnter Z.510", function(self)
                 if GameTooltip:IsOwned(self) and GameTooltip:IsShown() then return end
                 local id
                 for _, k in ipairs({ "GetAuraInstanceID", "GetAuraInstanceId" }) do
@@ -522,7 +524,10 @@ local function targetGroup(box, key, filter, size, per, maxN, harm, anchorTo)
                 local ok = fn and pcall(fn, GameTooltip, "target", id, harm and "HARMFUL" or "HELPFUL")
                 if ok then GameTooltip:Show() else GameTooltip:Hide() end
             end))
-            btn:HookScript("OnLeave", function(self) if GameTooltip:IsOwned(self) then GameTooltip:Hide() end end)
+            if hooked then
+                pcall(btn.HookScript, btn, "OnLeave", function(self) if GameTooltip:IsOwned(self) then GameTooltip:Hide() end end)
+            end
+            if btn.SetMouseMotionEnabled then pcall(btn.SetMouseMotionEnabled, btn, hooked and true or false) end
             local edge = btn:CreateTexture(nil, "BACKGROUND", nil, -1)
             edge:SetAllPoints()
             edge:SetTexture(WHITE)
