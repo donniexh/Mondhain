@@ -555,22 +555,32 @@ local function texOf(btn)
 end
 
 -- baut das Gedächtnis neu, wenn lesbar; sonst false
+-- Ben 16.12. (Ironforge ruckelt): ohne neue Funktion je Aura und mit
+-- wiederverwendeten Tabellen – vorher entstand bei jedem Lauf je Aura Müll
+local SWIPE_FILTERS = { "HELPFUL", "HARMFUL" }
+local swipeSpare = {}
+local function auraTimes(d)
+    local t, e, du = d.icon, d.expirationTime, d.duration
+    if t == nil or isSecret(t) or isSecret(e) or isSecret(du) then error("geheim") end
+    return tostring(t), e, du
+end
 local function readSwipes()
     if not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return false end
-    local fresh, any = {}, false
-    for _, filter in ipairs({ "HELPFUL", "HARMFUL" }) do
+    local fresh, old, any = swipeSpare, swipeCache, false
+    wipe(fresh)
+    for f = 1, 2 do
+        local filter = SWIPE_FILTERS[f]
         for i = 1, 40 do
             local ok, d = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, filter)
             if not ok or not d then break end
-            local ok2, tex, exp, dur = pcall(function()
-                local t, e, du = d.icon, d.expirationTime, d.duration
-                if t == nil or isSecret(t) or isSecret(e) or isSecret(du) then error("geheim") end
-                return tostring(t), e, du
-            end)
+            local ok2, tex, exp, dur = pcall(auraTimes, d)
             if ok2 then                      -- einzelne geheime Auren überspringen
                 any = true
                 if dur and dur > 0 and exp and exp > 0 then
-                    fresh[tex] = { exp - dur, dur }
+                    local c = old[tex]
+                    if type(c) ~= "table" then c = {} end
+                    c[1], c[2] = exp - dur, dur
+                    fresh[tex] = c
                     durByTex[tex] = dur
                 else
                     fresh[tex] = false       -- ohne Ablauf: keine Uhr
@@ -579,7 +589,7 @@ local function readSwipes()
         end
     end
     if not any and InCombatLockdown() then return false end
-    swipeCache = fresh
+    swipeCache, swipeSpare = fresh, old
     return true
 end
 
@@ -634,32 +644,37 @@ auraButtonsRaw = function()
 end
 
 -- neue Bauart: das Symbol kennt Ablauf und Dauer selbst (wenn nicht geheim)
+local function infoTimesRaw(info)
+    local e, d = info.expirationTime, info.duration
+    if e == nil or isSecret(e) or isSecret(d) then error("geheim") end
+    return e, d or 0, info.auraType == "TempEnchant"
+end
 local function infoTimes(b)
     local info = b.buttonInfo
     if type(info) ~= "table" then return nil end
-    local ok, e, d, temp = pcall(function()
-        local e, d = info.expirationTime, info.duration
-        if e == nil or isSecret(e) or isSecret(d) then error("geheim") end
-        return e, d or 0, info.auraType == "TempEnchant"
-    end)
+    local ok, e, d, temp = pcall(infoTimesRaw, info)
     if ok then return e, d, temp end
 end
 
+-- Ben 16.12.: Zähl-Tabellen werden wiederverwendet (vorher je Lauf neu + ein
+-- formatierter Text fürs Diagnose-Beispiel – jetzt erst bei /mh-Abfrage)
 local swipeStats = {}
+local shownBy, shifted = { buff = 0, debuff = 0 }, {}
 local function applySwipes()
     local readable = readSwipes()
     local now = GetTime()
     local list = auraButtons()
-    local shownBy = { buff = 0, debuff = 0 }
+    shownBy.buff, shownBy.debuff = 0, 0
     for _, it in ipairs(list) do
         if it.b:IsShown() then shownBy[it.kind] = shownBy[it.kind] + 1 end
     end
-    local shifted = {}
     for k, v in pairs(shownBy) do
         shifted[k] = lastShown[k] ~= nil and lastShown[k] ~= v
         if readable then lastShown[k] = v end
     end
-    local st = { buttons = #list, shown = 0, set = 0, info = 0, cache = 0 }
+    local st = swipeStats
+    st.buttons, st.shown, st.set, st.info, st.cache = #list, 0, 0, 0, 0
+    st.sB, st.sTex, st.sE, st.sC, st.sample, st.err = nil, nil, nil, nil, nil, nil
     for _, it in ipairs(list) do
         local b = it.b
         if not b.mhCd then styleButton(b) end
@@ -700,16 +715,13 @@ local function applySwipes()
                     end
                 end
                 if cd.mhS then st.set = st.set + 1 end
-                if not st.sample then
-                    st.sample = ("%s · Bild %s · Ablauf vom Symbol %s · gemerkt %s"):format(
-                        b.GetName and b:GetName() or "(ohne Namen)", tostring(tex),
-                        e and "ja" or "nein", (tex and swipeCache[tex] ~= nil) and "ja" or "nein")
+                if not st.sB then
+                    st.sB, st.sTex, st.sE, st.sC = b, tex, e and true or false, (tex and swipeCache[tex] ~= nil) and true or false
                 end
             end
         end
     end
     st.readable = readable
-    swipeStats = st
     -- Waffen-Symbole klassischer Bauart: Restzeit kommt direkt
     if GetWeaponEnchantInfo then
         local ok, hasM, mExp, _, mID, hasO, oExp, _, oID = pcall(GetWeaponEnchantInfo)
@@ -735,7 +747,16 @@ local function applySwipes()
     end
 end
 
-function mod:SwipeStats() return swipeStats end
+function mod:SwipeStats()
+    local st = swipeStats
+    if st.sB and not st.sample then
+        local b = st.sB
+        st.sample = ("%s · Bild %s · Ablauf vom Symbol %s · gemerkt %s"):format(
+            b.GetName and b:GetName() or "(ohne Namen)", tostring(st.sTex),
+            st.sE and "ja" or "nein", st.sC and "ja" or "nein")
+    end
+    return st
+end
 
 -- gebündelt: höchstens einmal pro Bild, dazu jede Sekunde
 local swipeDirty = false

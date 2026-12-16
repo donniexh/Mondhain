@@ -249,21 +249,50 @@ end
 ---------------------------------------------------------------------------
 -- Lesen
 ---------------------------------------------------------------------------
+-- Ben 16.12. (Ironforge, Maus/Bildrate spacken): readAuras baute alle 0,5 s je Aura
+-- eine neue Tabelle (größter Müll-Erzeuger in /mh last). Jetzt je Einheit/Filter
+-- ein fester Puffer, Einträge werden wiederverwendet. Das Ergebnis gilt nur bis
+-- zum nächsten Aufruf mit derselben Einheit/Filter – Werte daraus kopieren.
+local auraBuf = {}      -- [unit .. filter] = { found = {}, spare = {} }
+local cur, curSecret, curReadable
+local function bufFor(unit, filter)
+    local key = unit .. "|" .. (filter or "")
+    local b = auraBuf[key]
+    if not b then b = { found = {}, spare = {} }; auraBuf[key] = b end
+    local found, spare = b.found, b.spare
+    for name, e in pairs(found) do spare[#spare + 1] = e; found[name] = nil end
+    return b
+end
+local function put(b, name, exp, dur, icon)
+    local found = b.found
+    local e = found[name]
+    if not e then
+        local spare = b.spare
+        local n = #spare
+        if n > 0 then e = spare[n]; spare[n] = nil else e = {} end
+        found[name] = e
+    end
+    e.exp, e.dur, e.icon = clean(exp) or 0, clean(dur) or 0, clean(icon)
+end
+local function eachAura(d)
+    local name = d.name
+    if name == nil or isSecret(name) then curSecret = true return true end
+    curReadable = true
+    put(cur, name, d.expirationTime, d.duration, d.icon)
+end
+
 local function readAuras(unit, filter)
-    local found, readable = {}, false
+    local b = bufFor(unit, filter)
+    local found, readable = b.found, false
     -- Ben 14.12.: erst über Plätze lesen (wie die Rahmen) – die alte Liste lieferte
     -- im Schlachtfeld gar nichts, und „gar nichts gelesen“ wurde als „kein Buff da“
     -- gewertet → Dornen/Mal galten als fehlend, obwohl sie drauf waren
     if ns.ForEachAura then
-        local secret = false
-        ns.ForEachAura(unit, filter, function(d)
-            local name = d.name
-            if name == nil or isSecret(name) then secret = true return true end
-            readable = true
-            found[name] = { exp = clean(d.expirationTime) or 0, dur = clean(d.duration) or 0, icon = clean(d.icon) }
-        end)
-        if secret then return nil end
-        if readable then return found end
+        cur, curSecret, curReadable = b, false, false
+        ns.ForEachAura(unit, filter, eachAura)
+        cur = nil
+        if curSecret then return nil end
+        if curReadable then return found end
     end
     if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
         for i = 1, 40 do
@@ -272,7 +301,7 @@ local function readAuras(unit, filter)
             local name = d.name
             if name == nil or isSecret(name) then return nil end
             readable = true
-            found[name] = { exp = clean(d.expirationTime) or 0, dur = clean(d.duration) or 0, icon = clean(d.icon) }
+            put(b, name, d.expirationTime, d.duration, d.icon)
         end
     end
     if not readable and UnitAura then
@@ -281,7 +310,7 @@ local function readAuras(unit, filter)
             if not ok or not name then break end
             if isSecret(name) then return nil end
             readable = true
-            found[name] = { exp = clean(exp) or 0, dur = clean(dur) or 0, icon = clean(icon) }
+            put(b, name, exp, dur, icon)
         end
     end
     if not readable and ns.Restricted() then return nil end
@@ -415,6 +444,7 @@ function mod:Why()
     if not db then return end
     local now = GetTime()
     local me = readAuras("player", "HELPFUL")
+    if mod.auraDirty then mod.auraDirty.player = true end   -- gleicher Puffer wie im Wächter-Lauf
     local cnt = 0
     for _ in pairs(me or {}) do cnt = cnt + 1 end
     local lines = { ("Wächter – Liste: %s · gesperrt: %s · Kampf: %s"):format(
@@ -471,13 +501,29 @@ end
 
 local timers = {}   -- debuff: [Zielschlüssel][id] = { exp, dur }
 
+-- Ben 16.12. (Ironforge): Auren nur neu lesen, wenn das Spiel eine Änderung
+-- meldet (UNIT_AURA / Zielwechsel) – sonst höchstens alle 5 s zur Sicherheit.
+-- Jedes Lesen erzeugt im Spiel je Aura eine neue Tabelle (Müll → Ruckler).
+-- Unlesbar (nil, Kampf/Sperre) wird nach 1 s erneut versucht.
+local auraDirty = { player = true, target = true }
+local auraAt, auraVal = { player = 0, target = 0 }, {}
+local function cachedAuras(unit, filter, now)
+    local age = now - auraAt[unit]
+    if auraDirty[unit] or age > 5 or (auraVal[unit] == nil and age > 1) then
+        auraVal[unit] = readAuras(unit, filter)
+        auraDirty[unit], auraAt[unit] = false, now
+    end
+    return auraVal[unit]
+end
+mod.auraDirty = auraDirty
+
 local function update()
     local now = GetTime()
     local early = now - loginAt < 8
     -- Ben 05.12.: beim Boss-Pull (und 3 s danach) nie „fehlt“ aus einer leeren Liste schließen
     if ns.Restricted() then mod.restrictedAt = now end
     local careful = mod.restrictedAt and now - mod.restrictedAt < 3
-    local me = (not early) and readAuras("player", "HELPFUL") or nil
+    local me = (not early) and cachedAuras("player", "HELPFUL", now) or nil
     if me and next(me) == nil and careful then me = nil end
     -- Ben 14.12.: im Schlachtfeld liefert die Liste nur einen Teil der Buffs (Dornen/Mal
     -- fehlten darin, obwohl drauf) → dort nie aus der Liste „fehlt“ schließen, sondern
@@ -486,7 +532,7 @@ local function update()
     local pvp = inst and (itype == "pvp" or itype == "arena")
     if pvp then me = nil end
     local tk = targetKey()
-    local tgt = tk and readAuras("target", "HARMFUL|PLAYER") or nil
+    local tgt = tk and cachedAuras("target", "HARMFUL|PLAYER", now) or nil
     for _, t in ipairs(db.list) do
         local st = state[t.id] or {}
         state[t.id] = st
@@ -1153,10 +1199,14 @@ function mod:OnEnable()
     ev:RegisterEvent("UPDATE_MACROS")
     -- Kampflog: seit dem Forever-Patch 14.12.2026 gesperrt (ADDON_ACTION_FORBIDDEN
     -- bei jedem Laden) → nicht mehr anmelden, Erkennung läuft über UNIT_AURA.
-    pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player")
+    pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player", "target")
+    ev:RegisterEvent("PLAYER_TARGET_CHANGED")
     ev:SetScript("OnEvent", ns.Timed("Tracker OnEvent Z.1153", function(_, e, a, b, c)
         if e == "COMBAT_LOG_EVENT_UNFILTERED" then pcall(onCLEU)
-        elseif e == "UNIT_AURA" then pcall(onUnitAura, a, b)
+        elseif e == "UNIT_AURA" then
+            if a == "player" or a == "target" then auraDirty[a] = true end
+            if a == "player" then pcall(onUnitAura, a, b) end
+        elseif e == "PLAYER_TARGET_CHANGED" then auraDirty.target = true
         elseif e == "UNIT_SPELLCAST_SENT" then onSent(a, b, c)
         elseif e == "UNIT_SPELLCAST_SUCCEEDED" then onSucceeded(a, b, c)
         elseif e == "PLAYER_REGEN_ENABLED" then
