@@ -98,7 +98,7 @@ local function itemOf(text)
         if ok then id = iid end
     end
     if not id then return end
-    local name = (C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)) or (GetItemInfo and GetItemInfo(id))
+    local name = (C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)) or (ns.GetItemInfo(id))
     local icon = (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)) or (GetItemIcon and GetItemIcon(id))
     return id, icon, name
 end
@@ -1151,7 +1151,8 @@ function mod:OnEnable()
     ev:RegisterEvent("SPELLS_CHANGED")
     ev:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
     ev:RegisterEvent("UPDATE_MACROS")
-    pcall(ev.RegisterEvent, ev, "COMBAT_LOG_EVENT_UNFILTERED")
+    -- Kampflog: seit dem Forever-Patch 14.12.2026 gesperrt (ADDON_ACTION_FORBIDDEN
+    -- bei jedem Laden) → nicht mehr anmelden, Erkennung läuft über UNIT_AURA.
     pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player")
     ev:SetScript("OnEvent", ns.Timed("Tracker OnEvent Z.1153", function(_, e, a, b, c)
         if e == "COMBAT_LOG_EVENT_UNFILTERED" then pcall(onCLEU)

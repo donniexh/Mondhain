@@ -1290,6 +1290,21 @@ end
 -- Geheime Werte (Midnight-Regeln) erkennen, ohne sie zu vergleichen
 ns.isSecret = issecretvalue or function() return false end
 
+-- Forever-Client-Patch 14.12.2026 (Build 1.60.1): das globale GetItemInfo ist
+-- weg (nil) → GearScore und Post-Sammler brachen ab. Nicht global nachbauen
+-- (Taint), die Module fragen hierüber.
+ns.GetItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo or function() end
+
+-- Ereignis gibt es in diesem Client? (Forever kennt z. B. UNIT_COMBO_POINTS und
+-- LEARNED_SPELL_IN_TAB nicht – RegisterEvent wirft dann und bricht OnEnable ab.)
+function ns.IsEventValid(event)
+    if C_EventUtils and C_EventUtils.IsEventValid then
+        local ok, v = pcall(C_EventUtils.IsEventValid, event)
+        if ok and v ~= nil then return v and true or false end
+    end
+    return true
+end
+
 -- Ben 05.12.: Beim Boss-Pull sperrt Forever die Auren schon („Encounter“), bevor der
 -- Kampf zählt. Dann sind Auren-Listen leer/geheim – das heißt NICHT „Buff fehlt“.
 -- Alle „fehlt“-Prüfungen fragen deshalb hier statt nur InCombatLockdown().
@@ -1546,8 +1561,9 @@ end
 
 function ns.RegisterEvent(event, func)
     if not eventHandlers[event] then
+        -- unbekanntes Ereignis: still auslassen statt das ganze Modul abzubrechen
+        if not ns.IsEventValid(event) or not pcall(events.RegisterEvent, events, event) then return end
         eventHandlers[event] = {}
-        events:RegisterEvent(event)
     end
     table.insert(eventHandlers[event], func)
 end
@@ -1573,8 +1589,12 @@ end)
 -- fremde Raidmitglieder kommen gar nicht erst in Lua an. Höchstens 2 Einheiten.
 function ns.RegisterUnitEvent(event, unit1, unit2, func)
     if type(unit2) == "function" then func, unit2 = unit2, nil end
+    if not ns.IsEventValid(event) then return end
     local f = CreateFrame("Frame")
-    if unit2 then f:RegisterUnitEvent(event, unit1, unit2) else f:RegisterUnitEvent(event, unit1) end
+    local okReg
+    if unit2 then okReg = pcall(f.RegisterUnitEvent, f, event, unit1, unit2)
+    else okReg = pcall(f.RegisterUnitEvent, f, event, unit1) end
+    if not okReg then return end
     local label = "Ereignis " .. event .. " (" .. unit1 .. ")"
     f:SetScript("OnEvent", function(_, e, ...)
         local s, m0 = ns.profOn and dps(), ns.profOn and collectgarbage("count")

@@ -280,7 +280,8 @@ local function onEvent(_, e, ...)
 end
 ev:SetScript("OnEvent", onEvent)
 ev:RegisterEvent("PLAYER_LOGIN")
-pcall(ev.RegisterEvent, ev, "COMBAT_LOG_EVENT_UNFILTERED")
+-- Kampflog seit Forever-Patch 14.12.2026 für Addons gesperrt (ADDON_ACTION_FORBIDDEN)
+-- → nicht mehr anmelden; Kills zählen über die EP-Meldung (CHAT_MSG_COMBAT_XP_GAIN).
 for _, e in ipairs({ "CHAT_MSG_COMBAT_XP_GAIN", "PLAYER_DEAD", "QUEST_TURNED_IN", "PLAYER_LEVEL_UP", "PLAYER_MONEY" }) do
     pcall(ev.RegisterEvent, ev, e)
 end

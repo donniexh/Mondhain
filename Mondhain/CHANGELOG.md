@@ -27,6 +27,11 @@
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
 ## Paket v1.62 (Mondhain 0.70.25) – in Arbeit
+- Forever-Client-Patch 14.12. (Build 1.60.1): globales `GetItemInfo` fehlt jetzt – GearScore im Charakterfenster, Post-Sammler, Verkaufswert im Tooltip/Questbelohnung brachen ab; laufen jetzt über `C_Item` (Ben 16.12.)
+- Wächter: Kampflog wird nicht mehr angemeldet – Forever sperrt das seit dem Patch (ADDON_ACTION_FORBIDDEN bei jedem Laden); Erkennung über Auren (Ben 16.12.)
+- Unbekannte Ereignisse (UNIT_COMBO_POINTS, LEARNED_SPELL_IN_TAB) werden still ausgelassen statt Einheitenfenster/Händler beim Start abzubrechen (Ben 16.12.)
+- Fehlerflut im Kampf: Buff-Knopf-Reichweite und Rechtsklick aufs Zielporträt prüfen geheime Werte zuerst (Ben 16.12.)
+- Bearbeitungsmodus: Warnungen „Couldn't find region MondhainHolder_xp/_micro/_pet“ beim Laden behoben – Halter gibt es jetzt sofort (Ben 16.12.)
 - Charakterfenster: GearScore (Formel wie GearScore, Farbe nach Ø-Qualität) und Ø Gegenstandsstufe oben links über dem Kopf-Platz; `/mh gs` schaltet ihn an/aus (Ben 16.12.)
 - Gruppenfenster: Wildwuchs fehlte weiter (im Schlachtzug war er da) – die Gruppenrahmen entstehen beim Einloggen, bevor das Zauberbuch den Namen auflöst. Forever-IDs von Rang 2/3 jetzt fest drin, und kommt später eine neue ID dazu, bauen sich die Kästchen von selbst neu auf (Ben 16.12.)
 - Bearbeitungsmodus: Rechtsklick auf eine Schablone öffnet ein Menü mit dem Namen des Elements – „Einstellungen: <Seite>“ springt auf die richtige Seite und hebt die passende Zeile hervor, dazu Größe 100 %, waagrecht/senkrecht mittig, Schablone ausblenden; Elemente ohne eigene Seite landen nicht mehr woanders („Abklingzeiten: Stärkungen“ ging auf „Auren“, jetzt Blizzards Abklingzeiten-Manager) (Ben 14.12.)

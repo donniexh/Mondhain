@@ -51,7 +51,7 @@ local lastTake
 local function isSecret(v) return ns.isSecret and ns.isSecret(v) end
 local function maxStack(id)
     local m = C_Item and C_Item.GetItemMaxStackSizeByID and C_Item.GetItemMaxStackSizeByID(id)
-    if not m then m = select(8, GetItemInfo(id)) end
+    if not m then m = select(8, ns.GetItemInfo(id)) end
     return tonumber(m) or 1
 end
 

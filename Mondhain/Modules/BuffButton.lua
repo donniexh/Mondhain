@@ -94,15 +94,16 @@ local function inRange(spell, unit)
     local f = (C_Spell and C_Spell.IsSpellInRange) or IsSpellInRange
     if f then
         local ok, r = pcall(f, spell, unit)
-        if ok and r ~= nil and not isSecret(r) then return r == true or r == 1 end
+        -- erst auf „geheim“ prüfen, dann testen (Forever: geheimer Wert im Test wirft)
+        if ok and not isSecret(r) and r ~= nil then return r == true or r == 1 end
     end
     if UnitInRange then
         local ok, r, checked = pcall(UnitInRange, unit)
-        if ok and checked and not (isSecret(r) or isSecret(checked)) then return r and true or false end
+        if ok and not (isSecret(r) or isSecret(checked)) and checked then return r and true or false end
     end
     if CheckInteractDistance and not InCombatLockdown() then
         local ok, near = pcall(CheckInteractDistance, unit, 4)   -- ~28 m
-        if ok and near ~= nil and not isSecret(near) then return near and true or false end
+        if ok and not isSecret(near) and near ~= nil then return near and true or false end
     end
     return false
 end

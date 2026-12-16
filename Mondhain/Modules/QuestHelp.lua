@@ -116,7 +116,7 @@ local function sellPrice(link)
     if not link then return end
     local price
     if C_Item and C_Item.GetItemInfo then price = select(11, C_Item.GetItemInfo(link)) end
-    if price == nil and GetItemInfo then price = select(11, GetItemInfo(link)) end
+    if price == nil then price = select(11, ns.GetItemInfo(link)) end
     return price
 end
 

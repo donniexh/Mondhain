@@ -109,7 +109,7 @@ local function addSellPrice(tt, id)
     if tt.mhPriceDone == id then return end
     local price
     if C_Item and C_Item.GetItemInfo then price = select(11, C_Item.GetItemInfo(id)) end
-    if price == nil and GetItemInfo then price = select(11, GetItemInfo(id)) end
+    if price == nil then price = select(11, ns.GetItemInfo(id)) end
     if type(price) ~= "number" or price <= 0 then return end
     tt.mhPriceDone = id
     local count = 1

@@ -131,12 +131,12 @@ local function itemLevelOf(link)
         local ok, l = pcall(C_Item.GetDetailedItemLevelInfo, link)
         if ok and type(l) == "number" and l > 0 then return l end
     end
-    local _, _, _, l = GetItemInfo(link)
+    local _, _, _, l = ns.GetItemInfo(link)
     return l
 end
 
 local function itemScore(link, isHunter)
-    local _, _, q, _, _, _, _, _, loc = GetItemInfo(link)
+    local _, _, q, _, _, _, _, _, loc = ns.GetItemInfo(link)
     local ilvl = itemLevelOf(link)
     if not q or not ilvl or not loc then return nil end
     local slotMod = GS_MOD[loc]
@@ -173,7 +173,7 @@ function mod.GearScore()
                 total = total + s
                 lvlSum, lvlN = lvlSum + l, lvlN + 1
                 if id == 16 then
-                    local _, _, _, _, _, _, _, _, loc = GetItemInfo(link)
+                    local _, _, _, _, _, _, _, _, loc = ns.GetItemInfo(link)
                     if loc == "INVTYPE_2HWEAPON" then twoHand = l end
                 end
             else

@@ -43,6 +43,19 @@ local PARTS = {
 
 local found = {}
 
+-- Blizzards Bearbeitungsmodus merkt sich den Halter als Anker und wendet sein
+-- Layout beim Laden an, bevor Mondhain die Halter baut → „Couldn't find region
+-- named 'MondhainHolder_xp'“ und centerX-Fehler bei jedem Laden. Deshalb die
+-- benannten Halter schon beim Laden der Datei anlegen; wrap() übernimmt sie.
+for _, part in ipairs(PARTS) do
+    local n = "MondhainHolder_" .. part.key
+    if not _G[n] then
+        local h = CreateFrame("Frame", n, UIParent)
+        h:SetSize(30, 12)
+        h:SetPoint("CENTER")
+    end
+end
+
 local function isFrame(f) return type(f) == "table" and f.GetObjectType ~= nil end
 
 local function findTarget(part)
@@ -70,7 +83,8 @@ local function wrap(part)
     local db = ns.db.blizz[part.key] or {}
     ns.db.blizz[part.key] = db
 
-    local holder = CreateFrame("Frame", "MondhainHolder_" .. part.key, UIParent)
+    local holder = _G["MondhainHolder_" .. part.key] or CreateFrame("Frame", "MondhainHolder_" .. part.key, UIParent)
+    holder:ClearAllPoints()
     -- Abklingzeit-Leisten sind leer oft winzig → Schablone trotzdem gut greifbar
     local minW, minH = 30, 12
     if part.key:find("^cd") then minW, minH = 160, 28 end

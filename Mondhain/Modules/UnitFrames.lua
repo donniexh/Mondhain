@@ -1118,8 +1118,22 @@ local function createFrame(unit, key, opts)
             -- Forever den Aufbau des Zielfensters abgebrochen (leerer Rahmen,
             -- Blizzard-Rahmen wieder da). Jetzt ohne zusätzlichen geschützten
             -- Knopf: Rechtsklick aufs Fenster, Maus über dem Porträt → Menü.
+            -- IsMouseOver liefert in Forever teils einen geheimen Wahrheitswert
+            -- (Fehler 15.12.) → erst prüfen, sonst selbst über die Ecken rechnen
+            local function overPortrait()
+                local ok, over = pcall(p.IsMouseOver, p)
+                if ok and not ns.isSecret(over) then return over and true or false end
+                local l, r, t, b = p:GetLeft(), p:GetRight(), p:GetTop(), p:GetBottom()
+                if not (l and r and t and b) or ns.isSecret(l) or ns.isSecret(r) or ns.isSecret(t) or ns.isSecret(b) then return false end
+                local s = p:GetEffectiveScale()
+                local x, y = GetCursorPosition()
+                x, y = x / s, y / s
+                return x >= l and x <= r and y >= b and y <= t
+            end
             f:HookScript("PostClick", function(self, btn)
-                if btn == "RightButton" and p:IsMouseOver() then pcall(playerMenu, self, unit) end
+                if btn ~= "RightButton" then return end
+                local ok, over = pcall(overPortrait)
+                if ok and over then pcall(playerMenu, self, unit) end
             end)
         end
     end
