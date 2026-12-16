@@ -129,6 +129,7 @@ ns.defaults = {
         enabled = true,
         skin = true,
         enchants = true,
+        gearscore = true,  -- Ben 16.12.: GearScore + Ø Gegenstandsstufe oben im Fenster
     },
     windows = {},
     tooltip = {        -- fester Platz für Tooltips, Mondhain-Look
@@ -2205,6 +2206,10 @@ SlashCmdList.MONDHAIN = function(msg)
     elseif msg == "charakter" then
         ns.db.character.enabled = not (ns.db.character.enabled ~= false)
         ns.Print("Charakterfenster im Mondhain-Look " .. (ns.db.character.enabled and "|cff33ff33an|r" or "|cffff5555aus|r") .. " – wirkt nach /reload.")
+    elseif msg == "gearscore" or msg == "gs" then
+        ns.db.character.gearscore = ns.db.character.gearscore == false
+        ns.Print("GearScore im Charakterfenster " .. (ns.db.character.gearscore and "|cff33ff33an|r" or "|cffff5555aus|r"))
+        if ns.Character and CharacterFrame and CharacterFrame:IsShown() then ns.Character:Update() end
     elseif msg == "fenster" then
         if ns.Windows then ns.Windows:Reset() end
     elseif msg == "hud" or msg == "hud an" or msg == "hud ein" or msg == "hud aus" then

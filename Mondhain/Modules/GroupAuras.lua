@@ -40,7 +40,10 @@ local WATCH = {
         A(8936, { 8938, 8939, 8940, 8941, 9750, 9856, 9857, 9858 }, "BOTTOMRIGHT", { 0.33, 0.73, 0.75 }),
         A(29166, nil, "CENTER", { 0.49, 0.6, 0.55 }, true),
         -- Ben 15.12.: Wildwuchs fehlte (Forever-Lehrerzauber, ID per Name nachgeschlagen)
-        A(408120, { 48438, 53248, 53249, 53251 }, "TOPRIGHT", { 0.8, 0.4, 0 }),
+        -- Ben 16.12.: im Gruppenfenster fehlte er trotzdem – die Gruppenrahmen entstehen
+        -- beim Einloggen, bevor das Zauberbuch den Namen auflöst. Forever-Ränge 2/3
+        -- (Lehrer, Stufe 50/60) darum fest eintragen.
+        A(408120, { 1238214, 1238215, 48438, 53248, 53249, 53251 }, "TOPRIGHT", { 0.8, 0.4, 0 }),
     },
     PALADIN = {
         A(1044, nil, "CENTER", { 0.89, 0.45, 0 }),
@@ -96,22 +99,26 @@ WATCH.DRUID[#WATCH.DRUID].names = { "Wildwuchs", "Wild Growth" }
 -- Zauber-ID über den Namen holen (nur bekannte Zauber liefern eine ID) und in
 -- d.inc eintragen – so finden sie beide Wege (AuraContainer und altes Auslesen)
 local function addInc(d, sid)
-    if type(sid) ~= "number" or sid == d.id then return end
+    if type(sid) ~= "number" or sid == d.id then return false end
     d.inc = d.inc or {}
-    for _, x in ipairs(d.inc) do if x == sid then return end end
+    for _, x in ipairs(d.inc) do if x == sid then return false end end
     d.inc[#d.inc + 1] = sid
+    return true
 end
+-- gibt true zurück, wenn eine neue ID dazukam
 function mod.ResolveNames(list)
+    local new = false
     for _, d in ipairs(list or {}) do
         for _, n in ipairs(d.names or {}) do
             local ok, _, _, _, _, _, _, sid = pcall(GetSpellInfo, n)
-            if ok then addInc(d, sid) end
+            if ok and addInc(d, sid) then new = true end
             if C_Spell and C_Spell.GetSpellInfo then
                 local ok2, info = pcall(C_Spell.GetSpellInfo, n)
-                if ok2 and type(info) == "table" then addInc(d, info.spellID) end
+                if ok2 and type(info) == "table" and addInc(d, info.spellID) then new = true end
             end
         end
     end
+    return new
 end
 
 -- Nie zeigen/markieren: Lagerfeuer-„Bonus-EP“ (Forever), Stinky (ElvUI-Blacklist)
@@ -624,6 +631,26 @@ function mod.SetUnit(b, u)
     setUnit(b.acDebuff, u)
     setUnit(b.acDef, u)
     setUnit(b.acHigh, u)
+end
+
+-- Zauberbuch geladen/neuer Rang gelernt: liefert ein Name (Wildwuchs) jetzt eine
+-- neue ID, die HoT-Kästchen aller Rahmen neu aufbauen (nur außerhalb des Kampfes).
+-- Gibt true zurück, wenn sich die Liste geändert hat.
+function mod.RefreshWatch()
+    local _, class = UnitClass("player")
+    if mod.ResolveNames(WATCH[class or ""]) then mod.watchDirty = true end
+    if not mod.watchDirty or InCombatLockdown() then return false end
+    mod.watchDirty = nil
+    for _, b in ipairs(mod.frames or {}) do
+        if b.mhAC and b.acWatch then
+            local old = b.acWatch
+            pcall(old.SetEnabled, old, false)
+            pcall(old.Hide, old)
+            b.acWatch = buildWatch(b, b.big and 9 or 8)
+            setUnit(b.acWatch, b.acUnit)
+        end
+    end
+    return true
 end
 
 -- Bannzauber gelernt/verlernt → Rand-Slot neu aufbauen (beim nächsten Rahmenbau)

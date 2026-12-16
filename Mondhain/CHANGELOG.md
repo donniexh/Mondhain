@@ -27,6 +27,8 @@
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
 ## Paket v1.62 (Mondhain 0.70.25) – in Arbeit
+- Charakterfenster: GearScore (Formel wie GearScore, Farbe nach Ø-Qualität) und Ø Gegenstandsstufe oben links über dem Kopf-Platz; `/mh gs` schaltet ihn an/aus (Ben 16.12.)
+- Gruppenfenster: Wildwuchs fehlte weiter (im Schlachtzug war er da) – die Gruppenrahmen entstehen beim Einloggen, bevor das Zauberbuch den Namen auflöst. Forever-IDs von Rang 2/3 jetzt fest drin, und kommt später eine neue ID dazu, bauen sich die Kästchen von selbst neu auf (Ben 16.12.)
 - Bearbeitungsmodus: Rechtsklick auf eine Schablone öffnet ein Menü mit dem Namen des Elements – „Einstellungen: <Seite>“ springt auf die richtige Seite und hebt die passende Zeile hervor, dazu Größe 100 %, waagrecht/senkrecht mittig, Schablone ausblenden; Elemente ohne eigene Seite landen nicht mehr woanders („Abklingzeiten: Stärkungen“ ging auf „Auren“, jetzt Blizzards Abklingzeiten-Manager) (Ben 14.12.)
 - Gruppe/Schlachtzug: Wildwuchs fehlte als HoT-Kästchen – jetzt oben rechts am Lebensbalken (orange), die Zauber-ID holt Mondhain über den Namen aus dem Zauberbuch (Ben 15.12.)
 - Aktionsleisten: Leiste 1 (und Wandeltasten) wechseln jetzt auch in der Mondkingestalt – Forever gibt der Eule keine eigene Blizzard-Seite, Mondhain erkennt sie über ihren Platz in der Gestaltleiste (Ben 15.12.)

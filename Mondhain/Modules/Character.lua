@@ -110,6 +110,142 @@ local function enchantOf(slotID)
 end
 
 ---------------------------------------------------------------------------
+-- GearScore (Ben 16.12.) – Formel des bekannten GearScore/GearScoreLite:
+-- je Teil aus Gegenstandsstufe, Qualität und Platz-Gewicht, dazu Ø-Stufe
+---------------------------------------------------------------------------
+local GS_SLOTS = { 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 } -- ohne Hemd/Wappenrock
+local GS_MOD = {
+    INVTYPE_HEAD = 1, INVTYPE_NECK = 0.5625, INVTYPE_SHOULDER = 0.75, INVTYPE_CHEST = 1,
+    INVTYPE_ROBE = 1, INVTYPE_WAIST = 0.75, INVTYPE_LEGS = 1, INVTYPE_FEET = 0.75,
+    INVTYPE_WRIST = 0.5625, INVTYPE_HAND = 0.75, INVTYPE_FINGER = 0.5625, INVTYPE_TRINKET = 0.5625,
+    INVTYPE_CLOAK = 0.5625, INVTYPE_WEAPON = 1, INVTYPE_WEAPONMAINHAND = 1, INVTYPE_WEAPONOFFHAND = 1,
+    INVTYPE_SHIELD = 1, INVTYPE_HOLDABLE = 1, INVTYPE_2HWEAPON = 2, INVTYPE_RANGED = 0.3164,
+    INVTYPE_RANGEDRIGHT = 0.3164, INVTYPE_THROWN = 0.3164, INVTYPE_RELIC = 0.3164,
+}
+local GS_HIGH = { [4] = { 91.45, 0.65 }, [3] = { 81.375, 0.8125 }, [2] = { 73, 1 } }           -- Stufe > 120
+local GS_LOW  = { [4] = { 26, 1.2 }, [3] = { 0.75, 1.8 }, [2] = { 8, 2 }, [1] = { 0, 2.25 } } -- Stufe ≤ 120
+local GS_SCALE = 1.8618
+
+local function itemLevelOf(link)
+    if C_Item and C_Item.GetDetailedItemLevelInfo then
+        local ok, l = pcall(C_Item.GetDetailedItemLevelInfo, link)
+        if ok and type(l) == "number" and l > 0 then return l end
+    end
+    local _, _, _, l = GetItemInfo(link)
+    return l
+end
+
+local function itemScore(link, isHunter)
+    local _, _, q, _, _, _, _, _, loc = GetItemInfo(link)
+    local ilvl = itemLevelOf(link)
+    if not q or not ilvl or not loc then return nil end
+    local slotMod = GS_MOD[loc]
+    if not slotMod then return 0, ilvl end
+    local qs = 1
+    if q == 5 then qs, q = 1.3, 4
+    elseif q <= 1 then qs, q = 0.005, 2
+    elseif q == 7 then q, ilvl = 3, 187.05 end
+    if q > 4 then q = 4 end
+    local t = (ilvl > 120 and GS_HIGH or GS_LOW)[q]
+    if not t then return 0, ilvl end
+    if isHunter then
+        if loc == "INVTYPE_RANGED" or loc == "INVTYPE_RANGEDRIGHT" or loc == "INVTYPE_THROWN" then
+            slotMod = slotMod * 5.3224
+        elseif slotMod >= 1 and (loc:find("WEAPON") or loc == "INVTYPE_SHIELD" or loc == "INVTYPE_HOLDABLE") then
+            slotMod = slotMod * 0.3164
+        end
+    end
+    local s = math.floor(((ilvl - t[1]) / t[2]) * slotMod * GS_SCALE * qs)
+    return math.max(0, s), ilvl
+end
+
+-- gibt GearScore, Ø-Stufe, fehlende Daten (Gegenstand noch nicht geladen) zurück
+function mod.GearScore()
+    local _, class = UnitClass("player")
+    local hunter = class == "HUNTER"
+    local total, lvlSum, lvlN, missing = 0, 0, 0, false
+    local twoHand
+    for _, id in ipairs(GS_SLOTS) do
+        local link = GetInventoryItemLink("player", id)
+        if link and not ns.isSecret(link) then
+            local s, l = itemScore(link, hunter)
+            if s then
+                total = total + s
+                lvlSum, lvlN = lvlSum + l, lvlN + 1
+                if id == 16 then
+                    local _, _, _, _, _, _, _, _, loc = GetItemInfo(link)
+                    if loc == "INVTYPE_2HWEAPON" then twoHand = l end
+                end
+            else
+                missing = true
+            end
+        end
+    end
+    -- Zweihänder zählt wie zwei Teile bei der Ø-Stufe (Schildhand leer)
+    if twoHand and not GetInventoryItemLink("player", 17) then
+        lvlSum, lvlN = lvlSum + twoHand, lvlN + 1
+    end
+    return total, lvlN > 0 and (lvlSum / lvlN) or 0, missing
+end
+
+-- Farbe wie bei Gegenständen: grob nach Ø-Qualität der Ausrüstung
+local function gsColor(avgQ)
+    local q = math.floor(avgQ + 0.5)
+    local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[math.max(1, math.min(5, q))]
+    return c and c.hex or "|cffffffff"
+end
+
+local gsText
+local function buildGearScore()
+    local parent = PaperDollItemsFrame or PaperDollFrame or CharacterFrame
+    local head = slot("Head")
+    if not parent or not head then return end
+    local f = CreateFrame("Frame", "MondhainGearScore", parent)
+    f:SetSize(150, 26)
+    f:SetPoint("BOTTOMLEFT", head, "TOPLEFT", 0, 6)
+    f:SetFrameLevel(parent:GetFrameLevel() + 5)
+    local fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local font = fs:GetFont()
+    if font then fs:SetFont(font, 11, "OUTLINE") end
+    fs:SetShadowOffset(0, 0)
+    fs:SetPoint("BOTTOMLEFT")
+    fs:SetJustifyH("LEFT")
+    f.text = fs
+    f:EnableMouse(true)
+    f:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("GearScore")
+        GameTooltip:AddLine("Wert aus Gegenstandsstufe, Qualität und Platz jedes angelegten Teils (Formel wie GearScore). Darunter die durchschnittliche Gegenstandsstufe.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    f:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    gsText = f
+end
+
+local function updateGearScore()
+    if not gsText then return end
+    if db.gearscore == false then gsText:Hide() return end
+    gsText:Show()
+    local gs, avg, missing = mod.GearScore()
+    local qSum, qN = 0, 0
+    for _, id in ipairs(GS_SLOTS) do
+        local q = GetInventoryItemQuality and GetInventoryItemQuality("player", id)
+        if q and not ns.isSecret(q) then qSum, qN = qSum + q, qN + 1 end
+    end
+    local col = gsColor(qN > 0 and qSum / qN or 1)
+    gsText.text:SetText(("|cffd9b36cGearScore|r %s%d|r%s\n|cffd9b36cØ Stufe|r %.1f"):format(
+        col, gs, missing and " |cff888888…|r" or "", avg))
+    -- noch nicht geladene Gegenstände: kurz darauf erneut rechnen
+    if missing and not gsText.retry then
+        gsText.retry = true
+        C_Timer.After(1, function()
+            gsText.retry = nil
+            if CharacterFrame:IsShown() then updateGearScore() end
+        end)
+    end
+end
+
+---------------------------------------------------------------------------
 -- Anzeige neben den Plätzen
 ---------------------------------------------------------------------------
 local function makeText(btn, side)
@@ -172,6 +308,7 @@ function mod:Update()
             e:Hide()
         end
     end
+    updateGearScore()
 end
 
 ---------------------------------------------------------------------------
@@ -299,6 +436,7 @@ local function build()
         local b = slot(n)
         if b then texts[n] = makeText(b, side[n]); edges[n] = qualityEdge(b) end
     end
+    buildGearScore()
 end
 
 function mod:OnEnable()

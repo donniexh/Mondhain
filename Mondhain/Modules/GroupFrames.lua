@@ -988,6 +988,10 @@ function mod:OnEnable()
     learnDispels()
     ns.RegisterEvent("SPELLS_CHANGED", function()
         learnDispels()
+        -- Ben 16.12.: Wildwuchs-ID kommt erst, wenn das Zauberbuch geladen ist
+        if ns.GroupAuras and ns.GroupAuras.RefreshWatch and ns.GroupAuras.RefreshWatch() then
+            watchByID = nil
+        end
         for _, b in ipairs(buttons) do if b:IsVisible() then pcall(updateAuras, b) end end
     end)
 
@@ -1185,6 +1189,9 @@ function mod:OnEnable()
     end)
     ns.RegisterEvent("PLAYER_REGEN_ENABLED", function()
         mod:UpdateVisibility()
+        if ns.GroupAuras and ns.GroupAuras.watchDirty and ns.GroupAuras.RefreshWatch() then
+            watchByID = nil
+        end
         for _, b in ipairs(buttons) do
             if b.needsClicks then b:RegisterForClicks("AnyUp"); b.needsClicks = nil end
             if b:IsVisible() then pcall(updateAuras, b) end -- „Fehlt“-Kästchen nachziehen
