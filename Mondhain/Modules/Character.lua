@@ -197,8 +197,10 @@ end
 
 local gsText
 local function buildGearScore()
-    local parent = PaperDollItemsFrame or PaperDollFrame or CharacterFrame
+    -- Ben 16.12.: am Eltern-Rahmen des Kopf-Platzes – Forevers Fenster zeigt die
+    -- Plätze nicht unbedingt in PaperDollItemsFrame
     local head = slot("Head")
+    local parent = head and head:GetParent() or PaperDollFrame or CharacterFrame
     if not parent or not head then return end
     local f = CreateFrame("Frame", "MondhainGearScore", parent)
     f:SetSize(150, 26)
@@ -439,11 +441,39 @@ local function build()
     buildGearScore()
 end
 
+-- /mh charakter diag: warum greift das Modul nicht? (Ben 16.12.)
+function mod.Diag()
+    local function nm(f)
+        if not f then return "nil" end
+        local n = f.GetName and f:GetName()
+        return n or tostring(f):gsub("table: ", "")
+    end
+    local function vis(f) return f and (f:IsVisible() and "|cff55ff55sichtbar|r" or "|cffff5555unsichtbar|r") or "-" end
+    local head = slot("Head")
+    ns.Print(("Charakter: an=%s skin=%s gestartet=%s umgebaut=%s · CharacterFrame %s (%s, Breite %d)"):format(
+        tostring(db and db.enabled), tostring(db and db.skin), tostring(mod.started), tostring(skinned),
+        CharacterFrame and "da" or "FEHLT", vis(CharacterFrame), CharacterFrame and CharacterFrame:GetWidth() or 0))
+    ns.Print(("Kopf-Platz: %s (%s) · Eltern %s · Fenster-Eltern %s"):format(
+        head and "da" or "FEHLT", vis(head), nm(head and head:GetParent()),
+        nm(CharacterFrame and CharacterFrame:GetParent())))
+    local gs, avg, miss = mod.GearScore()
+    ns.Print(("GearScore-Text: %s (%s) · Wert %d · Ø %.1f%s · Fehler: %s"):format(
+        gsText and "da" or "FEHLT", vis(gsText), gs, avg, miss and " (unvollständig)" or "", tostring(mod.err)))
+    local shown = {}
+    for _, n in ipairs({ "PaperDollFrame", "PaperDollItemsFrame", "CharacterModelScene", "CharacterModelFrame",
+        "CharacterStatsPane", "CharacterAttributesFrame" }) do
+        if _G[n] then shown[#shown + 1] = n .. "=" .. (_G[n]:IsVisible() and "an" or "aus") end
+    end
+    ns.Print("Rahmen: " .. table.concat(shown, " "))
+end
+
 function mod:OnEnable()
     ns.db.character = ns.db.character or {}
     db = ns.db.character
     if db.enabled == false or not CharacterFrame then return end
-    build()
+    mod.started = true
+    local okB, errB = pcall(build)
+    if not okB then mod.err = "Aufbau: " .. tostring(errB) end
     local function onShow()
         if not skinned then
             if InCombatLockdown() then

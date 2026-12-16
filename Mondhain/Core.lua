@@ -2206,6 +2206,8 @@ SlashCmdList.MONDHAIN = function(msg)
     elseif msg == "charakter" then
         ns.db.character.enabled = not (ns.db.character.enabled ~= false)
         ns.Print("Charakterfenster im Mondhain-Look " .. (ns.db.character.enabled and "|cff33ff33an|r" or "|cffff5555aus|r") .. " – wirkt nach /reload.")
+    elseif msg == "charakter diag" then
+        if ns.Character and ns.Character.Diag then ns.Character.Diag() end
     elseif msg == "gearscore" or msg == "gs" then
         ns.db.character.gearscore = ns.db.character.gearscore == false
         ns.Print("GearScore im Charakterfenster " .. (ns.db.character.gearscore and "|cff33ff33an|r" or "|cffff5555aus|r"))
