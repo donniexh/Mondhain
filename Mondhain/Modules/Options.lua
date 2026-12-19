@@ -508,6 +508,13 @@ local AREAS = {
                 if bars and adb.enabled then bars:PreviewFlash() end
             end)
             y = y - 4
+            y = heading(p, y, "Reichweite")
+            y = checkbox(p, y, "Zauber rot, wenn das Ziel außer Reichweite ist",
+                function() return adb.rangeTint ~= false end, function(v)
+                    adb.rangeTint = v and true or false
+                    if bars and adb.enabled then bars.RefreshRange() end
+                end)
+            y = y - 4
             y = heading(p, y, "Tastenkürzel")
             y = checkbox(p, y, "Tastenkürzel auf den Tasten zeigen" .. RELOAD,
                 function() return adb.hotkeys ~= false end, function(v) adb.hotkeys = v and true or false end)
@@ -1715,6 +1722,11 @@ local SIMPLE = {
           y = sizeRow(p, y, "Aktionsleisten", "Größe der Tasten (%)")
           y = checkbox(p, y, "Tastenkürzel auf den Tasten zeigen" .. RELOAD,
               function() return adb.hotkeys ~= false end, function(v) adb.hotkeys = v and true or false end)
+          y = checkbox(p, y, "Zauber rot, wenn das Ziel außer Reichweite ist",
+              function() return adb.rangeTint ~= false end, function(v)
+                  adb.rangeTint = v and true or false
+                  if bars and adb.enabled then bars.RefreshRange() end
+              end)
           y = button(p, y, "Tasten belegen", function() panel:Hide(); if ns.KeyBind then ns.KeyBind:SetActive(true) end end,
               "Maus auf eine Taste, dann die gewünschte Taste drücken.")
           return y

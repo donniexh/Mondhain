@@ -552,7 +552,11 @@ end
 local function updateUsable(b)
     local slot = actionOf(b)
     local usable, noMana = IsUsableAction(slot)
-    if isSecret(usable) or isSecret(noMana) then
+    local secret = isSecret(usable) or isSecret(noMana)
+    if b.outOfRange and (secret or usable or noMana) then
+        -- zu weit weg: rot (geht vor „zu wenig Mana“); gar nicht nutzbar bleibt grau
+        b.icon:SetVertexColor(0.9, 0.22, 0.18)
+    elseif secret then
         b.icon:SetVertexColor(1, 1, 1)
     elseif usable then
         b.icon:SetVertexColor(1, 1, 1)
@@ -561,6 +565,25 @@ local function updateUsable(b)
     else
         b.icon:SetVertexColor(0.4, 0.4, 0.4)
     end
+end
+
+-- Reichweite (Ben 19.12.): Zauber und Kürzel rot, solange das Ziel zu weit weg ist.
+-- Das Spiel antwortet true/false; nil = kein Ziel oder Zauber ohne Reichweite.
+local actionInRange = (C_ActionBar and C_ActionBar.IsActionInRange) or IsActionInRange
+local function updateRange(b)
+    local out = false
+    if actionInRange and db.rangeTint ~= false then
+        local slot = actionOf(b)
+        if HasAction(slot) then
+            local ok, r = pcall(actionInRange, slot)
+            out = ok and not isSecret(r) and (r == false or r == 0)
+        end
+    end
+    if out == (b.outOfRange or false) then return end
+    b.outOfRange = out
+    updateUsable(b)
+    if out then b.HotKey:SetTextColor(1, 0.25, 0.2)
+    else b.HotKey:SetTextColor(0.72, 0.72, 0.66) end   -- wie ns.StyleHotKey
 end
 
 local function updateChecked(b)
@@ -575,8 +598,27 @@ local function updateAll(b)
     updateIcon(b)
     updateCooldown(b)
     updateCount(b)
+    updateRange(b)
     updateUsable(b)
     updateChecked(b)
+end
+
+-- Fürs Laufen gibt es kein Ereignis → fünfmal je Sekunde nachsehen, nur sichtbare
+-- Tasten. Ohne Ziel reicht der Zielwechsel (zeichnet alles neu).
+local function updateRanges()
+    for _, b in ipairs(buttons) do
+        if b:IsVisible() then updateRange(b) end
+    end
+end
+mod.RefreshRange = updateRanges
+local function startRange()
+    local acc = 0
+    CreateFrame("Frame"):SetScript("OnUpdate", ns.Timed("ActionBars Reichweite", function(_, el)
+        acc = acc + el
+        if acc < 0.2 then return end
+        acc = 0
+        if db.rangeTint ~= false and UnitExists("target") then updateRanges() end
+    end))
 end
 
 -- Ein einziger Ereignis-Empfänger für alle Mondhain-Tasten
@@ -980,6 +1022,7 @@ function mod:OnEnable()
 
     for _, e in ipairs(EVENT_LIST) do pcall(events.RegisterEvent, events, e) end
     for _, b in ipairs(buttons) do updateAll(b) end
+    startRange()
 
     ns.RegisterEvent("UPDATE_BINDINGS", applyBindings)
     ns.RegisterEvent("PLAYER_REGEN_ENABLED", function()

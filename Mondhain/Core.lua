@@ -202,6 +202,7 @@ ns.defaults = {
         hideBlizzard = true,
         hotkeys = true,    -- Tastenkürzel auf den Tasten zeigen
         hotkeySize = 9,
+        rangeTint = true,  -- Zauber rot, wenn das Ziel außer Reichweite ist
         center = { point = { "BOTTOM", "UIParent", "BOTTOM", 0, 8 }, scale = 1.25 },
         park = { enabled = true, point = { "BOTTOMLEFT", "UIParent", "BOTTOMLEFT", 8, 330 } },
         counts = { bar1 = 8, bar2 = 9, bar3 = 9, park = 12 }, -- Tasten je Leiste (1–12)
