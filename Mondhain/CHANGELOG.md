@@ -26,7 +26,7 @@
 - Questpunkte: Flächen/Knöpfe im Spiel nachjustieren
 - Greifzeit: Flugzeiten-Startwerte aus InFlight (MIT-Lizenz), sobald Ben die Zip schickt; Abgleich für Forever-Vielflieger-Tempo über eigene Flüge
 
-## Paket v1.62 (Mondhain 0.70.25) – in Arbeit
+## Paket v1.62 (Mondhain 0.70.26, Lagerfeuergeschichten 0.3.1)
 - Aktionsleisten: Zauber (Symbol und Tastenkürzel) werden rot, wenn das Ziel außer Reichweite ist; abschaltbar unter Optionen → Aktionsleisten → Reichweite (Ben 19.12.)
 - Ruckeln in vollen Städten (Ironforge): Wächter liest Auren nur noch, wenn das Spiel eine Änderung meldet (sonst alle 5 s), mit festen Puffern statt neuer Tabellen; Spielerauren-Uhren ohne Müll je Lauf – zusammen ~29 KB/s weniger Speicher-Müll laut /mh last (Ben 16.12.)
 - Forever-Client-Patch 14.12. (Build 1.60.1): globales `GetItemInfo` fehlt jetzt – GearScore im Charakterfenster, Post-Sammler, Verkaufswert im Tooltip/Questbelohnung brachen ab; laufen jetzt über `C_Item` (Ben 16.12.)
